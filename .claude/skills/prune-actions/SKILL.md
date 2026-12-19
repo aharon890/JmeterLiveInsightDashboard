@@ -62,8 +62,8 @@ wrong within a week.
 
 Run this by hand, locally, when it is needed. Do not replace it with a scheduled workflow in
 `.github/workflows/`, even for recurring cleanup.
-- This repo deliberately runs no workflows at all. See CLAUDE.md, "Automation runs locally,
-  and only locally".
+- This repo runs one workflow, the fast tier (`.github/workflows/ci.yml`), and adds no other.
+  See CLAUDE.md, "Automation runs locally, except one fast check on GitHub".
 
 Add a workflow only if the user asks for one.
 

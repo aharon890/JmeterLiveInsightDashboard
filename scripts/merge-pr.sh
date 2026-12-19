@@ -2,8 +2,9 @@
 # =============================================================================
 #  MERGE GATE — merge the PR only on a full green regression of what merges.
 #
-#  This repo runs no CI. Nothing on the server re-checks a branch, so the only
-#  thing between a broken change and master is a local run — and a gate you have
+#  GitHub re-runs only the fast tier's Java half. Nothing on the server runs the
+#  browser and Docker layers, so the only thing between a broken change in them
+#  and master is a local run — and a gate you have
 #  to remember is not a gate. This makes the regression tier a precondition of
 #  merging rather than a habit.
 #
@@ -132,8 +133,8 @@ else
     unset SKIP_DOCKER
     if ! docker info >/dev/null 2>&1; then
         die "Docker is not running. The Docker E2E is the only layer that exercises
-         real JMeter and the real jar, and with no CI a skip here means it never
-         runs at all. Start Docker Desktop and re-run."
+         real JMeter and the real jar, and no server runs it, so a skip here means it
+         never runs at all. Start Docker Desktop and re-run."
     fi
     echo "      running."
 
@@ -155,7 +156,7 @@ else
     if grep -qE '\[SKIP\]' "$gate_log"; then
         grep -E '\[SKIP\]' "$gate_log" | sed 's/^/      /'
         die "regression passed but skipped a layer — not full coverage.
-         With no CI, a skipped layer here is a layer that never runs."
+         No server runs these layers, so a skipped layer here is a layer that never runs."
     fi
     echo "      all layers ran."
 fi

@@ -17,7 +17,7 @@ into `$JMETER_HOME/lib/ext/`.
 ./scripts/build.sh                    # scripts/build.bat on Windows
 mvn clean package -DskipTests         # jar only -> target/jmeter-live-dashboard-<version>.jar
 
-# Test tiers — ALL automation is local; there is no CI (see "Automation" below)
+# Test tiers — local; GitHub re-runs only the fast tier's Java half (see "Automation" below)
 ./scripts/test-smoke.sh               # ~35s : Java fast tier + shaded jar + Playwright @smoke
 ./scripts/test-regression.sh          # ~3.5m: full Java + full Playwright + Docker E2E
 ./scripts/merge-pr.sh                 # merge the PR only on a green regression of this content
@@ -70,12 +70,19 @@ on a branch and open a PR. In a fresh clone, run the installer once:
 It is also the repair tool when the tiers' script-mode check fails — a hook or
 `.sh` committed 100644 works on Windows and silently breaks Linux/macOS clones.
 
-## Automation runs locally, and only locally
+## Automation runs locally, except one fast check on GitHub
 
-There are **no GitHub Actions workflows**, deliberately — all verification runs
-locally. Nothing on the server re-checks a branch, so:
+GitHub runs **one workflow**, `.github/workflows/ci.yml`: the smoke tier's static
+checks and Java unit tests, with the shaded jar checked (`SKIP_WEB=1
+./scripts/test-smoke.sh`, about a minute), on every push and pull request. CodeQL
+scans the code. Both were decided on 2026-12-18 (the master test plan's decision 3):
+before them nothing re-checked a pull request, and LID's code was never scanned.
 
-- A local run is not a preview of CI. It is the only verification that happens.
+Everything else (the browser layer, the Docker E2E with real JMeter, the release
+check) runs locally and only locally. Nothing on the server re-checks those, so:
+
+- For those layers a local run is not a preview of CI. It is the only
+  verification that happens.
 - **A skipped layer is a gap, not a deferral.** Regression reports SKIP
   separately from PASS for exactly this reason, and `merge-pr.sh` refuses to
   merge when anything skipped.
@@ -97,8 +104,9 @@ locally. Nothing on the server re-checks a branch, so:
   - If the marker matches that tree, it merges on it, with no second run.
   - Otherwise it runs regression itself, with Docker required.
 
-Don't reintroduce a workflow file to "get CI back" without asking — the absence
-is a deliberate decision, not an oversight.
+Don't move a slower layer into a workflow, or add another workflow, without
+asking: the browser, Docker and JMeter layers stay local by decision, and the
+GitHub check stays the fast tier only.
 
 **The jar in `lib/ext/` must always match `src/`.** After changing anything
 under `src/main`, re-run `./scripts/build.sh` — otherwise JMeter silently runs

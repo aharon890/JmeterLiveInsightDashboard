@@ -59,7 +59,8 @@ Copy it to `$JMETER_HOME/lib/ext/` to install, removing any older
 
 ## Running Tests
 
-All automation runs locally — this repo has no CI:
+All automation runs locally; GitHub re-runs only the fast tier's static checks and Java
+unit tests (`.github/workflows/ci.yml`):
 
 ```bash
 ./scripts/test-smoke.sh          # ~35s  — the fast gate, run while developing

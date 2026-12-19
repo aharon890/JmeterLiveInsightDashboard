@@ -92,9 +92,10 @@ All documentation is in [`docs/`](docs/):
 
 (`.bat` wrappers of the same names on Windows.)
 
-**All automation runs locally — there is no CI.** Nothing on GitHub re-checks a
-branch, so these runs are the only verification there is, and a skipped layer is
-a gap rather than a deferral. `merge-pr.sh` makes a full green regression of the
+**Automation runs locally.** GitHub re-runs only the fast tier's static checks and
+Java unit tests on each push and pull request, and CodeQL scans the code. Nothing on
+GitHub runs the browser, Docker or JMeter layers, so these runs are the only
+verification of those, and a skipped layer is a gap rather than a deferral. `merge-pr.sh` makes a full green regression of the
 exact content being merged a precondition of merging to `master`. It reuses the run
 made before pushing rather than testing the same content twice. See [docs/TESTING.md](docs/TESTING.md) for
 the layers, the flow, and platform notes.

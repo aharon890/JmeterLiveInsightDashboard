@@ -429,8 +429,8 @@ assert_contains() { [[ -f "$1" ]] && grep -qF -- "$2" "$1" 2>/dev/null; }
 # run-docker-tests.sh calls build_plugin(), which runs `mvn clean package` — and
 # `clean` deletes target/, including the surefire reports that a failing Java
 # layer just told the operator to go read. Without copying them aside first, a
-# failing run destroys its own evidence, and since this repo has no CI there is
-# no second copy anywhere. This is not redundant with target/ — that is the
+# failing run destroys its own evidence, and the Docker layer runs on no server, so
+# there is no second copy anywhere. This is not redundant with target/ — that is the
 # whole point.
 archive_java_reports() {
     local dest="$RESULTS_DIR/surefire-reports"

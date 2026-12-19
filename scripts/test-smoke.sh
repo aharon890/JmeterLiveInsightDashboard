@@ -2,14 +2,17 @@
 # =============================================================================
 #  SMOKE TIER — the fast gate. Run this while developing.
 #
-#  There is no CI: this repo runs its automation locally, on purpose. So this is
-#  not a preview of a verdict handed down elsewhere — it IS the verdict, and a
-#  layer that does not run here does not run anywhere. Target: under a minute.
+#  GitHub re-runs only this tier's static checks and Java half (.github/workflows/
+#  ci.yml, with SKIP_WEB=1); every other layer runs locally and only locally. So
+#  for those this is not a preview of a verdict handed down elsewhere — it IS the
+#  verdict, and a layer that does not run here does not run anywhere. Target:
+#  under a minute.
 #
 #    Java   unit tests, minus @Tag("slow"), and the shaded jar   ~25s
 #    Web    Playwright @smoke subset                             ~10s
 #
 #  For the full pre-push gate including real JMeter, use test-regression.sh.
+#  Skip the web layer with:  SKIP_WEB=1 ./scripts/test-smoke.sh  (GitHub does)
 # =============================================================================
 set -uo pipefail
 
@@ -81,7 +84,12 @@ fi
 echo ""
 echo "=== [3/3] Playwright @smoke subset ==="
 t0=$(date +%s)
-if ! ensure_playwright_deps; then
+if [[ "${SKIP_WEB:-0}" == "1" ]]; then
+    # GitHub's run: no browser there, by decision 3 (2026-12-18). Locally a SKIP
+    # is still a gap, as in regression.
+    echo "[SKIP] SKIP_WEB=1 — web layer not run."
+    record WEB "Playwright @smoke subset" SKIP "explicitly skipped via SKIP_WEB=1"
+elif ! ensure_playwright_deps; then
     record WEB "Playwright @smoke subset" FAIL "npm ci failed" "$(( $(date +%s) - t0 ))"
 elif (cd "$PROJECT_DIR/tests/playwright" && npx playwright test --grep "@smoke" --reporter=line); then
     record WEB "Playwright @smoke subset" PASS "" "$(( $(date +%s) - t0 ))"
