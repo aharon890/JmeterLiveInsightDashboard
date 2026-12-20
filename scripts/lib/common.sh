@@ -644,6 +644,19 @@ ensure_playwright_deps() {
     (cd "$dir" && npm ci)
 }
 
+# The page's own functions in Node (tests/js-unit): the grouping of chart points,
+# the number formats and the column decoder, each held to laws over generated runs,
+# with the planted faults those laws must catch. No browser and no npm install, so
+# both tiers run it, and so does GitHub's run of the smoke tier (SKIP_WEB=1 skips
+# the browser only). Returns node's status; the caller records the layer once.
+run_page_unit_tests() {
+    if ! command -v node >/dev/null 2>&1; then
+        echo "node not found: the page-function tests need Node 18 or newer"
+        return 1
+    fi
+    (cd "$PROJECT_DIR" && node --test --test-reporter=spec tests/js-unit/*.test.js)
+}
+
 # warn_over_budget <elapsed_s> <budget_s> <tier-name>
 #
 # A soft ceiling, deliberately not a failure. The suite is budgeted at under 15
