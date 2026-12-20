@@ -1,8 +1,10 @@
-// The LID suite, families L1 and L2: the dashboard's numbers, as a client received them, against
-// JMeter's own and against the run's JTL, on any run.
+// The LID suite, families L1, L2 and L3: the dashboard's numbers, as a client received them, against
+// JMeter's own and against the run's JTL, on any run; and what the page prints of them (L3).
 //
 //   node scripts/suite/lid-suite.mjs <run-dir> [--children <regex>] [--out <dir>] [--scope <text>]
-//        [--mission <id>] [--version <text>] [--mutant]
+//        [--mission <id>] [--version <text>] [--mutant] [--families L1,L2,L3]
+//        [--states <dir>] [--page-fault <name>[,<name>...]]
+//   node scripts/suite/lid-suite.mjs --families L3 --states scripts/suite/l3-states --out <dir>
 //
 // <run-dir> holds what one run left:
 //   results.jtl            the run's CSV results file (JMeter's default columns, IdleTime included)
@@ -10,6 +12,7 @@
 //                          SSE_PROBE_FULL_SLOTS=1 so every closed slot is kept whole
 //   jmeter-aggregate.json  JMeter's own calculator over results.jtl (scripts/perf/jmeter-aggregate.groovy);
 //                          when it is missing and JMETER_HOME names a JMeter folder, the suite runs it
+//   dashboard-final.json   (L3) the catch-up a tab opened after the run's end received
 // --children names the transaction steps: the sub-result labels of a Transaction Controller that
 // generates a parent sample (the gate's plan: '^TX step '). JMeter's live view and the dashboard's
 // TOTAL count such a transaction once; the JTL writes its steps as rows of their own. The default,
@@ -33,8 +36,22 @@
 // The percent points are the Aggregate Report's (its 90/95/99 are float-widened: 0.9f, ...); the
 // suite checks its own arithmetic against JMeter's calculator over the whole run first.
 //
+// L3, what the page prints: scripts/suite/l3-display.mjs, which says what it reads. It opens the real
+// index.html in Chromium (Playwright, from tests/playwright) on the mock server and sends it the run's
+// final catch-up, then the hand-made states of --states; the run needs only results.jtl,
+// jmeter-aggregate.json and dashboard-final.json, the states nothing.
+// --families picks the families (default L1,L2; L3 adds the browser, so it runs when asked). With
+// L3 alone the run folder is optional.
+//
 // --mutant checks a copy of the recording with one slot shifted by one interval and the final
-// update's sample count raised by one; it exits 0 only when both L1 and L2 catch it.
+// update's sample count raised by one, and with L3 the page with two planted faults
+// (l3-display.mjs GATE_FAULTS); it exits 0 only when every family run catches it, and with L3 each
+// fault. --page-fault plants the named faults (PAGE_FAULTS) instead and exits 0 only when L3 catches
+// each one: the red proof.
+//
+// A failed check on a documented difference, waiting for a decision or a fix, names it in its
+// `known` field (l3-display.mjs KNOWN). It still counts as failed in the summary; the exit code leaves
+// it out, and so does a mutant's "caught".
 //
 // Writes <out>/results.jsonl (format F3: one check a line, the summary last; default
 // <run-dir>/lid-suite). Exit 0 when every check passed, 1 on a failure or a checker error, 2 when
@@ -43,22 +60,32 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { L3_DEF, knownOf, runL3, PAGE_FAULTS, GATE_FAULTS, faultCaughtBy } from './l3-display.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 // --- arguments -------------------------------------------------------------------------------
 const argv = process.argv.slice(2);
 const opt = (name, dflt) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : dflt; };
-const runDir = argv[0];
-if (!runDir || runDir.startsWith('--')) {
-  console.error('usage: node lid-suite.mjs <run-dir> [--children <regex>] [--out <dir>] [--scope <text>] [--mission <id>] [--version <text>] [--mutant]');
+const families = new Set(opt('--families', 'L1,L2').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean));
+const runDir = argv[0] && !argv[0].startsWith('--') ? argv[0] : null;
+const statesDir = opt('--states', null);
+const usage = 'usage: node lid-suite.mjs <run-dir> [--children <regex>] [--out <dir>] [--scope <text>] [--mission <id>] [--version <text>] [--mutant] [--families L1,L2,L3] [--states <dir>] [--page-fault <name>[,<name>...]]';
+if ([...families].some((x) => !['L1', 'L2', 'L3'].includes(x)) || (!runDir && (families.has('L1') || families.has('L2') || !statesDir))) {
+  console.error(usage);
   process.exit(2);
 }
+const l12 = families.has('L1') || families.has('L2');
 const mutant = argv.includes('--mutant');
+const pageFaults = opt('--page-fault', null) ? opt('--page-fault').split(',').map((x) => x.trim()).filter(Boolean)
+  : (mutant && families.has('L3') ? GATE_FAULTS : []);
+for (const pf of pageFaults) if (!PAGE_FAULTS[pf]) { console.error(`lid suite: no planted fault named ${pf}; known: ${Object.keys(PAGE_FAULTS).join(', ')}`); process.exit(2); }
 const childArg = opt('--children', process.env.LID_SUITE_CHILDREN || '');
 const child = childArg ? new RegExp(childArg) : null;
-const outDir = opt('--out', path.join(runDir, mutant ? 'lid-suite-mutant' : 'lid-suite'));
-const scope = opt('--scope', path.basename(path.resolve(runDir))) + (mutant ? ' (mutant: one slot shifted, one count changed)' : '');
+const outDir = opt('--out', path.join(runDir || '.', mutant ? 'lid-suite-mutant' : pageFaults.length ? 'lid-suite-fault' : 'lid-suite'));
+const scope = opt('--scope', runDir ? path.basename(path.resolve(runDir)) : 'the hand-made states')
+  + (mutant && l12 ? ' (mutant: one slot shifted, one count changed' + (pageFaults.length ? '; the page with ' + pageFaults.join(' and ') + ')' : ')')
+    : pageFaults.length ? ` (the page with ${pageFaults.join(' and ')})` : '');
 const mission = opt('--mission', null);
 const version = opt('--version', null);
 const startedAt = new Date().toISOString();
@@ -101,6 +128,7 @@ DEF['LID-L2-041'] = "an update's sampler errors lie between its two bounds";
 MOMENT_EXACT.forEach((f, i) => { DEF[id('L2', 42 + i)] = `an update whose bounds agree: TOTAL ${f} exact`; });
 DEF['LID-L2-047'] = 'the late-samples counter is reported';
 DEF['LID-L2-048'] = "the suite's own arithmetic equals JMeter's calculator over the whole run";
+Object.assign(DEF, L3_DEF);
 
 const ORACLE = {
   L1: "JMeter's calculator (SamplingStatCalculator) over results.jtl, scripts/perf/jmeter-aggregate.groovy",
@@ -114,9 +142,12 @@ const textOf = (v) => (v === undefined ? null : (v === null || ['string', 'numbe
 function add(c) {
   let { status, note = '' } = c;
   if (!DEF[c.checkId]) { note = `checker bug: check id ${c.checkId} is not declared. ${note}`; status = 'checker-error'; }
-  lines.push({ type: 'check', suite: 'lid', checkId: c.checkId, family: c.checkId.split('-')[1], scenario: null, ledgerId: null,
+  const line = { type: 'check', suite: 'lid', checkId: c.checkId, family: c.checkId.split('-')[1], scenario: null, ledgerId: null,
     runId: null, hub: null, where: c.where, expected: textOf(c.expected), actual: textOf(c.actual), status,
-    oracle: c.oracle, evidence: c.evidence ?? null, note });
+    oracle: c.oracle, evidence: c.evidence ?? null, note };
+  const known = knownOf(line);
+  if (known) line.known = known;
+  lines.push(line);
 }
 const rel = (f) => path.relative(outDir, f).split(path.sep).join('/');
 function finish(code) {
@@ -129,21 +160,26 @@ function finish(code) {
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, 'results.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + (lines.length ? '\n' : '') + JSON.stringify(summary) + '\n');
   const fam = (f) => { const ls = lines.filter((l) => l.family === f); return `${f}: ${ls.filter((l) => l.status === 'pass').length} of ${ls.length} passed, ${ls.filter((l) => l.status === 'fail').length} failed`; };
-  console.log(`lid suite ${scope}: ${n.checks} checks, ${n.passed} passed, ${n.failed} failed, ${n.skipped} skipped, ${n.checkerErrors} checker errors (${fam('L1')}; ${fam('L2')})`);
-  for (const l of lines.filter((x) => x.status === 'fail' || x.status === 'checker-error').slice(0, 8)) {
+  const knownN = lines.filter((l) => l.known).length;
+  console.log(`lid suite ${scope}: ${n.checks} checks, ${n.passed} passed, ${n.failed} failed${knownN ? ` (${knownN} of them known differences)` : ''}, ${n.skipped} skipped, ${n.checkerErrors} checker errors (${[...families].sort().map(fam).join('; ')})`);
+  for (const l of lines.filter((x) => (x.status === 'fail' && !x.known) || x.status === 'checker-error').slice(0, 8)) {
     console.log(`  ${l.status} ${l.checkId} ${l.where}: expected ${l.expected}, got ${l.actual}${l.note ? ' (' + l.note + ')' : ''}`);
   }
+  const knownIds = [...new Set(lines.filter((l) => l.known).map((l) => `${l.checkId} (${l.known})`))];
+  if (knownIds.length) console.log(`  known differences, failed and left out of the exit code: ${knownIds.join(', ')}`);
   console.log(`results: ${path.join(outDir, 'results.jsonl')}`);
   if (code != null) process.exit(code);
-  if (mutant) {
-    const caught = (f) => lines.some((l) => l.family === f && l.status === 'fail');
-    console.log(`mutant: L1 ${caught('L1') ? 'caught it' : 'MISSED it'}, L2 ${caught('L2') ? 'caught it' : 'MISSED it'}`);
-    process.exit(caught('L1') && caught('L2') ? 0 : 1);
+  if (mutant || pageFaults.length) {
+    const verdicts = [];
+    if (mutant) for (const f of ['L1', 'L2'].filter((x) => families.has(x))) verdicts.push([f, lines.some((l) => l.family === f && l.status === 'fail' && !l.known)]);
+    for (const pf of pageFaults) { const by = faultCaughtBy(pf, lines); verdicts.push([`L3 ${pf}`, by.length > 0, by]); }
+    console.log(`${mutant ? 'mutant' : 'planted fault'}: ${verdicts.map(([w, ok, by]) => `${w} ${ok ? 'caught it' + (by ? ' (' + by.join(', ') + ')' : '') : 'MISSED it'}`).join(', ')}`);
+    process.exit(verdicts.every(([, ok]) => ok) ? 0 : 1);
   }
-  process.exit(n.failed || n.checkerErrors ? 1 : 0);
+  process.exit(lines.some((l) => (l.status === 'fail' && !l.known) || l.status === 'checker-error') ? 1 : 0);
 }
 function unusable(msg) {
-  add({ checkId: 'LID-L1-028', where: runDir, expected: 'a usable run folder', actual: msg, status: 'checker-error', oracle: '', note: msg });
+  add({ checkId: l12 ? 'LID-L1-028' : 'LID-L3-016', where: runDir, expected: 'a usable run folder', actual: msg, status: 'checker-error', oracle: '', note: msg });
   console.error('lid suite: ' + msg);
   finish(2);
 }
@@ -188,11 +224,11 @@ function stats(rows, sec, withThreads) {
 }
 
 // --- inputs ----------------------------------------------------------------------------------
-const jtlFile = path.join(runDir, 'results.jtl');
-const sseFile = path.join(runDir, 'sse.ndjson');
-const aggFile = path.join(runDir, 'jmeter-aggregate.json');
-if (!fs.existsSync(jtlFile)) unusable(`no results.jtl in ${runDir}`);
-if (!fs.existsSync(sseFile)) unusable(`no sse.ndjson in ${runDir} (record the run with scripts/perf/sse-probe.mjs)`);
+const jtlFile = runDir ? path.join(runDir, 'results.jtl') : null;
+const sseFile = runDir ? path.join(runDir, 'sse.ndjson') : null;
+const aggFile = runDir ? path.join(runDir, 'jmeter-aggregate.json') : null;
+if (runDir && !fs.existsSync(jtlFile)) unusable(`no results.jtl in ${runDir}`);
+if (l12 && !fs.existsSync(sseFile)) unusable(`no sse.ndjson in ${runDir} (record the run with scripts/perf/sse-probe.mjs)`);
 
 // RFC 4180: quoted fields may hold commas, doubled quotes and line breaks.
 function parseCsv(text) {
@@ -211,10 +247,10 @@ function parseCsv(text) {
   if (f !== '' || row.length) { row.push(f); out.push(row); }
   return out;
 }
-const csv = parseCsv(fs.readFileSync(jtlFile, 'utf8'));
+const csv = runDir ? parseCsv(fs.readFileSync(jtlFile, 'utf8')) : [];
 const head = csv.shift() || [];
 const col = (name) => head.indexOf(name);
-for (const need of ['timeStamp', 'elapsed', 'label', 'success']) if (col(need) < 0) unusable(`results.jtl has no ${need} column`);
+for (const need of ['timeStamp', 'elapsed', 'label', 'success']) if (runDir && col(need) < 0) unusable(`results.jtl has no ${need} column`);
 const num = (r, name) => { const i = col(name); const v = i < 0 ? 0 : Number(r[i]); return Number.isFinite(v) ? v : 0; };
 const rows = [];
 const lastTop = new Map();   // thread -> its latest top-level row: a step's parent
@@ -225,36 +261,50 @@ for (const r of csv) {
   const allT = num(r, 'allThreads'); const grpT = num(r, 'grpThreads');
   const row = { label, ts, elapsed, end: ts + elapsed + num(r, 'IdleTime'), success: r[col('success')] === 'true',
     bytes: num(r, 'bytes'), sent: num(r, 'sentBytes'), latency: num(r, 'Latency'), connect: num(r, 'Connect'),
-    threads: allT > 0 ? allT : grpT, thread: col('threadName') >= 0 ? r[col('threadName')] : '', top: !(child && child.test(label)) };
+    threads: allT > 0 ? allT : grpT, thread: col('threadName') >= 0 ? r[col('threadName')] : '', top: !(child && child.test(label)),
+    code: col('responseCode') >= 0 ? r[col('responseCode')] : '', message: col('responseMessage') >= 0 ? r[col('responseMessage')] : '' };
   if (row.top) { row.at = row.end; lastTop.set(row.thread, row); } else {
     const parent = lastTop.get(row.thread);
     row.at = parent ? parent.end : row.end;   // a step reaches listeners, and its slot, with its parent
     row.orphan = !parent;
+    row.parentLabel = parent ? parent.label : null;
   }
   rows.push(row);
 }
-if (!rows.length) unusable('results.jtl holds no samples');
+if (runDir && !rows.length) unusable('results.jtl holds no samples');
 const top = rows.filter((r) => r.top);
 const orphans = rows.filter((r) => r.orphan).length;
 
-let events;
-try { events = fs.readFileSync(sseFile, 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l)); }
+let events = [];
+if (l12) try { events = fs.readFileSync(sseFile, 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l)); }
 catch (e) { unusable('sse.ndjson is not one JSON object a line: ' + e.message); }
 const liveBuckets = events.filter((e) => e.ev === 'bucket' && e.phase === 'live');
-if (!liveBuckets.length) unusable('sse.ndjson holds no live update');
+if (l12 && !liveBuckets.length) unusable('sse.ndjson holds no live update');
 const firstCatchup = events.find((e) => e.ev === 'catchup' && e.phase === 'live');
 const lateCatchup = events.find((e) => e.ev === 'catchup' && e.phase === 'late');
 const interval = liveBuckets.find((e) => e.interval)?.interval || 2000;
 
-if (!fs.existsSync(aggFile) && process.env.JMETER_HOME) {
+if (runDir && !fs.existsSync(aggFile) && process.env.JMETER_HOME) {
   const home = process.env.JMETER_HOME; const sep = process.platform === 'win32' ? ';' : ':';
   const r = spawnSync('java', ['-cp', `${home}/lib/*${sep}${home}/lib/ext/*`, 'groovy.ui.GroovyMain',
-    path.join(HERE, '..', 'perf', 'jmeter-aggregate.groovy'), jtlFile, childArg], { encoding: 'utf8', env: { ...process.env, JMETER_HOME: home } });
+    path.join(HERE, '..', 'perf', 'jmeter-aggregate.groovy'), jtlFile, ...(childArg ? [childArg] : [])], { encoding: 'utf8', env: { ...process.env, JMETER_HOME: home } });
   if (r.status === 0 && r.stdout.trim()) fs.writeFileSync(aggFile, r.stdout);
   else console.error('lid suite: JMeter\'s calculator failed: ' + (r.stderr || r.error || '').toString().split('\n').slice(0, 3).join(' | '));
 }
 let agg = null;
 try { agg = JSON.parse(fs.readFileSync(aggFile, 'utf8')); } catch { agg = null; }
+
+// --- L3: what the page prints ------------------------------------------------------------------
+if (families.has('L3')) {
+  const root = path.join(HERE, '..', '..');
+  try {
+    await runL3({ root, runDir, add, rel, jtl: runDir ? rows : null, child, statesDir, faults: pageFaults, outDir, scope });
+  } catch (e) {
+    add({ checkId: 'LID-L3-061', where: `${scope}: the browser run`, expected: 'L3 ran to its end', actual: String(e && e.stack || e).split('\n').slice(0, 3).join(' | '),
+      status: 'checker-error', oracle: '', note: 'L3 stopped part way: tests/playwright needs npm ci, and Chromium npx playwright install chromium' });
+  }
+}
+if (!l12) finish();
 
 // --- the mutant ------------------------------------------------------------------------------
 if (mutant) {

@@ -128,7 +128,7 @@ else
     print_summary "DOCKER E2E SUMMARY"; exit $FAIL
 fi
 
-# --- The LID suite's recording (read by D17 and D18) ---
+# --- The LID suite's recording (read by D17 and D18, and by D19 for the trend arrows) ---
 # LID's own stream probe records every update as a client receives it, each closed slot
 # whole (SSE_PROBE_FULL_SLOTS=1), so scripts/suite/lid-suite.mjs can hold the numbers of
 # every moment to the JTL, not only the final ones. It started before the first sample has
@@ -403,6 +403,55 @@ else
     else
         record D18 "L1 and L2 fail a recording with one slot shifted and one count changed" FAIL \
             "$(grep -m1 '^mutant:' <<< "$d18" || tail -1 <<< "$d18")"
+    fi
+fi
+
+# --- D19: the LID suite, family L3, on this run and on the hand-made states ---
+# What the page prints. The real index.html in Chromium (tests/playwright, as D15) is sent
+# this run's final catch-up (D13's dashboard-final.json), then each state of
+# scripts/suite/l3-states (zero, one sample, minutes, 1,234,567 samples, the ms/s edge,
+# every SLA status and Apdex colour), and read as text: every card, badge and tab count,
+# every cell of the Samplers and Recent Errors tables, sort, search, the Columns menu,
+# Hide Children and Export CSV, against JMeter's calculator (D13's jmeter-aggregate.json)
+# in LID's documented formats. A failure on a documented difference that waits for a
+# decision or a fix (the suite's KNOWN list) stays a failed line, marked `known`, in
+# docker/lid-suite-l3/results.jsonl, and does not fail D19.
+if [[ ! -s "$DASH_FINAL" || ! -s "$DOCKER_RESULTS/jmeter-aggregate.json" ]]; then
+    record D19 "L3: the page prints this run and the hand-made states as documented" FAIL \
+        "no final catch-up or no output of JMeter's calculator (see D13)"
+else
+    d19="$(node "$LID_SUITE" "$DOCKER_RESULTS" --families L3 --states "$PROJECT_DIR/scripts/suite/l3-states" \
+        --children "$SMOKE_CHILDREN" --scope "gate plain run" --version "$suite_version" \
+        --out "$DOCKER_RESULTS/lid-suite-l3" 2>&1)"
+    d19_rc=$?
+    echo "$d19" | sed 's/^/  /'
+    d19_scope="$(sed -n 's/^lid suite gate plain run: \([0-9]*\) checks.*/\1 checks/p' <<< "$d19")"
+    d19_known="$(sed -n 's/.*(\([0-9]*\) of them known differences).*/, \1 known differences/p' <<< "$d19" | head -1)"
+    if [[ $d19_rc -eq 0 ]]; then
+        record D19 "L3: the page prints this run and the hand-made states as documented (${d19_scope}${d19_known})" PASS
+    else
+        record D19 "L3: the page prints this run and the hand-made states as documented" FAIL \
+            "$(grep -m1 -E '^  (fail|checker-error) |lid suite: ' <<< "$d19" | sed 's/^ *//')"
+    fi
+fi
+
+# --- D20: L3 catches a wrong page ---
+# The same reads of a page with two planted faults (l3-display.mjs GATE_FAULTS: the Max
+# Threads card shows the active threads, the Mean cells are rounded instead of cut): L3
+# must fail on each, or D19's PASS would say nothing. scripts/suite/l3-display.mjs holds
+# 20 such faults for a red proof run by hand (--page-fault).
+if [[ ! -s "$DASH_FINAL" || ! -s "$DOCKER_RESULTS/jmeter-aggregate.json" ]]; then
+    record D20 "L3 fails a page with two planted faults" FAIL "no final catch-up or no output of JMeter's calculator (see D13)"
+else
+    d20="$(node "$LID_SUITE" "$DOCKER_RESULTS" --families L3 --states "$PROJECT_DIR/scripts/suite/l3-states" \
+        --children "$SMOKE_CHILDREN" --scope "gate plain run" --version "$suite_version" --mutant \
+        --out "$DOCKER_RESULTS/lid-suite-l3-mutant" 2>&1)"
+    d20_rc=$?
+    if [[ $d20_rc -eq 0 ]]; then
+        record D20 "L3 fails a page with two planted faults" PASS
+    else
+        record D20 "L3 fails a page with two planted faults" FAIL \
+            "$(grep -m1 '^mutant:' <<< "$d20" || tail -1 <<< "$d20")"
     fi
 fi
 

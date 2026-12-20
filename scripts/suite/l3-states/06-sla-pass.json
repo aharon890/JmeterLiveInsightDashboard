@@ -1,0 +1,91 @@
+{
+  "name": "SLA PASS",
+  "about": "An error-rate threshold only, every row under 80% of it: SLA PASS; Apdex exactly 0.70 (red).",
+  "catchup": {
+    "type": "catchup",
+    "testName": "L3 state: SLA PASS",
+    "testStartTime": 1797760800000,
+    "testRunning": false,
+    "testEndTime": 1797760808000,
+    "interval": 2000,
+    "maxRetentionMs": 3600000,
+    "overviewInterval": 60000,
+    "cumulativeStats": {
+      "totalSamples": 40,
+      "totalErrors": 1,
+      "totalBytes": 0,
+      "totalSentBytes": 0,
+      "elapsedTime": 8000,
+      "activeThreads": 0,
+      "maxThreads": 2,
+      "lateSamples": 0,
+      "overallThroughput": 5,
+      "overallErrorRate": 2.5,
+      "receivedKBs": 0.48828125,
+      "sentKBs": 0.09765625,
+      "p50": 250,
+      "p90": 350,
+      "p95": 380,
+      "p99": 400,
+      "avgResponseTime": 250,
+      "minResponseTime": 100,
+      "maxResponseTime": 400,
+      "apdex": 0.7,
+      "apdexThreshold": 500,
+      "apdexToleratedThreshold": 1500
+    },
+    "samplerStats": {
+      "Login": {
+        "samples": 40,
+        "errors": 1,
+        "errorRate": 2.5,
+        "avgResponseTime": 250,
+        "minResponseTime": 100,
+        "maxResponseTime": 400,
+        "p50": 250,
+        "p90": 350,
+        "p95": 380,
+        "p99": 400,
+        "avgConnectTime": 0,
+        "avgLatency": 0,
+        "throughput": 5,
+        "receivedKBs": 0.48828125,
+        "sentKBs": 0.09765625
+      }
+    },
+    "recentBuckets": [],
+    "overviewBuckets": [],
+    "knownSamplers": [
+      "Login"
+    ],
+    "recentErrors": [
+      {
+        "timestamp": 1797760805123,
+        "sampler": "Login",
+        "responseCode": "401",
+        "responseMessage": "Unauthorized",
+        "requestUrl": ""
+      }
+    ],
+    "errorSummary": {
+      "byCode": {
+        "401": 1
+      },
+      "bySampler": {
+        "Login": 1
+      }
+    },
+    "slaStatus": {
+      "Login": {
+        "errorRate": "PASS"
+      }
+    },
+    "slaConfig": {
+      "errorRate": 5
+    },
+    "hiddenSamplers": [],
+    "hierarchy": {},
+    "idleTimeoutSeconds": 600,
+    "serverInstanceId": "l3-state-SLA PASS"
+  }
+}
