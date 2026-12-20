@@ -546,4 +546,54 @@ class LiveDashboardListenerConfigTest {
             jp.remove(LiveDashboardListener.APDEX_THRESHOLD);
         }
     }
+    /**
+     * The SLA thresholds (live.dashboard.sla.default.p95 and .errorRate, map rows LID-P-007 and
+     * LID-P-008) as LiveDashboardListener reads them: the element's value first, then -J, then
+     * -1 (off; LiveAggregator turns a metric off at 0 or below, SlaRuleTableTest). Decimals are
+     * kept as typed. A value that is not a number falls through, as the other settings do.
+     *
+     * <p>Known difference, candidate C-0098: a threshold typed with its unit ("250ms", "5%") is
+     * not a number, so the SLA is off, and nothing says so (the update interval and the window
+     * warn when they ignore a value). This pins the value read; if LID starts to read the number
+     * or to refuse the run, the last two assertions fail: then write the new rule here.
+     */
+    @Test
+    void slaThresholdsAreReadFromTheElementThenJmeterPropertiesThenOff() throws Exception {
+        java.io.File props = java.io.File.createTempFile("jmeter-test", ".properties");
+        props.deleteOnExit();
+        org.apache.jmeter.util.JMeterUtils.loadJMeterProperties(props.getAbsolutePath());
+        java.util.Properties jp = org.apache.jmeter.util.JMeterUtils.getJMeterProperties();
+        try {
+            LiveDashboardListener listener = new LiveDashboardListener();
+            java.lang.reflect.Method m = LiveDashboardListener.class.getDeclaredMethod("getDoubleConfig", String.class, double.class);
+            m.setAccessible(true);
+            String p95 = LiveDashboardListener.SLA_P95;
+            String errors = LiveDashboardListener.SLA_ERROR_RATE;
+
+            assertEquals(-1.0, (double) m.invoke(listener, p95, -1.0), 0.0, "nothing set: off");
+            assertEquals(-1.0, (double) m.invoke(listener, errors, -1.0), 0.0, "nothing set: off");
+
+            jp.setProperty(p95, "262.5");
+            jp.setProperty(errors, "5.6");
+            assertEquals(262.5, (double) m.invoke(listener, p95, -1.0), 0.0, "-J, a decimal kept as typed");
+            assertEquals(5.6, (double) m.invoke(listener, errors, -1.0), 0.0, "-J, a decimal kept as typed");
+
+            listener.setProperty(p95, "300");
+            assertEquals(300.0, (double) m.invoke(listener, p95, -1.0), 0.0, "the element's value wins over -J");
+            listener.setProperty(p95, "abc");
+            assertEquals(262.5, (double) m.invoke(listener, p95, -1.0), 0.0, "an element value that is not a number falls through to -J");
+            listener.setProperty(p95, "");
+
+            jp.setProperty(p95, "0");
+            assertEquals(0.0, (double) m.invoke(listener, p95, -1.0), 0.0, "0 is read as 0, which turns the metric off");
+
+            jp.setProperty(p95, "250ms");
+            jp.setProperty(errors, "5%");
+            assertEquals(-1.0, (double) m.invoke(listener, p95, -1.0), 0.0, "C-0098: '250ms' turns the P95 SLA off");
+            assertEquals(-1.0, (double) m.invoke(listener, errors, -1.0), 0.0, "C-0098: '5%' turns the error-rate SLA off");
+        } finally {
+            jp.remove(LiveDashboardListener.SLA_P95);
+            jp.remove(LiveDashboardListener.SLA_ERROR_RATE);
+        }
+    }
 }
