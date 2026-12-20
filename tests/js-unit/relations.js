@@ -348,6 +348,9 @@ function G9(page) {
     S.granularity = 0; S.windowSeconds = 0; S.updateIntervalMs = 2000; S.ovHead = 0;
     let prev = 0;
     const seen = [];
+    const step = [];
+    S.timestamps = [];
+    t.check(page.getGranularity() === 1, () => 'Auto with no point gave ' + page.getGranularity() + ', not the raw data');
     for (let n = 1; n <= 3200; n++) {
         S.timestamps = new Array(n).fill(0).map((_, i) => 1797781200000 + i * 2000);
         const g = page.getGranularity();
@@ -356,6 +359,7 @@ function G9(page) {
         t.check((n < 150) === (g === 1), () => 'Auto at ' + n + ' points gave ' + g + ': the raw data is below 150 points');
         if (seen[seen.length - 1] !== g) seen.push(g);
         prev = g;
+        step[n] = g;
     }
     t.check(seen.join(',') === BUTTONS.join(','), () => 'Auto went through ' + seen.join(', ') + ' updates a point, not 1, 3, 5, 15, 30');
     // Pinned, not from the docs: the page's later thresholds. A change here must be deliberate.
@@ -370,6 +374,13 @@ function G9(page) {
     S.testEndTime = S.timestamps[999] + 1000; S.windowSeconds = 60;
     t.check(page.getGranularity() === 1, () => 'Auto with a 60 s window of 30 points gave ' + page.getGranularity());
     S.windowSeconds = 0;
+    // On the data sets: Auto depends on the number of points alone, the real catch-ups' included.
+    for (const run of groupingRuns()) {
+        setState(page, run, 0);
+        const g = page.getGranularity();
+        t.check(g === step[run.times.length], () => run.label + ': Auto over its ' + run.times.length + ' points gave ' + g
+            + ', the sweep gives ' + step[run.times.length]);
+    }
     return t;
 }
 
