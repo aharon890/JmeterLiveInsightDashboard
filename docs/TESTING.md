@@ -105,7 +105,7 @@ mvn test -Dtest=DashboardServerTest                # one class
 cd tests/playwright && npm run test:smoke          # ~7s
 cd tests/playwright && npm test                    # ~27s
 cd tests/playwright && npx playwright test live-updates.spec.js
-bash scripts/run-docker-tests.sh                   # D1-D18, ~2.5m
+bash scripts/run-docker-tests.sh                   # D1-D20, ~3.5m
 ./scripts/test-release.sh                          # the release check, ~5m
 cd tests/playwright && PW_BROWSERS=firefox,webkit npx playwright test --grep @smoke
 ```
@@ -145,7 +145,7 @@ drift had three different totals in three files. Everything else links here.
 | Java, full (regression) | 185 across 10 classes | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
 | Playwright full | 210 across 25 specs | `npm test` |
-| Docker E2E | 25 checks, D1–D18 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
+| Docker E2E | 27 checks, D1–D20 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | **Total automated** | **395** | Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21. Rather than trusting the table, regenerate it — the
@@ -182,7 +182,7 @@ If you add tests, update this table and nothing else.
   fixed runs and on seeded random ones.
 - **Docker E2E** (`scripts/run-docker-tests.sh`) — the only layer with real
   JMeter and the real jar: runs `docker-smoke-test.jmx` in a container and
-  asserts D1–D18 against the live dashboard.
+  asserts D1–D20 against the live dashboard.
   - **The plan:** two thread groups simulate an API. A third feeds the paths a
     real run has to get right:
     - a transaction that generates a parent sample, so its steps arrive as
@@ -285,6 +285,37 @@ If you add tests, update this table and nothing else.
       plan's transaction steps.
   - **D18** gives the suite the same recording with one slot moved by one interval
     and the final count raised by one: L1 and L2 must both fail it.
+  - **D19** runs the suite's family L3 (`scripts/suite/l3-display.mjs`): what the page
+    prints. The real `index.html` in Chromium, on the Playwright mock server, is sent
+    this run's final catch-up (D13's `dashboard-final.json`) and then the hand-made
+    states in `scripts/suite/l3-states/`, and read as text.
+    - Read: the eight cards and their trend arrows, the header's threads, SLA and
+      Apdex badges, the Errors tab's count, every cell of the Samplers table (the
+      Σ Total row and each row, its SLA badge, colour square and indent), sort by
+      every column, search, the Columns menu (also after a reload), Hide Children,
+      Export CSV, and every row of the Recent Errors table.
+    - Expected: JMeter's calculator (D13's `jmeter-aggregate.json`) and the JTL, in
+      the formats the docs give (`docs/Tutorial/02-Summary-Tab.md`,
+      `04-Samplers-Tab.md`); for a state, its own numbers. The states reach the
+      formats one run cannot: no sample, one sample, minutes, 1,234,567 samples,
+      the 999 ms / 1.0 s edge, every SLA status and Apdex colour.
+    - A failure on a documented difference that waits for a decision or a fix (the
+      suite's `KNOWN` list: a finding or candidate, and the exact wrong text) stays a
+      failed line, marked `known`, in `test-results/docker/lid-suite-l3/results.jsonl`,
+      and does not fail D19. Any other failure does.
+  - **D20** reads a page with two planted faults (the Max Threads card shows the active
+    threads; the Mean cells are rounded, not cut): L3 must fail on each.
+    `l3-display.mjs` holds 23 such faults; `--page-fault <name>` plants one, for a red
+    proof by hand.
+  - **The suite on a run of your own.** `scripts/suite/run-local.sh <plan> <out-dir>
+    [-Jname=value ...]` runs a small plan in the local JMeter with the stream probe,
+    takes the final catch-up and runs JMeter's calculator; then
+    `node scripts/suite/lid-suite.mjs <out-dir> --families L1,L2,L3` reads it.
+    `test-plans/suite-l3-formats.jmx` is the formats plan: script samplers only, about
+    30 s (`-Jl3.seconds=1` and `-Jl3.minutes=1` with `-Jl3.formats=0 -Jl3.steady=0`
+    give samples of seconds and of minutes, the latter about 90 s). The states alone
+    need no JMeter: `node scripts/suite/lid-suite.mjs --families L3 --states
+    scripts/suite/l3-states --out <dir>`.
 
 ## Design notes
 

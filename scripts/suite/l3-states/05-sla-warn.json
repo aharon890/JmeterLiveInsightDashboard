@@ -1,0 +1,100 @@
+{
+  "name": "SLA WARN",
+  "about": "A P95 threshold only: one row WARN, one PASS, so the header reads SLA WARN; Apdex 0.80 (amber).",
+  "catchup": {
+    "type": "catchup",
+    "testName": "L3 state: SLA WARN",
+    "testStartTime": 1797760800000,
+    "testRunning": false,
+    "testEndTime": 1797760810000,
+    "interval": 2000,
+    "maxRetentionMs": 3600000,
+    "overviewInterval": 60000,
+    "cumulativeStats": {
+      "totalSamples": 100,
+      "totalErrors": 0,
+      "totalBytes": 0,
+      "totalSentBytes": 0,
+      "elapsedTime": 10000,
+      "activeThreads": 0,
+      "maxThreads": 5,
+      "lateSamples": 0,
+      "overallThroughput": 10,
+      "overallErrorRate": 0,
+      "receivedKBs": 0.9765625,
+      "sentKBs": 0.1953125,
+      "p50": 600,
+      "p90": 1600,
+      "p95": 1700,
+      "p99": 1800,
+      "avgResponseTime": 750,
+      "minResponseTime": 200,
+      "maxResponseTime": 1800,
+      "apdex": 0.8,
+      "apdexThreshold": 500,
+      "apdexToleratedThreshold": 1500
+    },
+    "samplerStats": {
+      "Checkout page": {
+        "samples": 50,
+        "errors": 0,
+        "errorRate": 0,
+        "avgResponseTime": 1200,
+        "minResponseTime": 900,
+        "maxResponseTime": 1800,
+        "p50": 1200,
+        "p90": 1650,
+        "p95": 1700,
+        "p99": 1800,
+        "avgConnectTime": 0,
+        "avgLatency": 0,
+        "throughput": 5,
+        "receivedKBs": 0.48828125,
+        "sentKBs": 0.09765625
+      },
+      "Home page": {
+        "samples": 50,
+        "errors": 0,
+        "errorRate": 0,
+        "avgResponseTime": 300,
+        "minResponseTime": 200,
+        "maxResponseTime": 500,
+        "p50": 300,
+        "p90": 400,
+        "p95": 450,
+        "p99": 500,
+        "avgConnectTime": 0,
+        "avgLatency": 0,
+        "throughput": 5,
+        "receivedKBs": 0.48828125,
+        "sentKBs": 0.09765625
+      }
+    },
+    "recentBuckets": [],
+    "overviewBuckets": [],
+    "knownSamplers": [
+      "Checkout page",
+      "Home page"
+    ],
+    "recentErrors": [],
+    "errorSummary": {
+      "byCode": {},
+      "bySampler": {}
+    },
+    "slaStatus": {
+      "Checkout page": {
+        "p95": "WARN"
+      },
+      "Home page": {
+        "p95": "PASS"
+      }
+    },
+    "slaConfig": {
+      "p95": 2000
+    },
+    "hiddenSamplers": [],
+    "hierarchy": {},
+    "idleTimeoutSeconds": 600,
+    "serverInstanceId": "l3-state-SLA WARN"
+  }
+}

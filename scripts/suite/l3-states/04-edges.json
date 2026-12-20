@@ -1,0 +1,243 @@
+{
+  "name": "edges",
+  "about": "A running test at the edges: a mean of 999.9 (\"999 ms\"), P95 of exactly 1,000 ms (\"1.0 s\"), a whole throughput, 0.04% errors; names that sort differently by locale and by code units; a transaction step; PASS, WARN and FAIL rows; then two updates for every trend arrow.",
+  "interactions": true,
+  "samplersFirst": true,
+  "catchup": {
+    "type": "catchup",
+    "testName": "L3 state: edges",
+    "testStartTime": 1797760800000,
+    "testRunning": true,
+    "interval": 2000,
+    "maxRetentionMs": 3600000,
+    "overviewInterval": 60000,
+    "cumulativeStats": {
+      "totalSamples": 25170,
+      "totalErrors": 10,
+      "totalBytes": 0,
+      "totalSentBytes": 0,
+      "elapsedTime": 59999,
+      "activeThreads": 7,
+      "maxThreads": 999,
+      "lateSamples": 0,
+      "overallThroughput": 50,
+      "overallErrorRate": 0.0397,
+      "receivedKBs": 13.9,
+      "sentKBs": 5.87,
+      "p50": 690,
+      "p90": 790,
+      "p95": 1000,
+      "p99": 2000,
+      "avgResponseTime": 999.9,
+      "minResponseTime": 0,
+      "maxResponseTime": 9000,
+      "apdex": 0.95,
+      "apdexThreshold": 500,
+      "apdexToleratedThreshold": 1500
+    },
+    "samplerStats": {
+      "apple": {
+        "samples": 900,
+        "errors": 0,
+        "errorRate": 0,
+        "avgResponseTime": 120.5,
+        "minResponseTime": 3,
+        "maxResponseTime": 900,
+        "p50": 100,
+        "p90": 300,
+        "p95": 500,
+        "p99": 800,
+        "avgConnectTime": 0,
+        "avgLatency": 0,
+        "throughput": 15,
+        "receivedKBs": 1.5,
+        "sentKBs": 0.25
+      },
+      "Banana": {
+        "samples": 24000,
+        "errors": 0,
+        "errorRate": 0,
+        "avgResponseTime": 999.9,
+        "minResponseTime": 10,
+        "maxResponseTime": 5000,
+        "p50": 700,
+        "p90": 790,
+        "p95": 801,
+        "p99": 2000,
+        "avgConnectTime": 0,
+        "avgLatency": 0,
+        "throughput": 400,
+        "receivedKBs": 12.34,
+        "sentKBs": 5.6
+      },
+      "zebra": {
+        "samples": 70,
+        "errors": 1,
+        "errorRate": 1.4285714285714286,
+        "avgResponseTime": 1500.49,
+        "minResponseTime": 1001,
+        "maxResponseTime": 9000,
+        "p50": 1000,
+        "p90": 1001,
+        "p95": 1001,
+        "p99": 8000,
+        "avgConnectTime": 0,
+        "avgLatency": 0,
+        "throughput": 1.1666,
+        "receivedKBs": 0.05,
+        "sentKBs": 0.01
+      },
+      "Ünïcode Ärger": {
+        "samples": 200,
+        "errors": 9,
+        "errorRate": 4.5,
+        "avgResponseTime": 42,
+        "minResponseTime": 0,
+        "maxResponseTime": 99,
+        "p50": 40,
+        "p90": 80,
+        "p95": 90,
+        "p99": 99,
+        "avgConnectTime": 0,
+        "avgLatency": 0,
+        "throughput": 0.3333,
+        "receivedKBs": 0.001,
+        "sentKBs": 0.002
+      },
+      "TX step one": {
+        "samples": 10,
+        "errors": 0,
+        "errorRate": 0,
+        "avgResponseTime": 7.999,
+        "minResponseTime": 1,
+        "maxResponseTime": 800,
+        "p50": 5,
+        "p90": 700,
+        "p95": 800,
+        "p99": 800,
+        "avgConnectTime": 0,
+        "avgLatency": 0,
+        "throughput": 0.1666,
+        "receivedKBs": 0,
+        "sentKBs": 0
+      }
+    },
+    "recentBuckets": [],
+    "overviewBuckets": [],
+    "knownSamplers": [
+      "apple",
+      "Banana",
+      "zebra",
+      "Ünïcode Ärger",
+      "TX step one"
+    ],
+    "recentErrors": [
+      {
+        "timestamp": 1797760805123,
+        "sampler": "zebra",
+        "responseCode": "500",
+        "responseMessage": "Internal Server Error",
+        "requestUrl": "http://example.invalid/zebra"
+      }
+    ],
+    "errorSummary": {
+      "byCode": {
+        "500": 1
+      },
+      "bySampler": {
+        "zebra": 1
+      }
+    },
+    "slaStatus": {
+      "apple": {
+        "p95": "PASS",
+        "errorRate": "PASS"
+      },
+      "Banana": {
+        "p95": "WARN",
+        "errorRate": "PASS"
+      },
+      "zebra": {
+        "p95": "FAIL",
+        "errorRate": "PASS"
+      },
+      "Ünïcode Ärger": {
+        "p95": "PASS",
+        "errorRate": "WARN"
+      },
+      "TX step one": {
+        "p95": "PASS",
+        "errorRate": "PASS"
+      }
+    },
+    "slaConfig": {
+      "p95": 1000,
+      "errorRate": 5
+    },
+    "hiddenSamplers": [],
+    "hierarchy": {
+      "TX step one": "Banana"
+    },
+    "idleTimeoutSeconds": 600,
+    "serverInstanceId": "l3-state-edges"
+  },
+  "updates": [
+    {
+      "totalSamples": 25180,
+      "totalErrors": 12,
+      "totalBytes": 0,
+      "totalSentBytes": 0,
+      "elapsedTime": 59999,
+      "activeThreads": 7,
+      "maxThreads": 999,
+      "lateSamples": 0,
+      "overallThroughput": 51.5,
+      "overallErrorRate": 0.0447,
+      "receivedKBs": 13.9,
+      "sentKBs": 5.87,
+      "p50": 690,
+      "p90": 790,
+      "p95": 1000.5,
+      "p99": 2000,
+      "avgResponseTime": 994.9,
+      "minResponseTime": 0,
+      "maxResponseTime": 9000,
+      "apdex": 0.95,
+      "apdexThreshold": 500,
+      "apdexToleratedThreshold": 1500
+    },
+    {
+      "totalSamples": 25180,
+      "totalErrors": 12,
+      "totalBytes": 0,
+      "totalSentBytes": 0,
+      "elapsedTime": 59999,
+      "activeThreads": 7,
+      "maxThreads": 999,
+      "lateSamples": 0,
+      "overallThroughput": 49.5,
+      "overallErrorRate": 0.0397,
+      "receivedKBs": 13.9,
+      "sentKBs": 5.87,
+      "p50": 690,
+      "p90": 790,
+      "p95": 980.5,
+      "p99": 2000,
+      "avgResponseTime": 1004.9,
+      "minResponseTime": 0,
+      "maxResponseTime": 9000,
+      "apdex": 0.95,
+      "apdexThreshold": 500,
+      "apdexToleratedThreshold": 1500
+    }
+  ],
+  "expect": {
+    "short(999)": "999 ms",
+    "short(1000)": "1.0 s",
+    "rate(50)": "50.0/s",
+    "pct(0.004)": "0.00%",
+    "pct(0.0397)": "0.04%",
+    "dur(59999)": "00:00:59",
+    "cellMs(999.9)": "999"
+  }
+}

@@ -1,0 +1,131 @@
+{
+  "name": "large",
+  "about": "Large numbers: grouped counts and KB/s, the Avg card in minutes, P95 at 59,999 ms (\"60.0 s\"), 100% errors, a run of 27 hours, 1,500 threads, 1,234,567 errors of which 3 are kept.",
+  "catchup": {
+    "type": "catchup",
+    "testName": "L3 state: large",
+    "testStartTime": 1797760800000,
+    "testRunning": false,
+    "testEndTime": 1797860800000,
+    "interval": 2000,
+    "maxRetentionMs": 3600000,
+    "overviewInterval": 60000,
+    "cumulativeStats": {
+      "totalSamples": 1234567,
+      "totalErrors": 1234567,
+      "totalBytes": 0,
+      "totalSentBytes": 0,
+      "elapsedTime": 100000000,
+      "activeThreads": 0,
+      "maxThreads": 1500,
+      "lateSamples": 0,
+      "overallThroughput": 12345.67,
+      "overallErrorRate": 100,
+      "receivedKBs": 98765.4321,
+      "sentKBs": 1234.5,
+      "p50": 50000,
+      "p90": 54321,
+      "p95": 59999,
+      "p99": 99999,
+      "avgResponseTime": 75321.94,
+      "minResponseTime": 0,
+      "maxResponseTime": 123456,
+      "apdex": 0.123,
+      "apdexThreshold": 300,
+      "apdexToleratedThreshold": 1200
+    },
+    "samplerStats": {
+      "Big sampler": {
+        "samples": 1234560,
+        "errors": 1234560,
+        "errorRate": 100,
+        "avgResponseTime": 75321.94,
+        "minResponseTime": 0,
+        "maxResponseTime": 123456,
+        "p50": 50000,
+        "p90": 54321,
+        "p95": 59999,
+        "p99": 99999,
+        "avgConnectTime": 0,
+        "avgLatency": 0,
+        "throughput": 12345.6,
+        "receivedKBs": 98765.4,
+        "sentKBs": 1234.5
+      },
+      "Seven": {
+        "samples": 7,
+        "errors": 7,
+        "errorRate": 100,
+        "avgResponseTime": 999.9,
+        "minResponseTime": 1,
+        "maxResponseTime": 1000,
+        "p50": 1000,
+        "p90": 1000,
+        "p95": 1000,
+        "p99": 1000,
+        "avgConnectTime": 0,
+        "avgLatency": 0,
+        "throughput": 0.07,
+        "receivedKBs": 0.004,
+        "sentKBs": 0.005
+      }
+    },
+    "recentBuckets": [],
+    "overviewBuckets": [],
+    "knownSamplers": [
+      "Big sampler",
+      "Seven"
+    ],
+    "recentErrors": [
+      {
+        "timestamp": 1797760807123,
+        "sampler": "Big sampler",
+        "responseCode": "504",
+        "responseMessage": "Gateway Timeout <i>upstream</i> did not answer in 60000 ms: inventory, pricing and stock",
+        "requestUrl": "https://shop.example.invalid/api/v2/orders/checkout/process-payment?provider=card&retry=3"
+      },
+      {
+        "timestamp": 1797760806123,
+        "sampler": "Seven",
+        "responseCode": "500",
+        "responseMessage": "Internal Server Error",
+        "requestUrl": ""
+      },
+      {
+        "timestamp": 1797760805123,
+        "sampler": "Big sampler",
+        "responseCode": "504",
+        "responseMessage": "Gateway Timeout <i>upstream</i> did not answer in 60000 ms: inventory, pricing and stock",
+        "requestUrl": "https://shop.example.invalid/api/v2/orders/checkout/process-payment?provider=card&retry=3"
+      }
+    ],
+    "errorSummary": {
+      "byCode": {
+        "500": 1,
+        "504": 2
+      },
+      "bySampler": {
+        "Big sampler": 2,
+        "Seven": 1
+      }
+    },
+    "slaStatus": {},
+    "slaConfig": {},
+    "hiddenSamplers": [],
+    "hierarchy": {},
+    "idleTimeoutSeconds": 600,
+    "serverInstanceId": "l3-state-large"
+  },
+  "expect": {
+    "count(1234567)": "1,234,567",
+    "pct(100)": "100.00%",
+    "dur(100000000)": "27:46:40",
+    "short(75321)": "1.3 min",
+    "short(59999)": "60.0 s",
+    "cellMs(123456)": "123,456",
+    "rate(12345.67)": "12,345.7/s",
+    "kb(98765.4321)": "98,765.43",
+    "kb(0.004)": "0.00",
+    "count(1500)": "1,500"
+  }
+}

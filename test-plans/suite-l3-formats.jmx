@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="LID suite L3: every display format">
+      <stringProp name="TestPlan.comments">The LID suite's family L3 (what the page prints) reads this plan's run. Script samplers only, no network. Three profiles pick the thread groups by property: formats (the default: l3.formats=1, l3.steady=2) reaches the table's edge rows, the SLA badges, the children and the Errors table; seconds (l3.formats=0 l3.steady=0 l3.seconds=1) puts the cards in seconds; minutes (l3.formats=0 l3.steady=0 l3.minutes=1) puts them in minutes. Run it with scripts/suite/run-local.sh.</stringProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments">
+        <collectionProp name="Arguments.arguments"/>
+      </elementProp>
+      <boolProp name="TestPlan.functional_mode">false</boolProp>
+      <boolProp name="TestPlan.serialize_threadgroups">false</boolProp>
+    </TestPlan>
+    <hashTree>
+      <com.jmeterinsight.livedashboard.plugin.LiveDashboardListener guiclass="com.jmeterinsight.livedashboard.plugin.LiveDashboardListenerGui" testclass="com.jmeterinsight.livedashboard.plugin.LiveDashboardListener" testname="Live Insight Dashboard">
+        <boolProp name="ResultCollector.error_logging">false</boolProp>
+        <stringProp name="live.dashboard.port"></stringProp>
+        <stringProp name="live.dashboard.bind"></stringProp>
+        <stringProp name="live.dashboard.open.browser"></stringProp>
+        <stringProp name="live.dashboard.update.interval">2</stringProp>
+        <stringProp name="live.dashboard.window.max">3600</stringProp>
+        <stringProp name="live.dashboard.hide.patterns"></stringProp>
+        <stringProp name="live.dashboard.sla.default.p95"></stringProp>
+        <stringProp name="live.dashboard.sla.default.errorRate"></stringProp>
+      </com.jmeterinsight.livedashboard.plugin.LiveDashboardListener>
+      <hashTree/>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Formats">
+        <stringProp name="ThreadGroup.num_threads">${__P(l3.formats,1)}</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="One sample" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// A row with one sample: every percentile, the min and the max are that one value. The first
+// script of a run also starts the script engine, so its time is JMeter's to measure, not 42 ms.
+Thread.sleep(42)
+SampleResult.setResponseCode('200')
+SampleResult.setResponseMessage('OK')
+SampleResult.setResponseData('ok', 'UTF-8')
+SampleResult.setSentBytes(64)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <LoopController guiclass="LoopControlPanel" testclass="LoopController" testname="2 times" enabled="true">
+          <stringProp name="LoopController.loops">2</stringProp>
+          <boolProp name="LoopController.continue_forever">true</boolProp>
+        </LoopController>
+        <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="No wait" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// No wait at all: once compiled, a sample of 0 ms, as JMeter measures it.
+Thread.sleep(0)
+SampleResult.setResponseCode('200')
+SampleResult.setResponseMessage('OK')
+SampleResult.setResponseData('ok', 'UTF-8')
+SampleResult.setSentBytes(64)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        </hashTree>
+        <LoopController guiclass="LoopControlPanel" testclass="LoopController" testname="3 times" enabled="true">
+          <stringProp name="LoopController.loops">3</stringProp>
+          <boolProp name="LoopController.continue_forever">true</boolProp>
+        </LoopController>
+        <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Always fails 503" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// Every sample fails: 100.00 %. The message and the URL are longer than the 60 characters
+// the Errors table shows, and the message carries markup.
+Thread.sleep(20)
+SampleResult.setSuccessful(false)
+SampleResult.setResponseCode('503')
+SampleResult.setResponseMessage('Service Unavailable &lt;b&gt;upstream&lt;/b&gt; timed out after 30000 ms calling inventory, retry later')
+SampleResult.setURL(new URL('http://example.invalid/inventory/items?warehouse=US-WEST-2&amp;currency=USD&amp;includeReservations=true'))
+SampleResult.setResponseData('unavailable', 'UTF-8')
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        </hashTree>
+        <LoopController guiclass="LoopControlPanel" testclass="LoopController" testname="2 times" enabled="true">
+          <stringProp name="LoopController.loops">2</stringProp>
+          <boolProp name="LoopController.continue_forever">true</boolProp>
+        </LoopController>
+        <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="About 1.5 s" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// Above the P95 SLA of 1000 ms: FAIL.
+Thread.sleep(1500)
+SampleResult.setResponseCode('200')
+SampleResult.setResponseMessage('OK')
+SampleResult.setResponseData('ok', 'UTF-8')
+SampleResult.setSentBytes(64)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        </hashTree>
+        <LoopController guiclass="LoopControlPanel" testclass="LoopController" testname="2 times" enabled="true">
+          <stringProp name="LoopController.loops">2</stringProp>
+          <boolProp name="LoopController.continue_forever">true</boolProp>
+        </LoopController>
+        <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="About 850 ms" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// Between 80 % and 100 % of the P95 SLA of 1000 ms: WARN.
+Thread.sleep(850)
+SampleResult.setResponseCode('200')
+SampleResult.setResponseMessage('OK')
+SampleResult.setResponseData('ok', 'UTF-8')
+SampleResult.setSentBytes(64)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        </hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Überweisung" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// A name that sorts by the locale (between T and Z) and by code units (after Z) differently.
+Thread.sleep(60)
+SampleResult.setResponseCode('200')
+SampleResult.setResponseMessage('OK')
+SampleResult.setResponseData('ok', 'UTF-8')
+SampleResult.setSentBytes(64)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="Checkout TX" enabled="true">
+          <boolProp name="TransactionController.parent">true</boolProp>
+          <boolProp name="TransactionController.includeTimers">false</boolProp>
+        </TransactionController>
+        <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="TX step A" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// A step of a transaction that generates a parent sample: a child row.
+Thread.sleep(30)
+SampleResult.setResponseCode('200')
+SampleResult.setResponseMessage('OK')
+SampleResult.setResponseData('ok', 'UTF-8')
+SampleResult.setSentBytes(64)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="TX step B" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// The second step fails, so the parent fails too.
+Thread.sleep(45)
+SampleResult.setSuccessful(false)
+SampleResult.setResponseCode('409')
+SampleResult.setResponseMessage('Conflict')
+SampleResult.setResponseData('conflict', 'UTF-8')
+SampleResult.setSentBytes(64)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        </hashTree>
+      </hashTree>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Steady">
+        <stringProp name="ThreadGroup.num_threads">${__P(l3.steady,2)}</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">10</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">true</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">-1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Steady" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// Enough samples for grouped counts (1,234) and enough bytes for grouped KB/s; every 20th sample of a
+// thread fails.
+Thread.sleep(15)
+def n = (vars.get('n') ?: '0').toInteger() + 1
+vars.put('n', String.valueOf(n))
+if (n % 20 == 0) {
+    SampleResult.setSuccessful(false)
+    SampleResult.setResponseCode('500')
+    SampleResult.setResponseMessage('Internal Server Error')
+} else {
+    SampleResult.setResponseCode('200')
+    SampleResult.setResponseMessage('OK')
+}
+SampleResult.setResponseData('x' * 10240, 'UTF-8')
+SampleResult.setSentBytes(512)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+      </hashTree>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Seconds">
+        <stringProp name="ThreadGroup.num_threads">${__P(l3.seconds,0)}</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Seconds A" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">Thread.sleep(1200)
+SampleResult.setResponseCode('200')
+SampleResult.setResponseMessage('OK')
+SampleResult.setResponseData('ok', 'UTF-8')
+SampleResult.setSentBytes(64)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Seconds B" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">Thread.sleep(2400)
+SampleResult.setResponseCode('200')
+SampleResult.setResponseMessage('OK')
+SampleResult.setResponseData('ok', 'UTF-8')
+SampleResult.setSentBytes(64)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <LoopController guiclass="LoopControlPanel" testclass="LoopController" testname="3 times" enabled="true">
+          <stringProp name="LoopController.loops">3</stringProp>
+          <boolProp name="LoopController.continue_forever">true</boolProp>
+        </LoopController>
+        <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Seconds C" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">Thread.sleep(1800)
+SampleResult.setResponseCode('200')
+SampleResult.setResponseMessage('OK')
+SampleResult.setResponseData('ok', 'UTF-8')
+SampleResult.setSentBytes(64)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        </hashTree>
+      </hashTree>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Minute A">
+        <stringProp name="ThreadGroup.num_threads">${__P(l3.minutes,0)}</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Minute A" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// One sample of a minute: the cards read minutes.
+Thread.sleep(61000)
+SampleResult.setResponseCode('200')
+SampleResult.setResponseMessage('OK')
+SampleResult.setResponseData('ok', 'UTF-8')
+SampleResult.setSentBytes(64)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+      </hashTree>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Minute B">
+        <stringProp name="ThreadGroup.num_threads">${__P(l3.minutes,0)}</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Minute B" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">Thread.sleep(90000)
+SampleResult.setResponseCode('200')
+SampleResult.setResponseMessage('OK')
+SampleResult.setResponseData('ok', 'UTF-8')
+SampleResult.setSentBytes(64)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+      </hashTree>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>
+<!-- made with love for performance testing -->

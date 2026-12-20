@@ -1,0 +1,81 @@
+{
+  "name": "one sample",
+  "about": "One sample of 1,234 ms, ended: the cards in seconds, one row whose every percentile is that sample, throughput below 1/s.",
+  "interactions": true,
+  "catchup": {
+    "type": "catchup",
+    "testName": "L3 state: one sample",
+    "testStartTime": 1797760800000,
+    "testRunning": false,
+    "testEndTime": 1797760801234,
+    "interval": 2000,
+    "maxRetentionMs": 3600000,
+    "overviewInterval": 60000,
+    "cumulativeStats": {
+      "totalSamples": 1,
+      "totalErrors": 0,
+      "totalBytes": 512,
+      "totalSentBytes": 128,
+      "elapsedTime": 1234,
+      "activeThreads": 0,
+      "maxThreads": 1,
+      "lateSamples": 0,
+      "overallThroughput": 0.8103727714748784,
+      "overallErrorRate": 0,
+      "receivedKBs": 0.4051863857374392,
+      "sentKBs": 0.1012965964343598,
+      "p50": 1234,
+      "p90": 1234,
+      "p95": 1234,
+      "p99": 1234,
+      "avgResponseTime": 1234,
+      "minResponseTime": 1234,
+      "maxResponseTime": 1234,
+      "apdex": 0.5,
+      "apdexThreshold": 500,
+      "apdexToleratedThreshold": 1500
+    },
+    "samplerStats": {
+      "Only one": {
+        "samples": 1,
+        "errors": 0,
+        "errorRate": 0,
+        "avgResponseTime": 1234,
+        "minResponseTime": 1234,
+        "maxResponseTime": 1234,
+        "p50": 1234,
+        "p90": 1234,
+        "p95": 1234,
+        "p99": 1234,
+        "avgConnectTime": 0,
+        "avgLatency": 0,
+        "throughput": 0.8103727714748784,
+        "receivedKBs": 0.4051863857374392,
+        "sentKBs": 0.1012965964343598
+      }
+    },
+    "recentBuckets": [],
+    "overviewBuckets": [],
+    "knownSamplers": [
+      "Only one"
+    ],
+    "recentErrors": [],
+    "errorSummary": {
+      "byCode": {},
+      "bySampler": {}
+    },
+    "slaStatus": {},
+    "slaConfig": {},
+    "hiddenSamplers": [],
+    "hierarchy": {},
+    "idleTimeoutSeconds": 600,
+    "serverInstanceId": "l3-state-one sample"
+  },
+  "expect": {
+    "count(1)": "1",
+    "short(1234)": "1.2 s",
+    "cellMs(1234)": "1,234",
+    "rate(0.8103727714748784)": "0.8/s",
+    "dur(1234)": "00:00:01"
+  }
+}
