@@ -2,8 +2,9 @@
 # =============================================================================
 #  pre-push — refuse direct pushes to a protected branch.
 #
-#  Work on a branch and open a PR. There is no CI — nothing on the server
-#  re-checks anything after a push — so the full regression runs locally
+#  Work on a branch and open a PR. GitHub re-runs only the fast tier's Java
+#  half after a push — nothing re-checks the browser and Docker layers — so the
+#  full regression runs locally
 #  (scripts/test-regression.sh) and merges go through scripts/merge-pr.sh,
 #  which refuses to merge unless that run is fully green. A direct push to a
 #  protected branch therefore skips review AND lands with no green run

@@ -5,8 +5,9 @@
 #
 #  Enforces what the run-tests skill instructs: a feature/fix must have a fully
 #  green regression run against the exact commit being pushed BEFORE `git push`
-#  uploads it. There is no CI — if that run did not happen locally, it never
-#  happens anywhere — so the gate sits on the push, the last moment it can.
+#  uploads it. GitHub re-runs only the Java unit tests — if the regression
+#  did not happen locally, its browser and Docker layers never run anywhere — so
+#  the gate sits on the push, the last moment it can.
 #
 #  scripts/test-regression.sh records `git rev-parse HEAD^{tree}` in
 #  test-results/.regression-green only when every layer PASSes on a clean,
@@ -81,7 +82,7 @@ fi
     echo "PUSH GATE: no fully green regression run is recorded for the content at"
     echo "HEAD (tree ${head_tree:0:12})."
     echo ""
-    echo "There is no CI — nothing re-checks this push later. Run the regression"
+    echo "GitHub re-checks only the unit tests, not the browser and Docker layers. Run the regression"
     echo "tier first (the run-tests skill covers this):"
     echo ""
     echo "    ./scripts/test-regression.sh"

@@ -22,9 +22,9 @@ commit, and takes ~3.5m. That run satisfies the push gate, and `merge-pr.sh` reu
 The release check (`scripts/test-release.sh`, ~5 min) runs once after it.
 
 Stop on the **first** failing layer. Never release around a red suite, and never
-"note it in the release notes instead". There is no CI here: the local run is the
-only verification that will ever happen, so a layer that does not pass locally does
-not pass anywhere.
+"note it in the release notes instead". GitHub re-runs only the Java unit tests: for
+every other layer the local run is the only verification that will ever happen, so a
+layer that does not pass locally does not pass anywhere.
 
 ## 0. Read the current version, derive the level, confirm it
 

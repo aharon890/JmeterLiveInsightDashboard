@@ -27,7 +27,8 @@ Rationale: a listener that needs setup beyond copying one file does not get used
 
 ### III. Verification Is Local and Complete
 
-- There is no CI by deliberate decision. A local run is the only verification that happens.
+- GitHub runs only the fast tier's static checks and Java unit tests, and CodeQL (decided
+  2026-12-18). Every other layer runs locally only, and a local run is its only verification.
 - A change is finished only on a green regression of its exact content. A skipped layer is a gap,
   not a deferral; a run with a skip records nothing.
 - Pushing requires the green marker for HEAD; merging goes through `scripts/merge-pr.sh`. The
@@ -37,7 +38,8 @@ Rationale: a listener that needs setup beyond copying one file does not get used
 - Behaviour that only real JMeter can show (cloned listeners, distributed runs) is pinned in the
   Docker layer.
 
-Rationale: nothing on the server re-checks a branch, so anything not run locally was not run.
+Rationale: nothing on the server re-checks the browser, Docker or JMeter layers, so anything of
+those not run locally was not run.
 
 ### IV. Branch-First, One Version, Bash as the Source of Truth
 
@@ -102,4 +104,4 @@ plans, reviews and session notes are still not committed, and no archive folder 
 - Every plan MUST include a constitution check; a deviation is written down with its reason in
   the plan.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-19 | **Last Amended**: 2026-11-19
+**Version**: 1.1.0 | **Ratified**: 2026-11-19 | **Last Amended**: 2026-12-19

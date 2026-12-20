@@ -5,11 +5,10 @@ description: Run this project's local test automation (smoke or regression tier)
 
 # Run the local test automation
 
-**There is no CI. This repo deliberately runs all of its automation locally.**
-Nothing on GitHub re-checks a branch — no workflows, by design. So a local run
-is not a preview of a verdict handed
-down later; it *is* the verdict, and a layer that does not run locally does not
-run anywhere.
+**This repo runs its automation locally.** GitHub re-runs only the fast tier's
+static checks and Java unit tests (`.github/workflows/ci.yml`). For every other
+layer a local run is not a preview of a verdict handed down later; it *is* the
+verdict, and a layer that does not run locally does not run anywhere.
 
 Two consequences that shape everything below:
 
@@ -90,7 +89,7 @@ repo root, through the **Bash** tool.
 
 If Docker isn't running, regression records the container layer as **SKIP**, not
 PASS. Report that honestly — it means the only layer exercising real JMeter did
-not run, and with no CI it will not run later either. Offer to start Docker
+not run, and GitHub does not run it later either. Offer to start Docker
 Desktop and re-run. `SKIP_DOCKER=1` exists for when you knowingly want the other
 two layers, not for getting to a green-looking summary.
 

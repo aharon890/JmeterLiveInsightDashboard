@@ -1,12 +1,14 @@
 # Testing
 
-**All automation runs locally. There is no CI, deliberately** — this repo has no
-GitHub Actions workflows.
-Nothing on the server re-checks a branch, so a local run is not a preview of a
-verdict issued elsewhere; it is the only verdict there is.
+**Automation runs locally, except one fast check on GitHub.** `.github/workflows/ci.yml`
+runs the smoke tier's static checks and Java unit tests, with the shaded jar
+checked (`SKIP_WEB=1 ./scripts/test-smoke.sh`), on every push and pull request,
+and CodeQL scans the code (decision of 2026-12-18). The browser layer, the Docker
+E2E and the release check run nowhere else, so for them a local run is not a
+preview of a verdict issued elsewhere; it is the only verdict there is.
 
-That changes what a skipped layer means. With CI, skipping the container layer
-locally is a deferral. Here it is a gap that nothing closes, which is why the
+That changes what a skipped layer means. With a full CI, skipping the container
+layer locally would be a deferral. Here it is a gap that nothing closes, which is why the
 tiers report SKIP separately from PASS and why the merge gate refuses to merge
 when anything skipped.
 

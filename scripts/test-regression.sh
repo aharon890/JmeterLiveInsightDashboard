@@ -5,9 +5,10 @@
 #  fully green run is recorded for the exact content being merged, and runs
 #  this tier itself when none is.
 #
-#  There is no CI: this repo runs its automation locally, on purpose. Nothing
-#  re-checks the work after you push, so this run is the only verification that
-#  will ever happen for these changes. Target: a few minutes.
+#  This repo runs its automation locally, on purpose; GitHub re-runs only the
+#  fast tier's Java half. Nothing re-checks the browser and Docker layers after
+#  you push, so this run is the only verification of them that will ever happen
+#  for these changes. Target: a few minutes.
 #
 #    Java    full unit suite, including @Tag("slow")   ~50s
 #    Web     full Playwright suite (parallel)          ~30s
