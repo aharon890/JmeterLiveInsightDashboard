@@ -67,6 +67,9 @@ if (e != null) {
             <stringProp name="script">// One thread runs the whole schedule, one sample an iteration, so each sampler's samples reach
 // the dashboard in the order of the results file (the suite's live checks rely on it). Each item:
 // [label, response time in ms, success, response code, bytes, sent bytes, latency, connect].
+// The loop goes on only when an iteration got to its end: a script error stops the run instead of
+// repeating it for ever (a replay file whose rows could not be read once did).
+vars.put('l5.more', 'false')
 def sched = vars.getObject('l5.sched')
 if (sched == null) {
     def profile = props.get('l5.schedule') ?: 'designed'

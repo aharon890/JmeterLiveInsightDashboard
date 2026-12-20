@@ -88,6 +88,18 @@ function floatWarnAt80(text, value) {
   const t = Number(text); return Number.isFinite(t) && value > t * 0.8;
 }
 const fracNum = (f) => Number(f[0]) / Number(f[1]);
+// Above 10 s LID's percentiles read up to 0.1 % low (ExactHistogram; docs/TODO.md), so a P95 just
+// over an edge above 10 s can read one verdict lower than the rule over JMeter's P95. A line that
+// shows exactly that is marked known (KNOWN_HISTOGRAM).
+export const KNOWN_HISTOGRAM = 'C-0095';
+const LOWER = { FAIL: 'WARN', WARN: 'PASS' };
+function histogramSlip(metric, value, t, got) {
+  if (metric !== 'p95' || !value) return false;
+  const v = fracNum(value); const r = rule(value, t).verdict;
+  if (v <= 10000 || LOWER[r] !== got) return false;
+  const edge = r === 'FAIL' ? fracNum(t) : 0.8 * fracNum(t);
+  return v * 0.999 <= edge;
+}
 
 // --- JMeter's HTML report: the APDEX table's overall row -----------------------------------
 export function reportApdex(reportDir) {
@@ -209,7 +221,8 @@ export function runL5(ctx) {
     for (const label of labels) {
       for (const m of metrics) {
         const w = finalWant[label][m]; const g = got[label]?.[m] ?? null;
-        const known = g === 'WARN' && w.verdict === 'PASS' && w.edge === 'exactly 80 % of the threshold' && floatWarnAt80(sla[m], fracNum(w.value)) ? KNOWN_FLOAT : null;
+        const known = g === 'WARN' && w.verdict === 'PASS' && w.edge === 'exactly 80 % of the threshold' && floatWarnAt80(sla[m], fracNum(w.value)) ? KNOWN_FLOAT
+          : g !== w.verdict && histogramSlip(m, w.value, thr[m], g) ? KNOWN_HISTOGRAM : null;
         add({ checkId: m === 'p95' ? id(2) : id(3), where: `${src}: row '${label}' ${metricName[m]} ${fmtValue(m, w.value)} against ${sla[m]}${w.edge ? ' (' + w.edge + ')' : ''}`,
           expected: w.verdict, actual: g, status: g === w.verdict ? 'pass' : 'fail', oracle: w.src === 'agg' ? ORACLE.agg : ORACLE.rule, evidence: ev, known });
       }
@@ -248,6 +261,9 @@ export function runL5(ctx) {
             const val = valueOf(m, rs.slice(0, k)); const r = rule(val, thr[m]);
             if (r.edge === 'exactly 80 % of the threshold' && floatWarnAt80(sla[m], fracNum(val))) { known = KNOWN_FLOAT; break; }
           }
+        }
+        if (!allowed.has(g) && !known && g) {
+          for (let k = Math.max(lo, 1); k <= hi; k++) if (histogramSlip(m, valueOf(m, rs.slice(0, k)), thr[m], g)) { known = KNOWN_HISTOGRAM; break; }
         }
         add({ checkId: m === 'p95' ? id(5) : id(6), where: `${where0}: row '${label}' ${metricName[m]} (counted ${lo === hi ? lo : lo + ' to ' + hi} of its rows)`,
           expected: exp, actual: g ?? 'no verdict yet', status: allowed.has(g) ? 'pass' : 'fail', oracle: ORACLE.live, evidence: evSse, known,

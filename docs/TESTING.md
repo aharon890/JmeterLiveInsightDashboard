@@ -356,9 +356,11 @@ If you add tests, update this table and nothing else.
       in the image, `content/js/dashboard.js`), to its printed 3 decimals and exactly;
       T and F against the report's; the documented formula over the JTL; each update's
       score between its two bounds.
-    - A known difference stays a failed line marked `known`, as in D19: L5 names C-0094
-      (some decimal error-rate thresholds, such as 0.7 % and 5.6 %, read WARN at exactly
-      80 %). The gate's whole-number thresholds meet none.
+    - A known difference stays a failed line marked `known`, as in D19. L5 names two:
+      C-0094 (some decimal error-rate thresholds, such as 0.7 % and 5.6 %, read WARN at
+      exactly 80 %) and C-0095 (above 10 s a P95 within 0.1 % over an edge reads one
+      verdict lower, the percentiles' documented 0.1 %). The gate's thresholds meet
+      neither.
   - **D22** gives L5 the same recording with one final verdict, one live verdict, the
     final Apdex and the thresholds changed, and one row left out: L5 must fail it.
   - **The suite on a run of your own.** `scripts/suite/run-local.sh <plan> <out-dir>
