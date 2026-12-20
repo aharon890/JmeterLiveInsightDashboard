@@ -1,0 +1,49 @@
+{
+  "about": "Who reads the dashboard's start line in jmeter.log, and how, copied from each reader's own repository. StartLineContractTest runs each reader over the line this build logs and over the two real logs beside this file; the beds' own test runs their sed expression as written over copies of the same two logs. A change to a reader's expression in its own repository is copied here, with its commit. Line 66 of jmeter-access-link.log, a later warning, quotes the words \"Live Dashboard ... started:\": perf hub's expression matches it too, so the readers rely on the start line coming first, which each reader's first match shows.",
+  "readers": [
+    {
+      "name": "perf hub",
+      "repository": "perf-hub",
+      "file": "backend/src/main/java/com/perfhub/performancehub/service/LiveDashboardService.java",
+      "commit": "cb20b10",
+      "asWritten": "static final Pattern STARTED = Pattern.compile(\"Live Dashboard (\\\\S+) started\");",
+      "how": "the first match in the first 512 KB of jmeter.log (Matcher.find); group 1 is the version shown on the run page and the Live dashboard button",
+      "takes": "version",
+      "regex": "Live Dashboard (\\S+) started"
+    },
+    {
+      "name": "the test beds (petstore_ms and tails)",
+      "repository": "petstore_ms and tails, the shared scripts/jmeter/",
+      "file": "scripts/jmeter/run-jmeter.sh",
+      "commit": "petstore_ms 330b00c, tails 2c743fe",
+      "asWritten": "url=\"$(sed -n '/Live Dashboard .* started: /{s/.*started: \\(http[^ ]*\\).*/\\1/p;q;}' \"$jlog\")\"; url=\"${url%$'\\r'}\"",
+      "how": "the first line that matches the address /Live Dashboard .* started: / (sed quits there); the substitution's group is the address printed as 'Live Insight Dashboard: <address>'. The expression is POSIX basic; 'line' and 'regex' are its Java form",
+      "takes": "address",
+      "line": "Live Dashboard .* started: ",
+      "regex": ".*started: (http[^ ]*).*"
+    },
+    {
+      "name": "this repository's Docker E2E (D16b)",
+      "repository": "JmeterLiveInsightDashboard",
+      "file": "scripts/run-docker-tests.sh",
+      "commit": "d528507",
+      "asWritten": "sed -n 's/.*Live Dashboard .* started: \\(http[^[:space:]]*\\).*/\\1/p' \"$ACCESS_RESULTS/jmeter.log\" | head -1",
+      "how": "the first line the substitution applies to; its group is the access link",
+      "takes": "address",
+      "line": "Live Dashboard .* started: ",
+      "regex": ".*Live Dashboard .* started: (http\\S*).*"
+    }
+  ],
+  "examples": [
+    {
+      "file": "jmeter.log",
+      "version": "1.7.0",
+      "address": "http://localhost:7566"
+    },
+    {
+      "file": "jmeter-access-link.log",
+      "version": "1.7.0",
+      "address": "http://localhost:7566/?token=0123456789abcdef0123456789abcdef0123456789abcdef"
+    }
+  ]
+}
