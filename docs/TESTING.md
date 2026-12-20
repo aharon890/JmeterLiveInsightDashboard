@@ -305,7 +305,7 @@ If you add tests, update this table and nothing else.
       and does not fail D19. Any other failure does.
   - **D20** reads a page with two planted faults (the Max Threads card shows the active
     threads; the Mean cells are rounded, not cut): L3 must fail on each.
-    `l3-display.mjs` holds 20 such faults; `--page-fault <name>` plants one, for a red
+    `l3-display.mjs` holds 23 such faults; `--page-fault <name>` plants one, for a red
     proof by hand.
   - **The suite on a run of your own.** `scripts/suite/run-local.sh <plan> <out-dir>
     [-Jname=value ...]` runs a small plan in the local JMeter with the stream probe,

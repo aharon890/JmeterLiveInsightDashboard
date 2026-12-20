@@ -251,6 +251,9 @@ export const PAGE_FAULTS = {
   'trend-direction-reversed': ['the trend arrows point the other way', [["var up=diff>0,", "var up=diff<0,"]], [10]],
   'message-cut-at-50': ['the error message cut at 50 characters', [["escH((e.responseMessage||'').substring(0,60))", "escH((e.responseMessage||'').substring(0,50))"]], [57]],
   'column-hide-not-applied': ['a hidden column\'s cells stay shown', [["return hc[k]?' style=\"display:none\"':''", "return ''"]], [51]],
+  'avg-card-not-cut': ['the Avg Response Time card rounded, not cut', [["setText('valAvgRT',fmtMs(Math.trunc(cum.avgResponseTime||0)));", "setText('valAvgRT',fmtMs(cum.avgResponseTime||0));"]], [6]],
+  'throughput-card-no-unit': ['the Throughput card without its unit', [["setText('valThroughput',fmtN(cum.overallThroughput)+'/s');", "setText('valThroughput',fmtN(cum.overallThroughput));"]], [8]],
+  'sla-header-warn-as-pass': ['the header SLA badge reads PASS for a WARN', [["if(v==='WARN')worst='WARN'}", "if(v==='WARN')worst='PASS'}"]], [13]],
 };
 // The Docker gate's D20: two faults the gate's run and states always reach, planted together.
 export const GATE_FAULTS = ['max-threads-card-shows-active', 'mean-cell-rounded'];
