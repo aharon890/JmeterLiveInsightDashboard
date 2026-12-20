@@ -41,6 +41,8 @@ const FAULTS = [
         anchor: "if(n>=1000)return(n/1000).toFixed(1)+' s'", change: "if(n>1000)return(n/1000).toFixed(1)+' s'", must: ['F2'] },
     { id: 'axis-seconds-from-1001', why: 'axis labels switch to seconds above 1,000 ms instead of from it',
         anchor: "if(n>=1000)return(n/1000).toFixed(1)+'s'", change: "if(n>1000)return(n/1000).toFixed(1)+'s'", must: ['F3'] },
+    { id: 'mini-seconds-to-3-minutes', why: 'the small charts count in seconds up to 3 minutes instead of 2',
+        anchor: "if(elapsed<120)return Math.round(elapsed)+'s'", change: "if(elapsed<180)return Math.round(elapsed)+'s'", must: ['F15'] },
     { id: 'escape-misses-quote', why: 'escH leaves the double quote',
         anchor: 'function escH(s){return String(s).replace(/[&<>"]/g,c=>ESC_H[c])}', change: 'function escH(s){return String(s).replace(/[&<>]/g,c=>ESC_H[c])}', must: ['F11'] },
     { id: 'script-json-keeps-lt', why: 'jsonForScript leaves "<", so a name can end the snapshot\'s script',

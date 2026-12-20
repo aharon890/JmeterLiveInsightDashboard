@@ -612,6 +612,42 @@ function F8(page) {
     return t;
 }
 
+/**
+ * F15 fmtMiniTime, the small charts' time axis: "Ns" under 2 minutes, "M:SS" under 2 hours, each
+ * within half a second of the time since the start, then fmtTime. Its inputs are the ticks a time
+ * axis draws, whole seconds, against a start that has any milliseconds.
+ */
+function F15(page) {
+    const t = tally();
+    const r = gen.rng(1215);
+    const starts = [1797781200000, 1797781200001, 1797781200300, 1797781200500, 1797781200501, 1797781200999];
+    for (let i = 0; i < 20; i++) starts.push(1797781200000 + r.int(0, 86399999));
+    page.S.timeDisplay = 'elapsed';
+    for (const start of starts) {
+        page.S.testStartTime = start;
+        const first = Math.ceil(start / 1000) * 1000;
+        const ticks = [start - 5000, start];
+        for (let s = 0; s <= 7300; s++) ticks.push(first + s * 1000);
+        for (const ts of ticks) {
+            const e = Math.max(0, (ts - start) / 1000);
+            const s = page.fmtMiniTime(ts);
+            const where = () => 'fmtMiniTime(' + ts + ') ' + e.toFixed(3) + ' s after a start at ' + start + ' = "' + s + '"';
+            if (e < 120) {
+                const m = /^(\d+)s$/.exec(s);
+                t.check(m && Math.abs(+m[1] - e) <= 0.5 + 1e-9, where);
+            } else if (e < 7200) {
+                const m = /^(\d+):([0-5]\d)$/.exec(s);
+                t.check(m && Math.abs(+m[1] * 60 + +m[2] - e) <= 0.5 + 1e-9, () => where() + (/:6\d$/.test(s) ? ' (seconds past 59)' : ''));
+            } else {
+                t.check(s === page.fmtTime(ts), () => where() + ', the main charts read "' + page.fmtTime(ts) + '"');
+            }
+        }
+    }
+    page.S.testStartTime = 0;
+    t.check(page.fmtMiniTime(1797781234000) === page.fmtTime(1797781234000), () => 'fmtMiniTime with no start time = "' + page.fmtMiniTime(1797781234000) + '"');
+    return t;
+}
+
 /** F9 fmtSpan, over every button at every interval the setting can give. */
 function F9(page) {
     const t = tally();
@@ -877,7 +913,7 @@ function D6(page) {
 const LAWS = {
     G1, G2, G3, G4, G5, G6, G7, G8, G9, G10, G11,
     G12: (p) => G12G13(p, 'G12'), G13: (p) => G12G13(p, 'G13'),
-    F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13: (p) => F13(p, 'F13'), F13b: (p) => F13(p, 'F13b'), F14,
+    F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13: (p) => F13(p, 'F13'), F13b: (p) => F13(p, 'F13b'), F14, F15,
     D1: (p) => D1(p, 'D1'), D2: (p) => D1(p, 'D2'), D3, D4, D5, D6
 };
 

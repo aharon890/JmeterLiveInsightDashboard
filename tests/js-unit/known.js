@@ -13,7 +13,9 @@ const KNOWN = [
     { law: 'F9', candidate: 'C-0066', words: 'a button reads "Nm60s" at some intervals in the old millisecond unit',
         match: /= "\d+m60s" \(/ },
     { law: 'F13b', candidate: 'C-0067', words: 'a legend name is cut inside a character outside the Basic Multilingual Plane',
-        match: /\\ud[89ab][0-9a-f]{2}\.\.\." cuts a character in two$/ }
+        match: /\\ud[89ab][0-9a-f]{2}\.\.\." cuts a character in two$/ },
+    { law: 'F15', candidate: 'C-0068', words: 'the small charts\' axis reads "N:60" when the test started up to 500 ms past a second',
+        match: /= "\d+:60" \(seconds past 59\)$/ }
 ];
 
 /** The failures of a law's result that no known entry explains. */
