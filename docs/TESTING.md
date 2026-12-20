@@ -103,7 +103,7 @@ mvn test -Dtest=DashboardServerTest                # one class
 cd tests/playwright && npm run test:smoke          # ~7s
 cd tests/playwright && npm test                    # ~27s
 cd tests/playwright && npx playwright test live-updates.spec.js
-bash scripts/run-docker-tests.sh                   # D1-D16, ~2.5m
+bash scripts/run-docker-tests.sh                   # D1-D18, ~2.5m
 ./scripts/test-release.sh                          # the release check, ~5m
 cd tests/playwright && PW_BROWSERS=firefox,webkit npx playwright test --grep @smoke
 ```
@@ -143,7 +143,7 @@ drift had three different totals in three files. Everything else links here.
 | Java, full (regression) | 185 across 10 classes | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
 | Playwright full | 210 across 25 specs | `npm test` |
-| Docker E2E | 23 checks, D1–D16 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
+| Docker E2E | 25 checks, D1–D18 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | **Total automated** | **395** | Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21. Rather than trusting the table, regenerate it — the
@@ -180,7 +180,7 @@ If you add tests, update this table and nothing else.
   fixed runs and on seeded random ones.
 - **Docker E2E** (`scripts/run-docker-tests.sh`) — the only layer with real
   JMeter and the real jar: runs `docker-smoke-test.jmx` in a container and
-  asserts D1–D16 against the live dashboard.
+  asserts D1–D18 against the live dashboard.
   - **The plan:** two thread groups simulate an API. A third feeds the paths a
     real run has to get right:
     - a transaction that generates a parent sample, so its steps arrive as
@@ -264,6 +264,25 @@ If you add tests, update this table and nothing else.
     then answers 200 with it. D16e: a script's `Authorization: token`
     header is accepted. Only real JMeter shows the `-J` property, the log line and the
     refusal together.
+  - **D17** runs the LID suite's families L1 and L2 (`scripts/suite/lid-suite.mjs`)
+    over what a tab open during the run received. LID's own stream probe
+    (`scripts/perf/sse-probe.mjs`, with `SSE_PROBE_FULL_SLOTS=1`) records every
+    update from the moment the dashboard is up.
+    - L1: the final update and the catch-up a tab opened after the run gets, TOTAL
+      and every row, against JMeter's calculator (D13's `jmeter-aggregate.json`).
+    - L2: every closed slot rebuilt from `results.jtl`: the samples whose end falls
+      in it, a transaction's steps in their parent's slot. Counts, min, max and
+      percentiles exactly; means, rates, error % and mean threads to the wire's
+      7 digits. Each update's totals lie between the samples of the slots it had
+      closed and the samples ended by the moment it was built; when the two agree,
+      the mean and percentiles are exact. Every slot arrived once.
+    - One result line per check, in the test system's format, in
+      `test-results/docker/lid-suite/results.jsonl`. The suite reads any run's
+      folder: `results.jtl`, `sse.ndjson` and `jmeter-aggregate.json` (or
+      `JMETER_HOME`, and it runs JMeter's calculator itself); `--children` names a
+      plan's transaction steps.
+  - **D18** gives the suite the same recording with one slot moved by one interval
+    and the final count raised by one: L1 and L2 must both fail it.
 
 ## Design notes
 

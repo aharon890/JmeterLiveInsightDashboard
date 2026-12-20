@@ -71,6 +71,7 @@ DIST_CONTROLLER="ld-controller-$$"
 DIST_RESULTS="$DOCKER_RESULTS/distributed"
 
 cleanup() {
+    [[ -n "${PROBE_PID:-}" ]] && kill "$PROBE_PID" 2>/dev/null
     docker rm -f "$CONTAINER_NAME" "${DIST_ENGINES[@]}" "$DIST_CONTROLLER" >/dev/null 2>&1 || true
     docker network rm "$DIST_NET" >/dev/null 2>&1 || true
 }
@@ -126,6 +127,18 @@ else
     echo "--- container log tail ---"; docker logs --tail 30 "$CONTAINER_NAME" 2>&1 || true
     print_summary "DOCKER E2E SUMMARY"; exit $FAIL
 fi
+
+# --- The LID suite's recording (read by D17 and D18) ---
+# LID's own stream probe records every update as a client receives it, each closed slot
+# whole (SSE_PROBE_FULL_SLOTS=1), so scripts/suite/lid-suite.mjs can hold the numbers of
+# every moment to the JTL, not only the final ones. It started before the first sample has
+# ended, or its first catch-up holds the slots it missed; it leaves 3 s after the test
+# ends, then takes the catch-up a tab opened after the run gets, and D5's idle timeout
+# starts once it has gone.
+rm -f "$DOCKER_RESULTS/sse.ndjson" "$DOCKER_RESULTS/sse-probe.log"
+SSE_PROBE_FULL_SLOTS=1 node "$PROJECT_DIR/scripts/perf/sse-probe.mjs" "http://localhost:${DASHBOARD_PORT}" \
+    "$DOCKER_RESULTS" 3 2 > "$DOCKER_RESULTS/sse-probe.log" 2>&1 &
+PROBE_PID=$!
 
 # --- D1b: the running jar names its build ---
 # /api/status reads the version from the jar's manifest, which only a real jar has.
@@ -346,6 +359,50 @@ else
     else
         record D15 "Timeline points = JMeter's per clock period" FAIL \
             "$(grep -m1 -E 'differ|D15:' <<< "$d15")"
+    fi
+fi
+
+# --- D17: the LID suite, families L1 and L2, on this run ---
+# D13 holds the final numbers a late tab gets; D17 holds what a tab open during the run
+# received. L1: the final update and the late catch-up, TOTAL and every row, against
+# JMeter's calculator (D13's jmeter-aggregate.json). L2: every closed slot rebuilt from the
+# JTL, exactly; each update's totals between the samples whose slot had closed and those
+# ended by the moment it was built; every slot arrived once. One result line per check
+# (the test system's format F3) in docker/lid-suite/results.jsonl.
+# The probe leaves by itself once the run has ended; one that is still there 30 s after
+# the container exited is stopped, and the checks below then say what it missed.
+for _ in $(seq 1 30); do kill -0 "$PROBE_PID" 2>/dev/null || break; sleep 1; done
+kill "$PROBE_PID" 2>/dev/null; wait "$PROBE_PID" 2>/dev/null; PROBE_PID=
+LID_SUITE="$PROJECT_DIR/scripts/suite/lid-suite.mjs"
+suite_version="LID $(git -C "$PROJECT_DIR" rev-parse --short HEAD 2>/dev/null) ($PLUGIN_VERSION)"
+if [[ ! -s "$DOCKER_RESULTS/sse.ndjson" ]]; then
+    record D17 "L1 and L2: every update = the JTL and JMeter's calculator" FAIL "the probe recorded nothing (see sse-probe.log)"
+else
+    d17="$(node "$LID_SUITE" "$DOCKER_RESULTS" --children "$SMOKE_CHILDREN" --scope "gate plain run" --version "$suite_version" 2>&1)"
+    d17_rc=$?
+    echo "$d17" | sed 's/^/  /'
+    d17_scope="$(sed -n 's/^lid suite gate plain run: \([0-9]*\) checks.*/\1 checks/p' <<< "$d17")"
+    if [[ $d17_rc -eq 0 ]]; then
+        record D17 "L1 and L2: every update = the JTL and JMeter's calculator (${d17_scope})" PASS
+    else
+        record D17 "L1 and L2: every update = the JTL and JMeter's calculator" FAIL \
+            "$(grep -m1 -E '^  (fail|checker-error) |lid suite: ' <<< "$d17" | sed 's/^ *//')"
+    fi
+fi
+
+# --- D18: the suite catches a wrong recording ---
+# The same recording with one slot moved by one interval and the final count raised by
+# one: L1 and L2 must both fail it, or D17's PASS would say nothing.
+if [[ ! -s "$DOCKER_RESULTS/sse.ndjson" ]]; then
+    record D18 "L1 and L2 fail a recording with one slot shifted and one count changed" FAIL "no recording"
+else
+    d18="$(node "$LID_SUITE" "$DOCKER_RESULTS" --children "$SMOKE_CHILDREN" --scope "gate plain run" --version "$suite_version" --mutant 2>&1)"
+    d18_rc=$?
+    if [[ $d18_rc -eq 0 ]]; then
+        record D18 "L1 and L2 fail a recording with one slot shifted and one count changed" PASS
+    else
+        record D18 "L1 and L2 fail a recording with one slot shifted and one count changed" FAIL \
+            "$(grep -m1 '^mutant:' <<< "$d18" || tail -1 <<< "$d18")"
     fi
 fi
 

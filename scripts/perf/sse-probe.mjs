@@ -11,6 +11,12 @@
 // server only idles out once no client is connected, and staying lets the
 // comparison see whether anything still changes after the end. Then it
 // reconnects once, to record the catch-up a late-opening tab would get.
+//
+// SSE_PROBE_FULL_SLOTS=1 keeps every closed slot whole: each bucket's per-sampler
+// numbers, not only their counts, and the slots the first catch-up carries. The
+// LID suite (scripts/suite/lid-suite.mjs) needs them to rebuild each slot from the
+// JTL; a long run with hundreds of samplers would make the file large, so the
+// perf harness leaves it off.
 import http from 'node:http';
 import zlib from 'node:zlib';
 import fs from 'node:fs';
@@ -23,6 +29,7 @@ if (!base || !outDir) {
 }
 const lingerMs = (Number(lingerArg) || 120) * 1000;
 const checkpointMs = (Number(checkpointArg) || 60) * 1000;
+const fullSlots = process.env.SSE_PROBE_FULL_SLOTS === '1';
 fs.mkdirSync(outDir, { recursive: true });
 const out = fs.createWriteStream(path.join(outDir, 'sse.ndjson'), { flags: 'a' });
 const log = (o) => out.write(JSON.stringify(o) + '\n');
@@ -51,7 +58,7 @@ function summarise(ev, raw, t, phase, wire) {
     rec.interval = d.interval;
     rec.testRunning = d.testRunning;
     rec.overall = d.overall;
-    rec.samplers = Object.fromEntries(Object.entries(d.samplers || {})
+    rec.samplers = fullSlots ? (d.samplers || {}) : Object.fromEntries(Object.entries(d.samplers || {})
       .map(([k, v]) => [k, { samples: v.samples, errors: v.errors }]));
     rec.cumulative = d.cumulative;
     rec.knownSamplers = (d.knownSamplers || []).length;
@@ -73,6 +80,10 @@ function summarise(ev, raw, t, phase, wire) {
     rec.samplerStats = d.samplerStats;
     rec.errorSummary = d.errorSummary;
     rec.maxRetentionMs = d.maxRetentionMs;
+    if (fullSlots) {
+      rec.interval = d.interval;
+      rec.recentBuckets = (d.recentBuckets || []).map((b) => ({ ts: b.timestamp, overall: b.overall, samplers: b.samplers }));
+    }
   } else if (ev === 'event') {
     rec.event = d.event;
     rec.data = d.data;
