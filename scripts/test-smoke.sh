@@ -8,6 +8,7 @@
 #  verdict, and a layer that does not run here does not run anywhere. Target:
 #  under a minute.
 #
+#    Page   the page's functions in Node (tests/js-unit)          ~3s
 #    Java   unit tests, minus @Tag("slow"), and the shaded jar   ~25s
 #    Web    Playwright @smoke subset                             ~10s
 #
@@ -31,7 +32,7 @@ cd "$PROJECT_DIR"
 # --- Committed script modes ---
 # Instant, and only meaningful at commit time: Windows never notices a wrong
 # exec bit, Linux/macOS clones break on it — see verify_script_modes.
-echo "=== [1/3] Static checks (script modes, plan classes and keys, docker paths) ==="
+echo "=== [1/4] Static checks (script modes, plan classes and keys, docker paths) ==="
 STATIC="Static checks (script modes, plan classes and keys, docker paths)"
 if ! mode_problems="$(verify_script_modes)"; then
     echo "$mode_problems"
@@ -49,6 +50,19 @@ else
     record MODES "$STATIC" PASS
 fi
 
+# --- The page's functions, in Node ---
+# Laws over generated runs for the grouping of chart points, the formats and the
+# column decoder (tests/js-unit), and the planted faults they must catch. Needs
+# only node, so it runs on GitHub too, where SKIP_WEB=1 skips the browser.
+echo ""
+echo "=== [2/4] Page functions in Node (grouping, formats, column decoder) ==="
+t0=$(date +%s)
+if run_page_unit_tests; then
+    record PAGE "Page functions in Node (tests/js-unit)" PASS "" "$(( $(date +%s) - t0 ))"
+else
+    record PAGE "Page functions in Node (tests/js-unit)" FAIL "node --test tests/js-unit/*.test.js" "$(( $(date +%s) - t0 ))"
+fi
+
 # --- Java (fast tier) + packaging ---
 # `verify`, not `test`: the shade plugin is bound to `package` (pom.xml), so
 # `mvn test` never runs it. A broken <relocation>, or a resource that stops
@@ -57,7 +71,7 @@ fi
 # packaging for a few extra seconds — no failsafe is configured, so there is
 # nothing else in that phase to pay for.
 echo ""
-echo "=== [2/3] Java unit tests (excluding @slow) + shaded jar ==="
+echo "=== [3/4] Java unit tests (excluding @slow) + shaded jar ==="
 t0=$(date +%s)
 mvn -B verify -DexcludedGroups=slow -q
 java_rc=$?
@@ -82,7 +96,7 @@ fi
 # One record() for the layer whichever way it fails — see the same note in
 # test-regression.sh.
 echo ""
-echo "=== [3/3] Playwright @smoke subset ==="
+echo "=== [4/4] Playwright @smoke subset ==="
 t0=$(date +%s)
 if [[ "${SKIP_WEB:-0}" == "1" ]]; then
     # GitHub's run: no browser there, by decision 3 (2026-12-18). Locally a SKIP
@@ -109,6 +123,7 @@ warn_over_budget "$elapsed" "$SMOKE_BUDGET_S" "Smoke"
 if [[ $FAIL -gt 0 ]]; then
     echo ""
     echo "Smoke FAILED — do not push. Re-run a single layer while you fix it:"
+    echo "  node --test tests/js-unit/*.test.js"
     echo "  mvn test -DexcludedGroups=slow"
     echo "  cd tests/playwright && npm run test:smoke"
 fi

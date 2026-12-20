@@ -1,8 +1,10 @@
 name: CI
 
 # The FAST half of the test estate, and only that: the smoke tier's static checks
-# (script modes, plan classes and keys, docker path handling) and the Java unit
-# tests minus @Tag("slow"), with the shaded jar checked. About a minute.
+# (script modes, plan classes and keys, docker path handling), the page's own
+# functions in Node (tests/js-unit: a few seconds, no browser, the runner's own
+# node) and the Java unit tests minus @Tag("slow"), with the shaded jar checked.
+# About a minute.
 #
 # Why it exists (decision 3 of the master test plan, the owner, 2026-12-18): before
 # it, nothing re-checked a pull request on GitHub, and a manual push reached the

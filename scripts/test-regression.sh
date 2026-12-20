@@ -10,6 +10,7 @@
 #  you push, so this run is the only verification of them that will ever happen
 #  for these changes. Target: a few minutes.
 #
+#    Page    the page's functions in Node (js-unit)     ~3s
 #    Java    full unit suite, including @Tag("slow")   ~50s
 #    Web     full Playwright suite (parallel)          ~30s
 #    Docker  real JMeter + real jar, D1-D20           ~115s   [needs Docker]
@@ -42,7 +43,7 @@ start_tree=""
 # --- Committed script modes ---
 # Instant, and only meaningful at commit time: Windows never notices a wrong
 # exec bit, Linux/macOS clones break on it — see verify_script_modes.
-echo "=== [1/4] Static checks (script modes, plan classes and keys, docker paths) ==="
+echo "=== [1/5] Static checks (script modes, plan classes and keys, docker paths) ==="
 STATIC="Static checks (script modes, plan classes and keys, docker paths)"
 if ! mode_problems="$(verify_script_modes)"; then
     echo "$mode_problems"
@@ -60,13 +61,25 @@ else
     record MODES "$STATIC" PASS
 fi
 
+# --- The page's functions, in Node ---
+# The same layer as in smoke (run_page_unit_tests): laws over generated runs for the
+# grouping, the formats and the column decoder, with their planted faults.
+echo ""
+echo "=== [2/5] Page functions in Node (grouping, formats, column decoder) ==="
+t0=$(date +%s)
+if run_page_unit_tests; then
+    record PAGE "Page functions in Node (tests/js-unit)" PASS "" "$(( $(date +%s) - t0 ))"
+else
+    record PAGE "Page functions in Node (tests/js-unit)" FAIL "node --test tests/js-unit/*.test.js" "$(( $(date +%s) - t0 ))"
+fi
+
 # --- Java (full) ---
 # The reports have to be copied aside BEFORE the Docker layer runs: that layer
 # calls build_plugin() -> `mvn clean package`, and clean deletes target/ along
 # with the surefire output this FAIL note points at. Archive first, record
 # second, so the note can name a path that still exists when it is read.
 echo ""
-echo "=== [2/4] Java unit tests (full, including @slow) ==="
+echo "=== [3/5] Java unit tests (full, including @slow) ==="
 t0=$(date +%s)
 mvn -B test -q
 java_rc=$?
@@ -83,7 +96,7 @@ fi
 # broken `npm ci` and then running Playwright anyway counted the web layer
 # twice and reported TOTAL: 3 for a three-layer tier that had only run two.
 echo ""
-echo "=== [3/4] Playwright full suite ==="
+echo "=== [4/5] Playwright full suite ==="
 t0=$(date +%s)
 if ! ensure_playwright_deps; then
     record WEB "Playwright full suite" FAIL "npm ci failed" "$(( $(date +%s) - t0 ))"
@@ -99,7 +112,7 @@ fi
 # when Docker is unavailable — but the summary says so, because a silent skip
 # would read as a pass.
 echo ""
-echo "=== [4/4] Docker E2E (real JMeter) ==="
+echo "=== [5/5] Docker E2E (real JMeter) ==="
 t0=$(date +%s)
 if [[ "${SKIP_DOCKER:-0}" == "1" ]]; then
     echo "[SKIP] SKIP_DOCKER=1 — container layer not run."

@@ -14,8 +14,8 @@ when anything skipped.
 
 | Tier | When it runs | Contents | Measured |
 |---|---|---|---|
-| **Smoke** | while developing, on demand | Java fast tier + shaded jar, Playwright `@smoke` | ~35s |
-| **Regression** | a feature is finished or a bug is fixed | Full Java, full Playwright, Docker E2E | ~3.5 min |
+| **Smoke** | while developing, on demand | The page's functions in Node, Java fast tier + shaded jar, Playwright `@smoke` | ~40s |
+| **Regression** | a feature is finished or a bug is fixed | The page's functions in Node, full Java, full Playwright, Docker E2E | ~3.5 min |
 | **Merge gate** | before merging a PR to `master` | Reuses the green regression recorded for the same content; runs it only if there is none | seconds, or ~3.5 min |
 | **Release check** | once per release, by the `_perf_release` skill, or on demand | Release version in pom and docs, the jar check, `@smoke` on Firefox and WebKit, Docker E2E with JMeter on Java 11 | ~5 min |
 | **Load plans** | on demand only, by hand | one long `.jmx` at a time | 20 min+ |
@@ -99,6 +99,7 @@ instead of surfacing as a puzzling D5 failure a minute later.
 Individual layers, when you want to iterate on one:
 
 ```bash
+node --test tests/js-unit/*.test.js                # ~3s, the page's functions
 mvn test -DexcludedGroups=slow                     # ~20s
 mvn test                                           # ~50s
 mvn test -Dtest=DashboardServerTest                # one class
@@ -141,15 +142,17 @@ drift had three different totals in three files. Everything else links here.
 
 | Layer | Count | Command |
 |---|---|---|
+| The page's functions in Node (smoke and regression) | 60 tests in 5 files: 35 laws, 17 planted faults, 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law | `node --test tests/js-unit/*.test.js` |
 | Java, fast tier (smoke) | 179 | `mvn test -DexcludedGroups=slow` |
 | Java, full (regression) | 185 across 10 classes | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
 | Playwright full | 210 across 25 specs | `npm test` |
 | Docker E2E | 27 checks, D1–D20 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
-| **Total automated** | **395** | Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **455** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
-Measured 2026-11-21. Rather than trusting the table, regenerate it — the
-breakdown per class and per spec is one command each, which is why neither is
+Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
+Playwright were counted again (unchanged). Rather than trusting the table,
+regenerate it — the breakdown per class and per spec is one command each, which is why neither is
 written down:
 
 ```bash
@@ -171,6 +174,35 @@ If you add tests, update this table and nothing else.
   plugin's classes (`verify_test_plan_classes`), and that no script runs a
   bare `docker run` (`verify_docker_path_handling`): under Git Bash its
   container paths get rewritten into Windows paths.
+- **The page's functions in Node** (`tests/js-unit`) — the pure half of
+  `index.html` without a browser, the way WIR's `test-plans/js-unit/harness.js`
+  loads its report. `harness.js` runs the page's one inline script, cut where the
+  HTML tokenizer cuts it, in a fresh context; the DOM calls the script makes while
+  loading (listener registrations, never fired) are swallowed, and any later DOM
+  call throws, so a test that drifts into drawing fails by name.
+  - **Laws, not a second implementation** (`relations.js`): the grouping of chart
+    points keeps the sample count, the maximum and the weighted mean; a point is
+    one clock period at its start; a closed period never changes; Auto, the window
+    start, the older minutes and the seam minute (G1–G13); every number, time and
+    text format reads back within its last digit, also for a German reader
+    (F1–F15); the column decoder gives back every name and value it was sent
+    (D1–D6). Each law must compare at least a set number of values, so it cannot
+    pass on nothing.
+  - **The data** (`generate.js`): 150 runs from a seeded generator (intervals of
+    1 to 5 s, sparse samplers, pauses, live and ended), 11 hand-made edge runs, and
+    three real catch-ups in `data/`, recorded from real JMeter with the real jar
+    (the Docker gate's plain run, and the formats and minutes runs of
+    `test-plans/suite-l3-formats.jmx`). About 900,000 comparisons, in a few
+    seconds. `JS_UNIT_SEED=<n> JS_UNIT_RUNS=<n>` explores other seeds; a failure
+    names its seed.
+  - **The red proof stays in the gate** (`planted-faults.js`): 17 one-line
+    changes of a copy of the page's script, eight of them grouping rules (two the
+    page really had: grouping by position, a rate over the slots present), and
+    each must turn its laws red on every run. An anchor must occur once in the
+    script, because the exported snapshot holds copies of some formatters.
+  - **Known differences** (`known.js`): a case that waits as a candidate of the
+    master test plan is left out of its law and shown as a TODO test, which
+    fails until the page changes.
 - **Java unit** (`src/test/java`) — aggregation, bucketing, percentiles, the
   HTTP server and its lifecycle, config precedence, and the GUI's
   element↔field mapping.
