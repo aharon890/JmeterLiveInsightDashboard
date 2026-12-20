@@ -72,6 +72,7 @@ DIST_RESULTS="$DOCKER_RESULTS/distributed"
 
 cleanup() {
     [[ -n "${PROBE_PID:-}" ]] && kill "$PROBE_PID" 2>/dev/null
+    [[ -n "${L5_PROBE_PID:-}" ]] && kill "$L5_PROBE_PID" 2>/dev/null
     docker rm -f "$CONTAINER_NAME" "${DIST_ENGINES[@]}" "$DIST_CONTROLLER" >/dev/null 2>&1 || true
     docker network rm "$DIST_NET" >/dev/null 2>&1 || true
 }
@@ -538,6 +539,110 @@ else
     record D16e "a script's Authorization header is accepted" FAIL "HTTP ${scripted:-none}"
 fi
 docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+
+# =============================================================================
+#  The verdicts: SLA and Apdex on a designed run (D21, D22)
+#
+#  test-plans/suite-l5-verdicts.jmx gives every sample an exact response time and result,
+#  so under an SLA of 250 ms P95 and 5 % errors its samplers reach PASS, WARN and FAIL on
+#  both metrics, both edges (exactly 80 % of a threshold, exactly the threshold), a sampler
+#  that degrades and one that recovers, transaction steps and an empty transaction. The
+#  LID suite's family L5 holds every verdict, final and live, to the written rule over
+#  JMeter's numbers from the JTL, and the Apdex to JMeter's HTML report of the same JTL
+#  (jmeter -g in the image). L1 and L2 run on it too. Runs after D16, on the same port.
+# =============================================================================
+echo ""
+L5_PLAN="suite-l5-verdicts.jmx"
+L5_RESULTS="$DOCKER_RESULTS/verdicts"
+L5_SLA_P95=250
+L5_SLA_ERRORS=5
+L5_ARGS=("-Jlive.dashboard.sla.default.p95=$L5_SLA_P95" "-Jlive.dashboard.sla.default.errorRate=$L5_SLA_ERRORS"
+    -Jl5.pace=10 -Jl5.tx.pace=400)
+echo "[DOCKER] Verdicts: $L5_PLAN under an SLA of ${L5_SLA_P95} ms P95 and ${L5_SLA_ERRORS} % errors ..."
+mkdir -p "$L5_RESULTS"
+rm -rf "$L5_RESULTS/jmeter-report" "$L5_RESULTS/lid-suite" "$L5_RESULTS/lid-suite-mutant"
+rm -f "$L5_RESULTS/results.jtl" "$L5_RESULTS/jmeter.log" "$L5_RESULTS/sse.ndjson" "$L5_RESULTS/sse-probe.log" \
+    "$L5_RESULTS/dashboard-final.json" "$L5_RESULTS/jmeter-aggregate.json" "$L5_RESULTS/jmeter-aggregate.err" \
+    "$L5_RESULTS/jmeter-report.log" "$L5_RESULTS/jmeter-report.out"
+l5_ok=1
+docker_run run -d --name "$CONTAINER_NAME" \
+    -p "${DASHBOARD_PORT}:7566" \
+    -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR")" \
+    -v "$(docker_host_path "$TEST_PLANS/$L5_PLAN"):/test/$L5_PLAN" \
+    -v "$(docker_host_path "$L5_RESULTS"):/results" \
+    "$IMAGE_NAME" \
+    -n -t "/test/$L5_PLAN" \
+    -l /results/results.jtl \
+    -j /results/jmeter.log \
+    -Jlive.dashboard.bind=0.0.0.0 \
+    -Jlive.dashboard.open.browser=false \
+    -Jlive.dashboard.idle.timeout=5 \
+    "${L5_ARGS[@]}" \
+    >/dev/null || { echo "[DOCKER] verdicts container start FAILED" >&2; l5_ok=0; }
+if [[ $l5_ok -eq 1 ]] && wait_for_dashboard "$DASHBOARD_PORT" 45; then
+    SSE_PROBE_FULL_SLOTS=1 node "$PROJECT_DIR/scripts/perf/sse-probe.mjs" "http://localhost:${DASHBOARD_PORT}" \
+        "$L5_RESULTS" 3 2 > "$L5_RESULTS/sse-probe.log" 2>&1 &
+    L5_PROBE_PID=$!
+    for _ in $(seq 1 120); do
+        [[ "$(status_field "$DASHBOARD_PORT" testRunning)" == "false" ]] && break
+        sleep 1
+    done
+    curl -sN --max-time 3 "http://localhost:${DASHBOARD_PORT}/api/events" 2>/dev/null \
+        | awk '/^event: catchup/ { getline; sub(/^data: /, ""); print; exit }' > "$L5_RESULTS/dashboard-final.json" || true
+    for _ in $(seq 1 30); do kill -0 "$L5_PROBE_PID" 2>/dev/null || break; sleep 1; done
+    kill "$L5_PROBE_PID" 2>/dev/null; wait "$L5_PROBE_PID" 2>/dev/null; L5_PROBE_PID=
+    for _ in $(seq 1 60); do
+        [[ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null)" == "true" ]] || break
+        sleep 1
+    done
+    in_image /scripts/perf/jmeter-aggregate.groovy /results/verdicts/results.jtl "$SMOKE_CHILDREN" \
+        > "$L5_RESULTS/jmeter-aggregate.json" 2> "$L5_RESULTS/jmeter-aggregate.err" || true
+    # JMeter's HTML report of the same file, with the run's properties (its Apdex thresholds).
+    docker_run run --rm -v "$(docker_host_path "$L5_RESULTS"):/results" "$IMAGE_NAME" \
+        -g /results/results.jtl -o /results/jmeter-report -j /results/jmeter-report.log "${L5_ARGS[@]}" \
+        > "$L5_RESULTS/jmeter-report.out" 2>&1 || true
+else
+    l5_ok=0
+    echo "--- container log tail ---"; docker logs --tail 30 "$CONTAINER_NAME" 2>&1 || true
+fi
+docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+
+# --- D21: the verdicts = the written rule over JMeter's numbers; the Apdex = JMeter's report ---
+# --l5-require: a run that reaches fewer verdicts or edges than designed fails, so the run
+# cannot quietly stop showing the rule.
+L5_SUITE_ARGS=(--children "$SMOKE_CHILDREN" --sla-p95 "$L5_SLA_P95" --sla-error-rate "$L5_SLA_ERRORS" --l5-require
+    --scope "gate verdicts run" --version "$suite_version")
+if [[ $l5_ok -ne 1 || ! -s "$L5_RESULTS/sse.ndjson" || ! -s "$L5_RESULTS/jmeter-aggregate.json" ]]; then
+    record D21 "L5: every SLA verdict = the written rule; Apdex = JMeter's HTML report" FAIL \
+        "no recording or no output of JMeter's calculator (see $L5_RESULTS)"
+else
+    d21="$(node "$LID_SUITE" "$L5_RESULTS" --families L1,L2,L5 "${L5_SUITE_ARGS[@]}" --out "$L5_RESULTS/lid-suite" 2>&1)"
+    d21_rc=$?
+    echo "$d21" | sed 's/^/  /'
+    d21_scope="$(sed -n 's/^lid suite gate verdicts run: \([0-9]*\) checks.*/\1 checks/p' <<< "$d21")"
+    if [[ $d21_rc -eq 0 ]]; then
+        record D21 "L5: every SLA verdict = the written rule; Apdex = JMeter's HTML report (${d21_scope}, with L1 and L2)" PASS
+    else
+        record D21 "L5: every SLA verdict = the written rule; Apdex = JMeter's HTML report" FAIL \
+            "$(grep -m1 -E '^  (fail|checker-error) |lid suite: ' <<< "$d21" | sed 's/^ *//')"
+    fi
+fi
+
+# --- D22: L5 catches a wrong recording ---
+# The same recording with one final verdict, one live verdict, the final Apdex and the
+# thresholds changed, and one row left out: L5 must fail it, or D21's PASS would say nothing.
+if [[ $l5_ok -ne 1 || ! -s "$L5_RESULTS/sse.ndjson" ]]; then
+    record D22 "L5 fails a recording with two verdicts, the Apdex and the thresholds changed" FAIL "no recording"
+else
+    d22="$(node "$LID_SUITE" "$L5_RESULTS" --families L5 "${L5_SUITE_ARGS[@]}" --mutant --out "$L5_RESULTS/lid-suite-mutant" 2>&1)"
+    d22_rc=$?
+    if [[ $d22_rc -eq 0 ]]; then
+        record D22 "L5 fails a recording with two verdicts, the Apdex and the thresholds changed" PASS
+    else
+        record D22 "L5 fails a recording with two verdicts, the Apdex and the thresholds changed" FAIL \
+            "$(grep -m1 '^mutant:' <<< "$d22" || tail -1 <<< "$d22")"
+    fi
+fi
 
 # =============================================================================
 #  Distributed run: 2 engines + controller (D9-D11)

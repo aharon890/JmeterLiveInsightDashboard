@@ -106,7 +106,7 @@ mvn test -Dtest=DashboardServerTest                # one class
 cd tests/playwright && npm run test:smoke          # ~7s
 cd tests/playwright && npm test                    # ~27s
 cd tests/playwright && npx playwright test live-updates.spec.js
-bash scripts/run-docker-tests.sh                   # D1-D20, ~3.5m
+bash scripts/run-docker-tests.sh                   # D1-D22, ~4.5m
 ./scripts/test-release.sh                          # the release check, ~5m
 cd tests/playwright && PW_BROWSERS=firefox,webkit npx playwright test --grep @smoke
 ```
@@ -143,12 +143,12 @@ drift had three different totals in three files. Everything else links here.
 | Layer | Count | Command |
 |---|---|---|
 | The page's functions in Node (smoke and regression) | 60 tests in 5 files: 35 laws, 17 planted faults, 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law | `node --test tests/js-unit/*.test.js` |
-| Java, fast tier (smoke) | 179 | `mvn test -DexcludedGroups=slow` |
-| Java, full (regression) | 185 across 10 classes | `mvn test` |
+| Java, fast tier (smoke) | 250 | `mvn test -DexcludedGroups=slow` |
+| Java, full (regression) | 256 across 11 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
 | Playwright full | 210 across 25 specs | `npm test` |
-| Docker E2E | 27 checks, D1–D20 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
-| **Total automated** | **455** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| Docker E2E | 29 checks, D1–D22 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
+| **Total automated** | **526** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged). Rather than trusting the table,
@@ -214,7 +214,7 @@ If you add tests, update this table and nothing else.
   fixed runs and on seeded random ones.
 - **Docker E2E** (`scripts/run-docker-tests.sh`) — the only layer with real
   JMeter and the real jar: runs `docker-smoke-test.jmx` in a container and
-  asserts D1–D20 against the live dashboard.
+  asserts D1–D22 against the live dashboard.
   - **The plan:** two thread groups simulate an API. A third feeds the paths a
     real run has to get right:
     - a transaction that generates a parent sample, so its steps arrive as
@@ -339,10 +339,41 @@ If you add tests, update this table and nothing else.
     threads; the Mean cells are rounded, not cut): L3 must fail on each.
     `l3-display.mjs` holds 23 such faults; `--page-fault <name>` plants one, for a red
     proof by hand.
+  - **D21** runs a third container run, `test-plans/suite-l5-verdicts.jmx`, under an SLA of
+    250 ms P95 and 5 % errors, and the suite's family L5 (`scripts/suite/l5-verdicts.mjs`)
+    with L1 and L2 on it. The plan gives every sample an exact response time and result
+    (a JSR223 PostProcessor moves the sample's start), so its samplers reach PASS, WARN
+    and FAIL on both metrics and both edges: exactly 80 % of a threshold (PASS) and
+    exactly the threshold (WARN).
+    - SLA: every verdict of every row, in the final update, the catch-up after the end
+      and every update while the run went on, against the written rule
+      (`docs/FEATURES.md` "SLA Evaluation") worked out in exact fractions over JMeter's
+      P95 and error % (D13's calculator, and each row's prefix of the JTL for an update
+      while the run went on); the thresholds the dashboard reports (`slaConfig`); every
+      row judged. `--l5-require` fails the run if it stops reaching every verdict or
+      both edges.
+    - Apdex: the final score against JMeter's HTML report of the same JTL (`jmeter -g`
+      in the image, `content/js/dashboard.js`), to its printed 3 decimals and exactly;
+      T and F against the report's; the documented formula over the JTL; each update's
+      score between its two bounds.
+    - A known difference stays a failed line marked `known`, as in D19: L5 names C-0094
+      (some decimal error-rate thresholds, such as 0.7 % and 5.6 %, read WARN at exactly
+      80 %). The gate's whole-number thresholds meet none.
+  - **D22** gives L5 the same recording with one final verdict, one live verdict, the
+    final Apdex and the thresholds changed, and one row left out: L5 must fail it.
   - **The suite on a run of your own.** `scripts/suite/run-local.sh <plan> <out-dir>
     [-Jname=value ...]` runs a small plan in the local JMeter with the stream probe,
     takes the final catch-up and runs JMeter's calculator; then
-    `node scripts/suite/lid-suite.mjs <out-dir> --families L1,L2,L3` reads it.
+    `node scripts/suite/lid-suite.mjs <out-dir> --families L1,L2,L3` reads it; it also
+    makes JMeter's HTML report (`jmeter-report/`) with the run's `-J` arguments, which
+    L5 reads (`--families L5 --sla-p95 <ms> --sla-error-rate <percent>`, the thresholds
+    the run was given). `test-plans/suite-l5-verdicts.jmx` is the verdicts plan: the
+    designed schedule (the default), `-Jl5.schedule=float -Jl5.tx=0` (an error-rate SLA
+    of 5.6 %, exactly 80 % and exactly the threshold), `-Jl5.schedule=replay
+    -Jl5.replay.file=<jtl> -Jl5.tx=0` (another run's rows again, sample by sample, so
+    thresholds picked from that file meet its numbers exactly), and `-Jl5.verdicts=0
+    -Jl5.tx=0 -Jl5.http=1 -Jl5.http.port=<port>` (HTTP against JMeter's HTTP Mirror
+    Server, with `X-Sleep` and `X-ResponseStatus`).
     `test-plans/suite-l3-formats.jmx` is the formats plan: script samplers only, about
     30 s (`-Jl3.seconds=1` and `-Jl3.minutes=1` with `-Jl3.formats=0 -Jl3.steady=0`
     give samples of seconds and of minutes, the latter about 90 s). The states alone
