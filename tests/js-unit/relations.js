@@ -543,6 +543,8 @@ function F2(page) {
 function F3(page) {
     const t = tally();
     msLaw(t, 'fmtMsAxis', page.fmtMsAxis, ['ms', 's', 'm']);
+    // No value is a zero label, never "NaN", "null" or "undefined" text.
+    for (const n of [null, undefined, NaN]) t.check(/^0(ms)?$/.test(page.fmtMsAxis(n)), () => 'fmtMsAxis(' + n + ') = "' + page.fmtMsAxis(n) + '"');
     return t;
 }
 

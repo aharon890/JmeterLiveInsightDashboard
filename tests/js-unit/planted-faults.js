@@ -39,6 +39,8 @@ const FAULTS = [
         anchor: 'function fmtCellMs(n){return NF_INT.format(Math.trunc(n||0))}', change: 'function fmtCellMs(n){return NF_INT.format(Math.round(n||0))}', must: ['F4'] },
     { id: 'seconds-from-1001', why: 'seconds above 1,000 ms instead of from it',
         anchor: "if(n>=1000)return(n/1000).toFixed(1)+' s'", change: "if(n>1000)return(n/1000).toFixed(1)+' s'", must: ['F2'] },
+    { id: 'axis-seconds-from-1001', why: 'axis labels switch to seconds above 1,000 ms instead of from it',
+        anchor: "if(n>=1000)return(n/1000).toFixed(1)+'s'", change: "if(n>1000)return(n/1000).toFixed(1)+'s'", must: ['F3'] },
     { id: 'escape-misses-quote', why: 'escH leaves the double quote',
         anchor: 'function escH(s){return String(s).replace(/[&<>"]/g,c=>ESC_H[c])}', change: 'function escH(s){return String(s).replace(/[&<>]/g,c=>ESC_H[c])}', must: ['F11'] },
     { id: 'script-json-keeps-lt', why: 'jsonForScript leaves "<", so a name can end the snapshot\'s script',

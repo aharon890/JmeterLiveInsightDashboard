@@ -142,13 +142,13 @@ drift had three different totals in three files. Everything else links here.
 
 | Layer | Count | Command |
 |---|---|---|
-| The page's functions in Node (smoke and regression) | 56 tests in 5 files: 34 laws, 15 planted faults, 3 of the harness itself, 3 known differences shown as TODO, 1 that every fault names a law | `node --test tests/js-unit/*.test.js` |
+| The page's functions in Node (smoke and regression) | 57 tests in 5 files: 34 laws, 16 planted faults, 3 of the harness itself, 3 known differences shown as TODO, 1 that every fault names a law | `node --test tests/js-unit/*.test.js` |
 | Java, fast tier (smoke) | 179 | `mvn test -DexcludedGroups=slow` |
 | Java, full (regression) | 185 across 10 classes | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
 | Playwright full | 210 across 25 specs | `npm test` |
 | Docker E2E | 27 checks, D1–D20 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
-| **Total automated** | **451** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **452** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged). Rather than trusting the table,
@@ -195,7 +195,7 @@ If you add tests, update this table and nothing else.
     `test-plans/suite-l3-formats.jmx`). About 900,000 comparisons, in a few
     seconds. `JS_UNIT_SEED=<n> JS_UNIT_RUNS=<n>` explores other seeds; a failure
     names its seed.
-  - **The red proof stays in the gate** (`planted-faults.js`): 15 one-line
+  - **The red proof stays in the gate** (`planted-faults.js`): 16 one-line
     changes of a copy of the page's script, eight of them grouping rules (two the
     page really had: grouping by position, a rate over the slots present), and
     each must turn its laws red on every run. An anchor must occur once in the
