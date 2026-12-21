@@ -23,8 +23,14 @@
 #               two time zones, read from the real page while a real JMeter of the jar
 #               built here runs and after its end, against JMeter's numbers per clock
 #               period (scripts/suite/l3-charts.mjs, its two data sets, ~4-5 min each)
+#    Snapshot   the LID suite's family L4: the file Export Snapshot downloads, read whole
+#               (cards, table cells, both CSVs, Copy Summary, error rows, every chart line,
+#               tooltip and label, through its own controls) and held to the real page it
+#               was exported from, paused mid-run and after the end, in two zones and
+#               languages, with every page error of the snapshot recorded
+#               (scripts/suite/l4-snapshot.mjs, its two data sets, ~3-4 min each)
 #
-#  ~27 min. Nothing here is skipped quietly: an unavailable layer is a FAIL,
+#  ~34 min. Nothing here is skipped quietly: an unavailable layer is a FAIL,
 #  because a release is the one run where a gap ships.
 # =============================================================================
 set -uo pipefail
@@ -36,7 +42,7 @@ print_banner "Release Check — Live Insight Dashboard"
 started=$(date +%s)
 cd "$PROJECT_DIR"
 
-echo "=== [1/7] Versions ==="
+echo "=== [1/8] Versions ==="
 if problems="$(verify_release_versions)"; then
     record VERSIONS "Release version ${PLUGIN_VERSION} (pom and docs)" PASS
 else
@@ -45,7 +51,7 @@ else
 fi
 
 echo ""
-echo "=== [2/7] Jar ==="
+echo "=== [2/8] Jar ==="
 if build_plugin; then
     record JAR "Shaded jar builds and passes the jar check" PASS
 else
@@ -53,7 +59,7 @@ else
 fi
 
 echo ""
-echo "=== [3/7] Playwright @smoke on Firefox and WebKit ==="
+echo "=== [3/8] Playwright @smoke on Firefox and WebKit ==="
 t0=$(date +%s)
 if ensure_playwright_deps \
     && (cd tests/playwright && npx playwright install firefox webkit \
@@ -64,7 +70,7 @@ else
 fi
 
 echo ""
-echo "=== [4/7] Docker gate with JMeter on Java 11 ==="
+echo "=== [4/8] Docker gate with JMeter on Java 11 ==="
 t0=$(date +%s)
 if ! docker info >/dev/null 2>&1; then
     record JAVA11 "Docker E2E (D1-D24) on Java 11" FAIL "docker daemon unavailable"
@@ -76,7 +82,7 @@ else
 fi
 
 echo ""
-echo "=== [5/7] Settings in a real JMeter (LID suite L8) ==="
+echo "=== [5/8] Settings in a real JMeter (LID suite L8) ==="
 # The jar built above, in a copy of JMeter's bin and lib under test-results/l8-settings/jmeter:
 # the JMeter it is copied from is never changed. A case the machine cannot run (no host-only
 # interface, no Windows PowerShell, a port of 7566-7575 in use) is skipped and counted in the note.
@@ -97,7 +103,7 @@ else
 fi
 
 echo ""
-echo "=== [6/7] The life of a run in a real JMeter (LID suite L7) ==="
+echo "=== [6/8] The life of a run in a real JMeter (LID suite L7) ==="
 # The jar built above, in a copy of JMeter's bin and lib under test-results/l7-lifecycle/jmeter,
 # with the page in headless Chromium (tests/playwright's own). Ports from 48600 (L7_BASE_PORT).
 t0=$(date +%s)
@@ -117,7 +123,7 @@ else
 fi
 
 echo ""
-echo "=== [7/7] What the charts draw, in a real JMeter (LID suite L3, charts) ==="
+echo "=== [7/8] What the charts draw, in a real JMeter (LID suite L3, charts) ==="
 # The jar built above, in a copy of JMeter's bin and lib under test-results/l3-charts/data-set-<n>/jmeter,
 # with the page in headless Chromium (tests/playwright's own). Ports from 45000 (L3C_BASE_PORT). The two
 # data sets run one after the other: the checks on when each update arrives need a quiet machine.
@@ -142,6 +148,36 @@ else
         record CHARTS "What the charts draw in a real JMeter run (L3 charts)" PASS "$l3c_note" "$(( $(date +%s) - t0 ))"
     else
         record CHARTS "What the charts draw in a real JMeter run (L3 charts)" FAIL "$l3c_note" "$(( $(date +%s) - t0 ))"
+    fi
+fi
+
+echo ""
+echo "=== [8/8] The exported snapshot is the page, in a real JMeter (LID suite L4) ==="
+# The jar built above, in a copy of JMeter's bin and lib under test-results/l4-snapshot/data-set-<n>/jmeter,
+# the page and the exported file in headless Chromium (tests/playwright's own). Ports from 45400
+# (L4S_BASE_PORT). Its known differences (each a candidate or a docs/TODO.md entry) do not fail it; one
+# that is gone does.
+t0=$(date +%s)
+l4s_out="$PROJECT_DIR/test-results/l4-snapshot"
+mkdir -p "$l4s_out"
+if [[ ! -f "$PLUGIN_JAR" ]]; then
+    record SNAPSHOT "The exported snapshot against the page (L4)" FAIL "no jar at $PLUGIN_JAR" "$(( $(date +%s) - t0 ))"
+elif ! l4s_home="$(detect_jmeter_home)"; then
+    record SNAPSHOT "The exported snapshot against the page (L4)" FAIL "no JMeter: set JMETER_HOME" "$(( $(date +%s) - t0 ))"
+else
+    l4s_ok=1; l4s_note=""
+    for ds in 1 2; do
+        if JMETER_HOME="$l4s_home" node scripts/suite/l4-snapshot.mjs --jar "$PLUGIN_JAR" --data-set "$ds" \
+                --out "$l4s_out/data-set-$ds" --version "$PLUGIN_VERSION" 2>&1 | tee "$l4s_out/console-$ds.log"; then
+            l4s_note="$l4s_note$(grep '^l4 snapshot ' "$l4s_out/console-$ds.log" | head -1); "
+        else
+            l4s_ok=0; l4s_note="${l4s_note}data set $ds: see test-results/l4-snapshot/data-set-$ds/results.jsonl; "
+        fi
+    done
+    if [[ $l4s_ok -eq 1 ]]; then
+        record SNAPSHOT "The exported snapshot against the page (L4)" PASS "$l4s_note" "$(( $(date +%s) - t0 ))"
+    else
+        record SNAPSHOT "The exported snapshot against the page (L4)" FAIL "$l4s_note" "$(( $(date +%s) - t0 ))"
     fi
 fi
 
