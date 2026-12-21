@@ -1,0 +1,99 @@
+2026-12-20 15:45:28,951 INFO o.a.j.u.JMeterUtils: Setting Locale to en_EN
+2026-12-20 15:45:28,973 INFO o.a.j.JMeter: Loading user properties from: /opt/apache-jmeter-5.6.3/bin/user.properties
+2026-12-20 15:45:28,974 INFO o.a.j.JMeter: Loading system properties from: /opt/apache-jmeter-5.6.3/bin/system.properties
+2026-12-20 15:45:28,975 INFO o.a.j.JMeter: Setting JMeter property: live.dashboard.bind=0.0.0.0
+2026-12-20 15:45:28,975 INFO o.a.j.JMeter: Setting JMeter property: live.dashboard.open.browser=false
+2026-12-20 15:45:28,976 INFO o.a.j.JMeter: Setting JMeter property: live.dashboard.idle.timeout=10
+2026-12-20 15:45:28,982 INFO o.a.j.JMeter: Copyright (c) 1998-2024 The Apache Software Foundation
+2026-12-20 15:45:28,983 INFO o.a.j.JMeter: Version 5.6.3
+2026-12-20 15:45:28,984 INFO o.a.j.JMeter: java.version=17.0.21.1
+2026-12-20 15:45:28,984 INFO o.a.j.JMeter: java.vm.name=OpenJDK 64-Bit Server VM
+2026-12-20 15:45:28,985 INFO o.a.j.JMeter: os.name=Linux
+2026-12-20 15:45:28,985 INFO o.a.j.JMeter: os.arch=amd64
+2026-12-20 15:45:28,986 INFO o.a.j.JMeter: os.version=6.6.114.1-microsoft-standard-WSL2
+2026-12-20 15:45:28,986 INFO o.a.j.JMeter: file.encoding=UTF-8
+2026-12-20 15:45:28,986 INFO o.a.j.JMeter: java.awt.headless=true
+2026-12-20 15:45:28,987 INFO o.a.j.JMeter: Max memory     =1073741824
+2026-12-20 15:45:28,987 INFO o.a.j.JMeter: Available Processors =24
+2026-12-20 15:45:28,994 INFO o.a.j.JMeter: Default Locale=English (EN)
+2026-12-20 15:45:28,995 INFO o.a.j.JMeter: JMeter  Locale=English (EN)
+2026-12-20 15:45:28,995 INFO o.a.j.JMeter: JMeterHome=/opt/apache-jmeter-5.6.3
+2026-12-20 15:45:28,995 INFO o.a.j.JMeter: user.dir  =/test
+2026-12-20 15:45:28,996 INFO o.a.j.JMeter: PWD       =/test
+2026-12-20 15:45:28,997 INFO o.a.j.JMeter: IP: 172.17.0.2 Name: 8858ff7623b9 FullName: 8858ff7623b9
+2026-12-20 15:45:29,007 INFO o.a.j.s.FileServer: Default base='/test'
+2026-12-20 15:45:29,008 INFO o.a.j.s.FileServer: Set new base='/test'
+2026-12-20 15:45:29,137 INFO o.a.j.s.SaveService: Testplan (JMX) version: 2.2. Testlog (JTL) version: 2.2
+2026-12-20 15:45:29,160 INFO o.a.j.s.SaveService: Using SaveService properties version 5.0
+2026-12-20 15:45:29,162 INFO o.a.j.s.SaveService: Using SaveService properties file encoding UTF-8
+2026-12-20 15:45:29,166 INFO o.a.j.s.SaveService: Loading file: /test/docker-smoke-test.jmx
+2026-12-20 15:45:29,254 INFO o.a.j.JMeter: Creating summariser <summary>
+2026-12-20 15:45:29,263 INFO o.a.j.e.StandardJMeterEngine: Running the test!
+2026-12-20 15:45:29,263 INFO o.a.j.s.SampleEvent: List of sample_variables: []
+2026-12-20 15:45:29,264 INFO o.a.j.s.SampleEvent: List of sample_variables: []
+2026-12-20 15:45:29,267 INFO o.a.j.e.u.CompoundVariable: Note: Function class names must contain the string: '.functions.'
+2026-12-20 15:45:29,268 INFO o.a.j.e.u.CompoundVariable: Note: Function class names must not contain the string: '.gui.'
+2026-12-20 15:45:29,303 INFO o.a.j.r.ClassFinder: Will scan jar /opt/apache-jmeter-5.6.3/lib/ext/jmeter-live-dashboard-1.7.0.jar with filter ExtendsClassFilter [parents=[interface org.apache.jmeter.functions.Function], inner=false, contains=null, notContains=null]. Consider exposing JMeter plugins via META-INF/services, and add JMeter-Skip-Class-Scanning=true manifest attribute so JMeter can skip classfile scanning
+2026-12-20 15:45:29,396 INFO c.j.l.s.DashboardServer: Dashboard HTTP server started on 0.0.0.0:7566
+2026-12-20 15:45:29,399 INFO c.j.l.p.LiveDashboardListener: ========================================================
+2026-12-20 15:45:29,399 INFO c.j.l.p.LiveDashboardListener:   Live Dashboard 1.7.0 started: http://localhost:7566
+2026-12-20 15:45:29,400 INFO c.j.l.p.LiveDashboardListener:   Open this URL in your browser to monitor the test.
+2026-12-20 15:45:29,400 INFO c.j.l.p.LiveDashboardListener: ========================================================
+2026-12-20 15:45:29,401 WARN c.j.l.p.LiveDashboardListener: The dashboard is bound to 0.0.0.0 and has no access link: anyone who can reach port 7566 can read the run and stop JMeter. Start JMeter with -Jlive.dashboard.access.token=generate to require a link (it is then printed on the line above), or with -Jlive.dashboard.access.token=not_required to say an open dashboard is intended.
+2026-12-20 15:45:29,560 INFO o.a.j.JMeter: Running test (1797781529560)
+2026-12-20 15:45:29,574 INFO o.a.j.e.StandardJMeterEngine: Starting ThreadGroup: 1 : Browse & Search Users
+2026-12-20 15:45:29,575 INFO o.a.j.e.StandardJMeterEngine: Starting 5 threads for group Browse & Search Users.
+2026-12-20 15:45:29,575 INFO o.a.j.e.StandardJMeterEngine: Thread will continue on error
+2026-12-20 15:45:29,576 INFO o.a.j.t.ThreadGroup: Starting thread group... number=1 threads=5 ramp-up=5 delayedStart=false
+2026-12-20 15:45:29,581 INFO o.a.j.t.JMeterThread: Thread started: Browse & Search Users 1-1
+2026-12-20 15:45:29,582 INFO o.a.j.t.ThreadGroup: Started thread group number 1
+2026-12-20 15:45:29,582 INFO o.a.j.e.StandardJMeterEngine: Starting ThreadGroup: 2 : Purchase Flow Users
+2026-12-20 15:45:29,583 INFO o.a.j.e.StandardJMeterEngine: Starting 5 threads for group Purchase Flow Users.
+2026-12-20 15:45:29,583 INFO o.a.j.e.StandardJMeterEngine: Thread will continue on error
+2026-12-20 15:45:29,584 INFO o.a.j.t.ThreadGroup: Starting thread group... number=2 threads=5 ramp-up=5 delayedStart=false
+2026-12-20 15:45:29,587 INFO o.a.j.t.ThreadGroup: Started thread group number 2
+2026-12-20 15:45:29,587 INFO o.a.j.e.StandardJMeterEngine: Starting ThreadGroup: 3 : Transactions & Edge Cases
+2026-12-20 15:45:29,587 INFO o.a.j.e.StandardJMeterEngine: Starting 2 threads for group Transactions & Edge Cases.
+2026-12-20 15:45:29,588 INFO o.a.j.e.StandardJMeterEngine: Thread will continue on error
+2026-12-20 15:45:29,588 INFO o.a.j.t.ThreadGroup: Starting thread group... number=3 threads=2 ramp-up=2 delayedStart=false
+2026-12-20 15:45:29,589 INFO o.a.j.t.ThreadGroup: Started thread group number 3
+2026-12-20 15:45:29,590 INFO o.a.j.e.StandardJMeterEngine: All thread groups have been started
+2026-12-20 15:45:29,591 INFO o.a.j.s.SampleResult: Note: Sample TimeStamps are START times
+2026-12-20 15:45:29,592 INFO o.a.j.s.SampleResult: sampleresult.default.encoding is set to UTF-8
+2026-12-20 15:45:29,592 INFO o.a.j.s.SampleResult: sampleresult.useNanoTime=true
+2026-12-20 15:45:29,593 INFO o.a.j.s.SampleResult: sampleresult.nanoThreadSleep=5000
+2026-12-20 15:45:29,594 INFO o.a.j.t.JMeterThread: Thread started: Transactions & Edge Cases 3-1
+2026-12-20 15:45:30,578 INFO o.a.j.t.JMeterThread: Thread started: Browse & Search Users 1-2
+2026-12-20 15:45:30,595 INFO o.a.j.t.JMeterThread: Thread started: Transactions & Edge Cases 3-2
+2026-12-20 15:45:30,605 INFO o.a.j.r.Summariser: summary +      1 in 00:00:01 =    1.0/s Avg:   516 Min:   516 Max:   516 Err:     0 (0.00%) Active: 4 Started: 4 Finished: 0
+2026-12-20 15:45:31,578 INFO o.a.j.t.JMeterThread: Thread started: Browse & Search Users 1-3
+2026-12-20 15:45:32,578 INFO o.a.j.t.JMeterThread: Thread started: Browse & Search Users 1-4
+2026-12-20 15:45:32,584 INFO o.a.j.t.JMeterThread: Thread started: Purchase Flow Users 2-1
+2026-12-20 15:45:33,577 INFO o.a.j.t.JMeterThread: Thread started: Browse & Search Users 1-5
+2026-12-20 15:45:33,585 INFO o.a.j.t.JMeterThread: Thread started: Purchase Flow Users 2-2
+2026-12-20 15:45:34,584 INFO o.a.j.t.JMeterThread: Thread started: Purchase Flow Users 2-3
+2026-12-20 15:45:35,585 INFO o.a.j.t.JMeterThread: Thread started: Purchase Flow Users 2-4
+2026-12-20 15:45:36,585 INFO o.a.j.t.JMeterThread: Thread started: Purchase Flow Users 2-5
+2026-12-20 15:45:59,234 INFO o.a.j.t.JMeterThread: Thread finished: Browse & Search Users 1-1
+2026-12-20 15:45:59,260 INFO o.a.j.t.JMeterThread: Thread finished: Browse & Search Users 1-3
+2026-12-20 15:45:59,323 INFO o.a.j.t.JMeterThread: Thread finished: Transactions & Edge Cases 3-1
+2026-12-20 15:45:59,420 INFO o.a.j.t.JMeterThread: Thread finished: Browse & Search Users 1-2
+2026-12-20 15:45:59,441 INFO o.a.j.t.JMeterThread: Thread finished: Browse & Search Users 1-4
+2026-12-20 15:45:59,729 INFO o.a.j.t.JMeterThread: Stopping because end time detected by thread: Browse & Search Users 1-5
+2026-12-20 15:45:59,730 INFO o.a.j.t.JMeterThread: Thread finished: Browse & Search Users 1-5
+2026-12-20 15:45:59,737 INFO o.a.j.t.JMeterThread: Stopping because end time detected by thread: Transactions & Edge Cases 3-2
+2026-12-20 15:45:59,737 INFO o.a.j.t.JMeterThread: Thread finished: Transactions & Edge Cases 3-2
+2026-12-20 15:46:00,044 INFO o.a.j.r.Summariser: summary +    400 in 00:00:29 =   13.6/s Avg:   248 Min:     0 Max:  1359 Err:    12 (3.00%) Active: 5 Started: 12 Finished: 7
+2026-12-20 15:46:00,045 INFO o.a.j.r.Summariser: summary =    401 in 00:00:30 =   13.2/s Avg:   249 Min:     0 Max:  1359 Err:    12 (2.99%)
+2026-12-20 15:46:02,063 INFO o.a.j.t.JMeterThread: Thread finished: Purchase Flow Users 2-4
+2026-12-20 15:46:02,125 INFO o.a.j.t.JMeterThread: Thread finished: Purchase Flow Users 2-3
+2026-12-20 15:46:02,383 INFO o.a.j.t.JMeterThread: Thread finished: Purchase Flow Users 2-5
+2026-12-20 15:46:02,448 INFO o.a.j.t.JMeterThread: Thread finished: Purchase Flow Users 2-1
+2026-12-20 15:46:03,209 INFO o.a.j.t.JMeterThread: Stopping because end time detected by thread: Purchase Flow Users 2-2
+2026-12-20 15:46:03,210 INFO o.a.j.t.JMeterThread: Thread finished: Purchase Flow Users 2-2
+2026-12-20 15:46:03,210 INFO o.a.j.e.StandardJMeterEngine: Notifying test listeners of end of test
+2026-12-20 15:46:03,214 INFO c.j.l.p.LiveDashboardListener: Test ended. Dashboard remains at http://localhost:7566 for review.
+2026-12-20 15:46:03,219 INFO o.a.j.r.Summariser: summary +     13 in 00:00:03 =    4.1/s Avg:   421 Min:   141 Max:   694 Err:     0 (0.00%) Active: 0 Started: 12 Finished: 12
+2026-12-20 15:46:03,220 INFO o.a.j.r.Summariser: summary =    414 in 00:00:34 =   12.3/s Avg:   254 Min:     0 Max:  1359 Err:    12 (2.90%)
+2026-12-20 15:46:23,215 INFO c.j.l.s.DashboardServer: Idle timeout reached (10s with no clients). Shutting down dashboard server.
+2026-12-20 15:46:23,216 INFO c.j.l.s.DashboardServer: Dashboard server stopped on port 7566
