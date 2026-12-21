@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="LID suite L8: settings">
+      <stringProp name="TestPlan.comments">The LID suite's family L8 (settings) runs this plan once a case: scripts/suite/l8-settings.mjs writes a copy of it with the listener element's values of that case in place of the line "L8 element values" and starts JMeter with the case's -J properties. One thread runs a fixed schedule of nine samplers an iteration, l8.loops iterations (24), l8.pace ms apart (40): their response times are set exactly (50, 200, 800, 1200, 2000, 10, 10, 30 and 30 ms), Login fails with 401 on every fifth iteration and Checkout with 500 on every fourth, so the Apdex, the SLA verdicts, the error records and the hidden samplers of every case can be worked out from the results file. JSR223 helper and Debug probe match the default hide patterns, [Setup] Login and Setup step the cases' own. No network: script samplers only.</stringProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments">
+        <collectionProp name="Arguments.arguments"/>
+      </elementProp>
+      <boolProp name="TestPlan.functional_mode">false</boolProp>
+      <boolProp name="TestPlan.serialize_threadgroups">false</boolProp>
+    </TestPlan>
+    <hashTree>
+      <com.jmeterinsight.livedashboard.plugin.LiveDashboardListener guiclass="com.jmeterinsight.livedashboard.plugin.LiveDashboardListenerGui" testclass="com.jmeterinsight.livedashboard.plugin.LiveDashboardListener" testname="Live Insight Dashboard">
+        <boolProp name="ResultCollector.error_logging">false</boolProp>
+        <!-- L8 element values -->
+      </com.jmeterinsight.livedashboard.plugin.LiveDashboardListener>
+      <hashTree/>
+      <JSR223PostProcessor guiclass="TestBeanGUI" testclass="JSR223PostProcessor" testname="Set the response time a sample was given">
+        <stringProp name="scriptLanguage">groovy</stringProp>
+        <stringProp name="script">// A script sampler measures its own run, a millisecond or two. The sampler names the response
+// time each sample is to have (l8.elapsed); this moves the sample's start back from its real end
+// by exactly that, before any listener sees it, as the plan of family L5 does: the results file
+// and the dashboard then get the same exact time. setEndTime works out the elapsed time again.
+def e = vars.get('l8.elapsed')
+if (e != null) {
+    vars.remove('l8.elapsed')
+    long end = prev.getEndTime()
+    prev.setStartTime(end - (e as long))
+    prev.setEndTime(end)
+}
+</stringProp>
+        <stringProp name="cacheKey">true</stringProp>
+        <stringProp name="parameters"></stringProp>
+        <stringProp name="filename"></stringProp>
+      </JSR223PostProcessor>
+      <hashTree/>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Settings">
+        <stringProp name="ThreadGroup.num_threads">1</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <WhileController guiclass="WhileControllerGui" testclass="WhileController" testname="Until the schedule ends">
+          <stringProp name="WhileController.condition">${__groovy(vars.get('l8.more') != 'false')}</stringProp>
+        </WhileController>
+        <hashTree>
+          <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Scheduled sample">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="script">// One sample an iteration of the While controller, in a fixed order, so the results file and the
+// dashboard get the samples in the same order. Each item: [label, response time in ms, success,
+// response code]. The loop goes on only when an iteration got to its end: a script error stops the
+// run instead of repeating it for ever.
+vars.put('l8.more', 'false')
+def sched = vars.getObject('l8.sched')
+if (sched == null) {
+    int loops = (props.get('l8.loops') ?: '24') as int
+    sched = []
+    for (int it = 1; it &lt;= loops; it++) {
+        sched &lt;&lt; ['Home page', 50, true, '200']
+        sched &lt;&lt; (it % 5 == 0 ? ['Login', 200, false, '401'] : ['Login', 200, true, '200'])
+        sched &lt;&lt; ['Search', 800, true, '200']
+        sched &lt;&lt; ['Report', 1200, true, '200']
+        sched &lt;&lt; (it % 4 == 0 ? ['Checkout', 2000, false, '500'] : ['Checkout', 2000, true, '200'])
+        sched &lt;&lt; ['JSR223 helper', 10, true, '200']
+        sched &lt;&lt; ['Debug probe', 10, true, '200']
+        sched &lt;&lt; ['[Setup] Login', 30, true, '200']
+        sched &lt;&lt; ['Setup step', 30, true, '200']
+    }
+    vars.putObject('l8.sched', sched)
+    vars.put('l8.i', '0')
+}
+int i = vars.get('l8.i') as int
+def item = sched[i]
+SampleResult.setSampleLabel(item[0])
+vars.put('l8.elapsed', String.valueOf(item[1]))
+SampleResult.setSuccessful(item[2])
+SampleResult.setResponseCode(item[3])
+SampleResult.setResponseMessage(item[2] ? 'OK' : 'designed failure')
+SampleResult.setResponseData('l8', 'UTF-8')
+vars.put('l8.i', String.valueOf(i + 1))
+vars.put('l8.more', i + 1 &lt; sched.size() ? 'true' : 'false')
+</stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+          </JSR223Sampler>
+          <hashTree/>
+          <ConstantTimer guiclass="ConstantTimerGui" testclass="ConstantTimer" testname="Pace">
+            <stringProp name="ConstantTimer.delay">${__P(l8.pace,40)}</stringProp>
+          </ConstantTimer>
+          <hashTree/>
+        </hashTree>
+      </hashTree>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>
+<!-- made with love for performance testing -->
