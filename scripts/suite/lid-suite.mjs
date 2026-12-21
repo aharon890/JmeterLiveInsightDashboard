@@ -1,9 +1,11 @@
-// The LID suite, families L1, L2 and L3: the dashboard's numbers, as a client received them, against
-// JMeter's own and against the run's JTL, on any run; and what the page prints of them (L3).
+// The LID suite, families L1, L2, L3 and L5: the dashboard's numbers, as a client received them,
+// against JMeter's own and against the run's JTL, on any run; what the page prints of them (L3);
+// and its verdicts, SLA and Apdex (L5).
 //
 //   node scripts/suite/lid-suite.mjs <run-dir> [--children <regex>] [--out <dir>] [--scope <text>]
-//        [--mission <id>] [--version <text>] [--mutant] [--families L1,L2,L3]
+//        [--mission <id>] [--version <text>] [--mutant] [--families L1,L2,L3,L5]
 //        [--states <dir>] [--page-fault <name>[,<name>...]]
+//        [--sla-p95 <ms>] [--sla-error-rate <percent>] [--report <dir>] [--l5-require]
 //   node scripts/suite/lid-suite.mjs --families L3 --states scripts/suite/l3-states --out <dir>
 //
 // <run-dir> holds what one run left:
@@ -12,7 +14,9 @@
 //                          SSE_PROBE_FULL_SLOTS=1 so every closed slot is kept whole
 //   jmeter-aggregate.json  JMeter's own calculator over results.jtl (scripts/perf/jmeter-aggregate.groovy);
 //                          when it is missing and JMETER_HOME names a JMeter folder, the suite runs it
-//   dashboard-final.json   (L3) the catch-up a tab opened after the run's end received
+//   dashboard-final.json   (L3, L5) the catch-up a tab opened after the run's end received
+//   jmeter-report/         (L5) JMeter's HTML report of results.jtl (jmeter -g), made with the run's
+//                          Apdex properties; scripts/suite/run-local.sh makes it; --report names another
 // --children names the transaction steps: the sub-result labels of a Transaction Controller that
 // generates a parent sample (the gate's plan: '^TX step '). JMeter's live view and the dashboard's
 // TOTAL count such a transaction once; the JTL writes its steps as rows of their own. The default,
@@ -30,8 +34,9 @@
 //   - every slot from the first sample's to the last one's arrived once;
 //   - each update's totals while the test runs, between two bounds: at least every sample whose
 //     slot had closed (less the late samples the run counted), at most every sample that had
-//     ended by the moment the update was built (no later than the first counted sample's start + elapsedTime). When the
-//     two bounds hold the same samples, the mean and percentiles are held exactly;
+//     ended by the moment the update was built (no later than the first counted sample's start + elapsedTime), give or
+//     take CLOCK_MS for the two clocks (below). When the two bounds hold the same samples, the mean and percentiles are
+//     held exactly;
 //   - the late-samples counter, reported.
 // The percent points are the Aggregate Report's (its 90/95/99 are float-widened: 0.9f, ...); the
 // suite checks its own arithmetic against JMeter's calculator over the whole run first.
@@ -40,13 +45,17 @@
 // index.html in Chromium (Playwright, from tests/playwright) on the mock server and sends it the run's
 // final catch-up, then the hand-made states of --states; the run needs only results.jtl,
 // jmeter-aggregate.json and dashboard-final.json, the states nothing.
+// L5, the verdicts: scripts/suite/l5-verdicts.mjs, which says what it holds. --sla-p95 and
+// --sla-error-rate give the thresholds the run was started with, as typed (none: both off);
+// --l5-require makes a run that does not reach every verdict and both edges a checker error.
+//
 // --families picks the families (default L1,L2; L3 adds the browser, so it runs when asked). With
 // L3 alone the run folder is optional.
 //
 // --mutant checks a copy of the recording with one slot shifted by one interval and the final
 // update's sample count raised by one, and with L3 the page with two planted faults
-// (l3-display.mjs GATE_FAULTS); it exits 0 only when every family run catches it, and with L3 each
-// fault. --page-fault plants the named faults (PAGE_FAULTS) instead and exits 0 only when L3 catches
+// (l3-display.mjs GATE_FAULTS), and with L5 one final verdict, one live verdict and the final Apdex
+// changed; it exits 0 only when every family run catches it, and with L3 each fault. --page-fault plants the named faults (PAGE_FAULTS) instead and exits 0 only when L3 catches
 // each one: the red proof.
 //
 // A failed check on a documented difference, waiting for a decision or a fix, names it in its
@@ -61,6 +70,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { L3_DEF, knownOf, runL3, PAGE_FAULTS, GATE_FAULTS, faultCaughtBy } from './l3-display.mjs';
+import { L5_DEF, runL5 } from './l5-verdicts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -70,12 +80,14 @@ const opt = (name, dflt) => { const i = argv.indexOf(name); return i >= 0 ? argv
 const families = new Set(opt('--families', 'L1,L2').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean));
 const runDir = argv[0] && !argv[0].startsWith('--') ? argv[0] : null;
 const statesDir = opt('--states', null);
-const usage = 'usage: node lid-suite.mjs <run-dir> [--children <regex>] [--out <dir>] [--scope <text>] [--mission <id>] [--version <text>] [--mutant] [--families L1,L2,L3] [--states <dir>] [--page-fault <name>[,<name>...]]';
-if ([...families].some((x) => !['L1', 'L2', 'L3'].includes(x)) || (!runDir && (families.has('L1') || families.has('L2') || !statesDir))) {
+const usage = 'usage: node lid-suite.mjs <run-dir> [--children <regex>] [--out <dir>] [--scope <text>] [--mission <id>] [--version <text>] [--mutant] [--families L1,L2,L3,L5] [--states <dir>] [--page-fault <name>[,<name>...]] [--sla-p95 <ms>] [--sla-error-rate <percent>] [--report <dir>] [--l5-require]';
+if ([...families].some((x) => !['L1', 'L2', 'L3', 'L5'].includes(x)) || (!runDir && (families.has('L1') || families.has('L2') || families.has('L5') || !statesDir))) {
   console.error(usage);
   process.exit(2);
 }
 const l12 = families.has('L1') || families.has('L2');
+const l5 = families.has('L5');
+const needsStream = l12 || l5;
 const mutant = argv.includes('--mutant');
 const pageFaults = opt('--page-fault', null) ? opt('--page-fault').split(',').map((x) => x.trim()).filter(Boolean)
   : (mutant && families.has('L3') ? GATE_FAULTS : []);
@@ -84,7 +96,7 @@ const childArg = opt('--children', process.env.LID_SUITE_CHILDREN || '');
 const child = childArg ? new RegExp(childArg) : null;
 const outDir = opt('--out', path.join(runDir || '.', mutant ? 'lid-suite-mutant' : pageFaults.length ? 'lid-suite-fault' : 'lid-suite'));
 const scope = opt('--scope', runDir ? path.basename(path.resolve(runDir)) : 'the hand-made states')
-  + (mutant && l12 ? ' (mutant: one slot shifted, one count changed' + (pageFaults.length ? '; the page with ' + pageFaults.join(' and ') + ')' : ')')
+  + (mutant && (l12 || l5) ? ' (mutant: ' + [l12 ? 'one slot shifted, one count changed' : null, l5 ? 'two verdicts and the Apdex changed' : null].filter(Boolean).join('; ') + (pageFaults.length ? '; the page with ' + pageFaults.join(' and ') + ')' : ')')
     : pageFaults.length ? ` (the page with ${pageFaults.join(' and ')})` : '');
 const mission = opt('--mission', null);
 const version = opt('--version', null);
@@ -128,7 +140,7 @@ DEF['LID-L2-041'] = "an update's sampler errors lie between its two bounds";
 MOMENT_EXACT.forEach((f, i) => { DEF[id('L2', 42 + i)] = `an update whose bounds agree: TOTAL ${f} exact`; });
 DEF['LID-L2-047'] = 'the late-samples counter is reported';
 DEF['LID-L2-048'] = "the suite's own arithmetic equals JMeter's calculator over the whole run";
-Object.assign(DEF, L3_DEF);
+Object.assign(DEF, L3_DEF, L5_DEF);
 
 const ORACLE = {
   L1: "JMeter's calculator (SamplingStatCalculator) over results.jtl, scripts/perf/jmeter-aggregate.groovy",
@@ -145,7 +157,7 @@ function add(c) {
   const line = { type: 'check', suite: 'lid', checkId: c.checkId, family: c.checkId.split('-')[1], scenario: null, ledgerId: null,
     runId: null, hub: null, where: c.where, expected: textOf(c.expected), actual: textOf(c.actual), status,
     oracle: c.oracle, evidence: c.evidence ?? null, note };
-  const known = knownOf(line);
+  const known = status === 'fail' ? (c.known || knownOf(line)) : null;
   if (known) line.known = known;
   lines.push(line);
 }
@@ -171,7 +183,7 @@ function finish(code) {
   if (code != null) process.exit(code);
   if (mutant || pageFaults.length) {
     const verdicts = [];
-    if (mutant) for (const f of ['L1', 'L2'].filter((x) => families.has(x))) verdicts.push([f, lines.some((l) => l.family === f && l.status === 'fail' && !l.known)]);
+    if (mutant) for (const f of ['L1', 'L2', 'L5'].filter((x) => families.has(x))) verdicts.push([f, lines.some((l) => l.family === f && l.status === 'fail' && !l.known)]);
     for (const pf of pageFaults) { const by = faultCaughtBy(pf, lines); verdicts.push([`L3 ${pf}`, by.length > 0, by]); }
     console.log(`${mutant ? 'mutant' : 'planted fault'}: ${verdicts.map(([w, ok, by]) => `${w} ${ok ? 'caught it' + (by ? ' (' + by.join(', ') + ')' : '') : 'MISSED it'}`).join(', ')}`);
     process.exit(verdicts.every(([, ok]) => ok) ? 0 : 1);
@@ -179,7 +191,7 @@ function finish(code) {
   process.exit(lines.some((l) => (l.status === 'fail' && !l.known) || l.status === 'checker-error') ? 1 : 0);
 }
 function unusable(msg) {
-  add({ checkId: l12 ? 'LID-L1-028' : 'LID-L3-016', where: runDir, expected: 'a usable run folder', actual: msg, status: 'checker-error', oracle: '', note: msg });
+  add({ checkId: l12 ? 'LID-L1-028' : l5 ? 'LID-L5-002' : 'LID-L3-016', where: runDir, expected: 'a usable run folder', actual: msg, status: 'checker-error', oracle: '', note: msg });
   console.error('lid suite: ' + msg);
   finish(2);
 }
@@ -228,7 +240,7 @@ const jtlFile = runDir ? path.join(runDir, 'results.jtl') : null;
 const sseFile = runDir ? path.join(runDir, 'sse.ndjson') : null;
 const aggFile = runDir ? path.join(runDir, 'jmeter-aggregate.json') : null;
 if (runDir && !fs.existsSync(jtlFile)) unusable(`no results.jtl in ${runDir}`);
-if (l12 && !fs.existsSync(sseFile)) unusable(`no sse.ndjson in ${runDir} (record the run with scripts/perf/sse-probe.mjs)`);
+if (needsStream && !fs.existsSync(sseFile)) unusable(`no sse.ndjson in ${runDir} (record the run with scripts/perf/sse-probe.mjs)`);
 
 // RFC 4180: quoted fields may hold commas, doubled quotes and line breaks.
 function parseCsv(text) {
@@ -276,13 +288,18 @@ const top = rows.filter((r) => r.top);
 const orphans = rows.filter((r) => r.orphan).length;
 
 let events = [];
-if (l12) try { events = fs.readFileSync(sseFile, 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l)); }
+if (needsStream) try { events = fs.readFileSync(sseFile, 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l)); }
 catch (e) { unusable('sse.ndjson is not one JSON object a line: ' + e.message); }
 const liveBuckets = events.filter((e) => e.ev === 'bucket' && e.phase === 'live');
-if (l12 && !liveBuckets.length) unusable('sse.ndjson holds no live update');
+if (needsStream && !liveBuckets.length) unusable('sse.ndjson holds no live update');
 const firstCatchup = events.find((e) => e.ev === 'catchup' && e.phase === 'live');
 const lateCatchup = events.find((e) => e.ev === 'catchup' && e.phase === 'late');
 const interval = liveBuckets.find((e) => e.interval)?.interval || 2000;
+// JMeter stamps a sample with its own clock (sampleresult.useNanoTime, true by default: System.nanoTime, set against
+// the wall clock when JMeter starts and every nanoThreadSleep ms), LID builds an update on the wall clock. The two
+// differ by a few ms: a replay of 600 rows 20 ms apart had LID count a sample whose recorded end was 2 ms after the
+// build time (M-LID-CALCULATIONS-03, run-replay-b). The upper bounds allow that much and a little more.
+const CLOCK_MS = 20;
 
 if (runDir && !fs.existsSync(aggFile) && process.env.JMETER_HOME) {
   const home = process.env.JMETER_HOME; const sep = process.platform === 'win32' ? ';' : ':';
@@ -302,6 +319,17 @@ if (families.has('L3')) {
   } catch (e) {
     add({ checkId: 'LID-L3-061', where: `${scope}: the browser run`, expected: 'L3 ran to its end', actual: String(e && e.stack || e).split('\n').slice(0, 3).join(' | '),
       status: 'checker-error', oracle: '', note: 'L3 stopped part way: tests/playwright needs npm ci, and Chromium npx playwright install chromium' });
+  }
+}
+// --- L5: the verdicts ------------------------------------------------------------------------
+if (l5) {
+  try {
+    runL5({ rows, events, agg, add, rel, sseFile, interval, clockMs: CLOCK_MS, percentPoint, PCT, mutant, require: argv.includes('--l5-require'),
+      sla: { p95: opt('--sla-p95', null), errorRate: opt('--sla-error-rate', null) },
+      reportDir: opt('--report', path.join(runDir, 'jmeter-report')), dashFinal: path.join(runDir, 'dashboard-final.json') });
+  } catch (e) {
+    add({ checkId: 'LID-L5-004', where: `${scope}: family L5`, expected: 'L5 ran to its end', actual: String(e && e.stack || e).split('\n').slice(0, 3).join(' | '),
+      status: 'checker-error', oracle: '', note: 'L5 stopped part way' });
   }
 }
 if (!l12) finish();
@@ -434,11 +462,12 @@ for (const e of liveBuckets) {
   const kClosed = Math.floor(e.ts / interval);
   // elapsedTime runs from the first sample LID had received, which is no later than the earliest start among the
   // samples it must have counted (A): that start + elapsedTime is a moment no earlier than the update's build time.
+  // The samples' times come from JMeter's clock and the build time from LID's: see CLOCK_MS.
   const A = top.filter((r) => slotOf(r) <= kClosed);
-  const now = (A.length ? Math.min(...A.map((r) => r.ts)) : Infinity) + c.elapsedTime;
+  const now = (A.length ? Math.min(...A.map((r) => r.ts)) : Infinity) + c.elapsedTime + CLOCK_MS;
   const B = top.filter((r) => r.at <= now);
   const a = agg0(A); const b = agg0(B); const slack = late || 0;
-  const where = `update received ${stamp(e.t)} (slots closed through ${stamp(e.ts)}, built by ${isNum(now) ? stamp(now) : 'an unknown moment'})`;
+  const where = `update received ${stamp(e.t)} (slots closed through ${stamp(e.ts)}, built by ${isNum(now) ? stamp(now - CLOCK_MS) : 'an unknown moment'})`;
   BOUND_SUMS.forEach(([f, k], i) => {
     const lo = Math.max(0, a[k] - (k === 'n' || k === 'err' ? slack : 0)); const hi = b[k];
     const lowOk = k === 'n' || k === 'err' ? c[f] >= lo : (slack ? true : c[f] >= lo);

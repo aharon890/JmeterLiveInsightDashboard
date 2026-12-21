@@ -1,0 +1,68 @@
+2026-12-20 15:46:41,823 INFO o.a.j.u.JMeterUtils: Setting Locale to en_EN
+2026-12-20 15:46:41,846 INFO o.a.j.JMeter: Loading user properties from: /opt/apache-jmeter-5.6.3/bin/user.properties
+2026-12-20 15:46:41,847 INFO o.a.j.JMeter: Loading system properties from: /opt/apache-jmeter-5.6.3/bin/system.properties
+2026-12-20 15:46:41,848 INFO o.a.j.JMeter: Setting JMeter property: live.dashboard.bind=0.0.0.0
+2026-12-20 15:46:41,848 INFO o.a.j.JMeter: Setting JMeter property: live.dashboard.open.browser=false
+2026-12-20 15:46:41,849 INFO o.a.j.JMeter: Setting JMeter property: live.dashboard.idle.timeout=5
+2026-12-20 15:46:41,849 INFO o.a.j.JMeter: Setting JMeter property: live.dashboard.access.token=generate
+2026-12-20 15:46:41,855 INFO o.a.j.JMeter: Copyright (c) 1998-2024 The Apache Software Foundation
+2026-12-20 15:46:41,856 INFO o.a.j.JMeter: Version 5.6.3
+2026-12-20 15:46:41,856 INFO o.a.j.JMeter: java.version=17.0.21.1
+2026-12-20 15:46:41,857 INFO o.a.j.JMeter: java.vm.name=OpenJDK 64-Bit Server VM
+2026-12-20 15:46:41,858 INFO o.a.j.JMeter: os.name=Linux
+2026-12-20 15:46:41,858 INFO o.a.j.JMeter: os.arch=amd64
+2026-12-20 15:46:41,859 INFO o.a.j.JMeter: os.version=6.6.114.1-microsoft-standard-WSL2
+2026-12-20 15:46:41,859 INFO o.a.j.JMeter: file.encoding=UTF-8
+2026-12-20 15:46:41,859 INFO o.a.j.JMeter: java.awt.headless=true
+2026-12-20 15:46:41,860 INFO o.a.j.JMeter: Max memory     =1073741824
+2026-12-20 15:46:41,860 INFO o.a.j.JMeter: Available Processors =24
+2026-12-20 15:46:41,867 INFO o.a.j.JMeter: Default Locale=English (EN)
+2026-12-20 15:46:41,867 INFO o.a.j.JMeter: JMeter  Locale=English (EN)
+2026-12-20 15:46:41,868 INFO o.a.j.JMeter: JMeterHome=/opt/apache-jmeter-5.6.3
+2026-12-20 15:46:41,868 INFO o.a.j.JMeter: user.dir  =/test
+2026-12-20 15:46:41,868 INFO o.a.j.JMeter: PWD       =/test
+2026-12-20 15:46:41,869 INFO o.a.j.JMeter: IP: 172.17.0.2 Name: c34bf9d9267a FullName: c34bf9d9267a
+2026-12-20 15:46:41,880 INFO o.a.j.s.FileServer: Default base='/test'
+2026-12-20 15:46:41,883 INFO o.a.j.s.FileServer: Set new base='/test'
+2026-12-20 15:46:42,045 INFO o.a.j.s.SaveService: Testplan (JMX) version: 2.2. Testlog (JTL) version: 2.2
+2026-12-20 15:46:42,063 INFO o.a.j.s.SaveService: Using SaveService properties version 5.0
+2026-12-20 15:46:42,067 INFO o.a.j.s.SaveService: Using SaveService properties file encoding UTF-8
+2026-12-20 15:46:42,070 INFO o.a.j.s.SaveService: Loading file: /test/docker-smoke-test.jmx
+2026-12-20 15:46:42,161 INFO o.a.j.JMeter: Creating summariser <summary>
+2026-12-20 15:46:42,169 INFO o.a.j.e.StandardJMeterEngine: Running the test!
+2026-12-20 15:46:42,170 INFO o.a.j.s.SampleEvent: List of sample_variables: []
+2026-12-20 15:46:42,170 INFO o.a.j.s.SampleEvent: List of sample_variables: []
+2026-12-20 15:46:42,174 INFO o.a.j.e.u.CompoundVariable: Note: Function class names must contain the string: '.functions.'
+2026-12-20 15:46:42,175 INFO o.a.j.e.u.CompoundVariable: Note: Function class names must not contain the string: '.gui.'
+2026-12-20 15:46:42,208 INFO o.a.j.r.ClassFinder: Will scan jar /opt/apache-jmeter-5.6.3/lib/ext/jmeter-live-dashboard-1.7.0.jar with filter ExtendsClassFilter [parents=[interface org.apache.jmeter.functions.Function], inner=false, contains=null, notContains=null]. Consider exposing JMeter plugins via META-INF/services, and add JMeter-Skip-Class-Scanning=true manifest attribute so JMeter can skip classfile scanning
+2026-12-20 15:46:42,310 INFO c.j.l.s.DashboardServer: Dashboard HTTP server started on 0.0.0.0:7566
+2026-12-20 15:46:42,313 INFO c.j.l.p.LiveDashboardListener: ========================================================
+2026-12-20 15:46:42,313 INFO c.j.l.p.LiveDashboardListener:   Live Dashboard 1.7.0 started: http://localhost:7566/?token=0123456789abcdef0123456789abcdef0123456789abcdef
+2026-12-20 15:46:42,314 INFO c.j.l.p.LiveDashboardListener:   Open this URL in your browser to monitor the test.
+2026-12-20 15:46:42,314 INFO c.j.l.p.LiveDashboardListener: ========================================================
+2026-12-20 15:46:42,509 INFO o.a.j.JMeter: Running test (1797781602509)
+2026-12-20 15:46:42,524 INFO o.a.j.e.StandardJMeterEngine: Starting ThreadGroup: 1 : Browse & Search Users
+2026-12-20 15:46:42,525 INFO o.a.j.e.StandardJMeterEngine: Starting 5 threads for group Browse & Search Users.
+2026-12-20 15:46:42,525 INFO o.a.j.e.StandardJMeterEngine: Thread will continue on error
+2026-12-20 15:46:42,526 INFO o.a.j.t.ThreadGroup: Starting thread group... number=1 threads=5 ramp-up=5 delayedStart=false
+2026-12-20 15:46:42,531 INFO o.a.j.t.JMeterThread: Thread started: Browse & Search Users 1-1
+2026-12-20 15:46:42,533 INFO o.a.j.t.ThreadGroup: Started thread group number 1
+2026-12-20 15:46:42,533 INFO o.a.j.e.StandardJMeterEngine: Starting ThreadGroup: 2 : Purchase Flow Users
+2026-12-20 15:46:42,533 INFO o.a.j.e.StandardJMeterEngine: Starting 5 threads for group Purchase Flow Users.
+2026-12-20 15:46:42,534 INFO o.a.j.e.StandardJMeterEngine: Thread will continue on error
+2026-12-20 15:46:42,534 INFO o.a.j.t.ThreadGroup: Starting thread group... number=2 threads=5 ramp-up=5 delayedStart=false
+2026-12-20 15:46:42,539 INFO o.a.j.t.ThreadGroup: Started thread group number 2
+2026-12-20 15:46:42,540 INFO o.a.j.e.StandardJMeterEngine: Starting ThreadGroup: 3 : Transactions & Edge Cases
+2026-12-20 15:46:42,540 INFO o.a.j.e.StandardJMeterEngine: Starting 2 threads for group Transactions & Edge Cases.
+2026-12-20 15:46:42,541 INFO o.a.j.e.StandardJMeterEngine: Thread will continue on error
+2026-12-20 15:46:42,541 INFO o.a.j.t.ThreadGroup: Starting thread group... number=3 threads=2 ramp-up=2 delayedStart=false
+2026-12-20 15:46:42,543 INFO o.a.j.t.ThreadGroup: Started thread group number 3
+2026-12-20 15:46:42,543 INFO o.a.j.e.StandardJMeterEngine: All thread groups have been started
+2026-12-20 15:46:42,544 INFO o.a.j.s.SampleResult: Note: Sample TimeStamps are START times
+2026-12-20 15:46:42,545 INFO o.a.j.s.SampleResult: sampleresult.default.encoding is set to UTF-8
+2026-12-20 15:46:42,545 INFO o.a.j.s.SampleResult: sampleresult.useNanoTime=true
+2026-12-20 15:46:42,546 INFO o.a.j.s.SampleResult: sampleresult.nanoThreadSleep=5000
+2026-12-20 15:46:42,548 INFO o.a.j.t.JMeterThread: Thread started: Transactions & Edge Cases 3-1
+2026-12-20 15:46:43,412 WARN c.j.l.s.DashboardServer: Refused a request from /172.17.0.1:43142 that did not carry the dashboard's access link. The link is on the "Live Dashboard ... started:" line of jmeter.log. Further refusals are logged at DEBUG.
+2026-12-20 15:46:43,528 INFO o.a.j.t.JMeterThread: Thread started: Browse & Search Users 1-2
+2026-12-20 15:46:43,548 INFO o.a.j.t.JMeterThread: Thread started: Transactions & Edge Cases 3-2

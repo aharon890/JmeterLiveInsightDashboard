@@ -36,6 +36,7 @@ const log = (o) => out.write(JSON.stringify(o) + '\n');
 
 let lastCheckpoint = 0;
 let endedAt = 0;
+let lastSla = null;
 
 // Per-sampler maps may arrive columnar ({cols, rows}); the comparison wants objects.
 function objects(m) {
@@ -61,6 +62,14 @@ function summarise(ev, raw, t, phase, wire) {
     rec.samplers = fullSlots ? (d.samplers || {}) : Object.fromEntries(Object.entries(d.samplers || {})
       .map(([k, v]) => [k, { samples: v.samples, errors: v.errors }]));
     rec.cumulative = d.cumulative;
+    // The SLA verdicts ride on the newest message of a flush only. Kept on every update that
+    // has them with SSE_PROBE_FULL_SLOTS=1 (the LID suite's family L5 holds each one to the JTL),
+    // otherwise only when they changed, so a long run with hundreds of samplers stays small.
+    if (d.slaStatus) {
+      const s = JSON.stringify(d.slaStatus);
+      if (fullSlots || s !== lastSla) rec.slaStatus = d.slaStatus;
+      lastSla = s;
+    }
     rec.knownSamplers = (d.knownSamplers || []).length;
     rec.recentErrors = (d.recentErrors || []).length;
     const checkpoint = t - lastCheckpoint >= checkpointMs || d.testRunning === false;
@@ -79,6 +88,8 @@ function summarise(ev, raw, t, phase, wire) {
     rec.cumulative = d.cumulativeStats;
     rec.samplerStats = d.samplerStats;
     rec.errorSummary = d.errorSummary;
+    rec.slaStatus = d.slaStatus;
+    rec.slaConfig = d.slaConfig;
     rec.maxRetentionMs = d.maxRetentionMs;
     if (fullSlots) {
       rec.interval = d.interval;

@@ -7,6 +7,8 @@
 #   sse.ndjson             LID's own stream probe (scripts/perf/sse-probe.mjs), every slot whole
 #   dashboard-final.json   the catch-up a tab opened after the run gets (taken as D13 takes it)
 #   jmeter-aggregate.json  JMeter's calculator over results.jtl (scripts/perf/jmeter-aggregate.groovy)
+#   jmeter-report/         JMeter's HTML report of results.jtl (jmeter -g), made with the same JMeter
+#                          arguments as the run, so its Apdex uses the run's thresholds (family L5)
 #
 #   scripts/suite/run-local.sh <plan.jmx> <out-dir> [JMeter arguments, such as -Jname=value ...]
 #
@@ -39,7 +41,10 @@ if [[ -z "$jar" ]]; then
 fi
 mkdir -p "$out"
 rm -f "$out/results.jtl" "$out/jmeter.log" "$out/jmeter.out" "$out/sse.ndjson" "$out/sse-probe.log" \
-    "$out/dashboard-final.json" "$out/jmeter-aggregate.json" "$out/jmeter-aggregate.err"
+    "$out/dashboard-final.json" "$out/jmeter-aggregate.json" "$out/jmeter-aggregate.err" \
+    "$out/jmeter-report.log" "$out/jmeter-report.out"
+# jmeter -g refuses a report folder that holds files; this one is the script's own.
+rm -rf "$out/jmeter-report"
 echo "[suite] $(basename "$plan") on $JMETER_HOME, $(basename "$jar"), dashboard port $port"
 
 run_jmeter -n -t "$plan" -l "$out/results.jtl" -j "$out/jmeter.log" \
@@ -80,8 +85,16 @@ JMETER_HOME="$jm_home" java -cp "$jm_home/lib/*${sep}$jm_home/lib/ext/*" groovy.
     "$groovy_file" "$jtl" ${LID_SUITE_CHILDREN:+"$LID_SUITE_CHILDREN"} \
     > "$out/jmeter-aggregate.json" 2> "$out/jmeter-aggregate.err" || true
 
+# JMeter's HTML report of the same file. The run's arguments go along (-J only matter): its
+# Apdex thresholds (jmeter.reportgenerator.apdex_*) then match the dashboard's. A failure here
+# leaves no report, which the suite reports as a skip; the run itself stays judged.
+report_args=()
+for a in "$@"; do case "$a" in -J*) report_args+=("$a") ;; esac; done
+run_jmeter -g "$out/results.jtl" -o "$out/jmeter-report" -j "$out/jmeter-report.log" \
+    ${report_args[@]+"${report_args[@]}"} > "$out/jmeter-report.out" 2>&1 || true
+
 samples="$(awk 'NR > 1 { n++ } END { print n + 0 }' "$out/results.jtl" 2>/dev/null)"
-echo "[suite] JMeter exit $jmeter_rc; results.jtl $samples rows; dashboard-final.json $(wc -c < "$out/dashboard-final.json" | tr -d ' ') bytes; jmeter-aggregate.json $(wc -c < "$out/jmeter-aggregate.json" | tr -d ' ') bytes"
+echo "[suite] JMeter exit $jmeter_rc; results.jtl $samples rows; dashboard-final.json $(wc -c < "$out/dashboard-final.json" | tr -d ' ') bytes; jmeter-aggregate.json $(wc -c < "$out/jmeter-aggregate.json" | tr -d ' ') bytes; jmeter-report $([[ -f "$out/jmeter-report/content/js/dashboard.js" ]] && echo made || echo missing)"
 [[ -s "$out/results.jtl" && -s "$out/dashboard-final.json" && -s "$out/jmeter-aggregate.json" ]] || exit 1
 exit "$jmeter_rc"
 # made with love for performance testing
