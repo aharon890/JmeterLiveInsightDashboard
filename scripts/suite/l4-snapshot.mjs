@@ -182,8 +182,8 @@ function knownOf(line) {
 
 // --- the planted faults (one at a time) ----------------------------------------------------------
 // Each: what it breaks, the page's text and its replacement (each must occur once), the checks that should catch it,
-// where a data set may not reach it, what the run needs (else the fault is "not reached"), and the page state it is
-// read in (a view's name; the first view else). Most are in the snapshot's own code (inside exportSnapshot's
+// where a data set may not reach it, what the run needs (else, when nothing caught it, the fault is "not reached"),
+// and the page state it is read in (the first of the data set's views it picks; the first view else). Most are in the snapshot's own code (inside exportSnapshot's
 // template); page-* are in the page itself.
 export const PAGE_FAULTS = {
   'snap-file-name': ['the file named dashboard-snapshot_ (no "live-")', [["a.download='live-dashboard-snapshot_'+ts+'.html';", "a.download='dashboard-snapshot_'+ts+'.html';"]], [1]],
@@ -209,7 +209,7 @@ export const PAGE_FAULTS = {
   'snap-bytes-per-1000': ['KB/s as bytes / 1000', [['var kbData=data.map(function(v){return v!=null?v/1024:null});', 'var kbData=data.map(function(v){return v!=null?v/1000:null});']], [22]],
   'snap-p90-draws-p95': ['the P90 lines draw the P95 values', [['var series=[];names.forEach(function(n){var data=D.samplers[n]?.[metric]||[];', "var series=[];names.forEach(function(n){var data=D.samplers[n]?.[metric==='p90'?'p95':metric]||[];"]], [22]],
   'snap-latency-connect-swapped': ['latency and connect swapped', [['var ct=D.samplers[n]?.avgConnectTime||[],lt=D.samplers[n]?.avgLatency||[];', 'var lt=D.samplers[n]?.avgConnectTime||[],ct=D.samplers[n]?.avgLatency||[];']], [22]],
-  'snap-total-solid': ['the Σ Total line solid', [["series.push({name:'\\\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness+1,type:'dashed'},data:ts.map(function(t,j){return[t,totalRaw[j]]})", "series.push({name:'\\\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness+1,type:'solid'},data:ts.map(function(t,j){return[t,totalRaw[j]]})"]], [23], null, 'final-6s-total-p90-elapsed'],
+  'snap-total-solid': ['the Σ Total line solid', [["series.push({name:'\\\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness+1,type:'dashed'},data:ts.map(function(t,j){return[t,totalRaw[j]]})", "series.push({name:'\\\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness+1,type:'solid'},data:ts.map(function(t,j){return[t,totalRaw[j]]})"]], [23], null, (v) => v.total && (v.shown === null || v.shown === 'all-but-first')],
   'snap-palette-shifted': ['each sampler takes the next palette colour', [['function gc(n,i){if(D.customColors[n])return D.customColors[n];return COLORS[i%COLORS.length]}', 'function gc(n,i){if(D.customColors[n])return D.customColors[n];return COLORS[(i+1)%COLORS.length]}']], [8, 23, 31]],
   'snap-sla-at-80-percent': ['the P95 SLA line at 80 % of the threshold', [["series[0].markLine={silent:true,data:[{yAxis:D.slaConfig.p95,", "series[0].markLine={silent:true,data:[{yAxis:D.slaConfig.p95*0.8,"]], [24], (ctx) => ctx.slaP95],
   'snap-elapsed-ahead': ['Elapsed one second ahead', [["function fT(ts){if(D.timeDisplay==='elapsed'&&D.testStartTime){var ms=ts-D.testStartTime;", "function fT(ts){if(D.timeDisplay==='elapsed'&&D.testStartTime){var ms=ts-D.testStartTime+1000;"]], [25, 31]],
@@ -586,7 +586,7 @@ async function readPlanted(dir, fault, ds) {
     await page.evaluate(async (p) => { await fetch('/test/send-catchup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) }); }, cu);
     await page.waitForFunction(() => window.S && S.timestamps.length > 0 && S.testRunning === false, null, { timeout: 15000 });
     await page.waitForTimeout(300);
-    const v = (fault !== 'none' && ds.views.find((x) => x.name === PAGE_FAULTS[fault][4])) || ds.views[0];
+    const v = (fault !== 'none' && PAGE_FAULTS[fault][4] && ds.views.find(PAGE_FAULTS[fault][4])) || ds.views[0];
     await setPage(page, v);
     const ev = await exportView(page, v, pdir, ds, pageErrors);
     ev.view.controls = await drivePair(page, ev.snap.page, ev.view.page.static.state.knownSamplers);
@@ -890,8 +890,9 @@ async function main() {
         const by = [...new Set(lines.filter((l) => wantIds.has(l.checkId) && l.status === 'fail' && !l.known).map((l) => l.checkId))];
         const red = lines.filter((l) => l.status === 'fail' && !l.known).length;
         const needs = PAGE_FAULTS[p][3];
-        if (needs && !needs(ctx)) verdicts.push([p, true, `not reached: this data set has nothing it breaks (${red} red lines)`]);
-        else verdicts.push([p, by.length > 0, by.length ? `caught by ${by.join(', ')} (${red} red lines)` : `MISSED (${red} red lines elsewhere)`]);
+        if (by.length) verdicts.push([p, true, `caught by ${by.join(', ')} (${red} red lines)`]);
+        else if (needs && !needs(ctx)) verdicts.push([p, true, `not reached: this data set has nothing it breaks (${red} red lines)`]);
+        else verdicts.push([p, false, `MISSED (${red} red lines elsewhere)`]);
       }
     }
     if (browserP) (await browserP).close();
@@ -921,7 +922,8 @@ async function main() {
   for (const l of out) { if (l.status === 'pass') n.passed++; else if (l.status === 'fail') n.failed++; else if (l.status === 'skip') n.skipped++; else n.checkerErrors++; }
   const summary = { type: 'summary', suite: 'lid', scope, mission, startedAt, endedAt: new Date().toISOString(), ...n, version,
     environment: `${process.platform}, headless Chromium (Playwright from tests/playwright), ${ds.zone}, ${ds.locale}`, versions: run.jarSha ? `${run.jar} sha256 ${run.jarSha.slice(0, 12)}` : null };
-  const name = plants.length === 1 ? `results-planted-${plants[0]}.jsonl` : plants.length ? 'results-planted.jsonl' : 'results.jsonl';
+  // one file a set of faults, so a later run of other faults keeps it
+  const name = plants.length === 1 ? `results-planted-${plants[0]}.jsonl` : plants.length ? `results-planted-${plants[0]}-and-${plants.length - 1}-more.jsonl` : 'results.jsonl';
   const file = path.join(outDir, name);
   fs.writeFileSync(file, out.map((l) => { const { _tags, ...rest } = l; return JSON.stringify(rest); }).join('\n') + '\n' + JSON.stringify(summary) + '\n');
   const knownN = out.filter((l) => l.known).length;
