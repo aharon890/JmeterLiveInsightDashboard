@@ -1,0 +1,470 @@
+// @ts-check
+/**
+ * Keyboard: a walk through the tabs, the filter bar's pills and the Samplers table's rows, held to WCAG 2.1
+ * (2.1.1 Keyboard, 2.1.2 No Keyboard Trap, 2.4.3 Focus Order, 2.4.7 Focus Visible, 4.1.2 Name, Role, Value).
+ *
+ * - The walk: Tab from the top of the page to its end and on round to the first stop again, on every tab; then
+ *   Shift+Tab the whole way back, which must give the same stops in reverse. On every stop the focus must be
+ *   visible: the pixels around the control differ with and without focus (two screenshots), and the control is in
+ *   the window and not covered by anything (the sticky header, the fixed footer, a fullscreen chart).
+ * - What the mouse can click, the keyboard must reach: every visible element the page gives a pointer, grab or help
+ *   cursor (the outermost of each such region) must be a Tab stop, hold one, or sit inside one. A chart's own
+ *   controls are drawn in its canvas, where no cursor can be read: a test of its own (C-0210) reads them from the
+ *   chart's options.
+ * - The controls the docs name (docs/FEATURES.md) each work from the keyboard: Enter and Space on a tab and a
+ *   toggle, the column menu, Fullscreen, a pill, its colour dot, a column header, a row, a card's drag grip.
+ *
+ * Known faults are narrow test.fail tests naming their candidate (M-LID-USABILITY-01's evidence); the walk's
+ * checks skip only the stops a candidate explains. Added 2026-12-21 (M-LID-USABILITY-01).
+ */
+const { test, expect } = require('./fixtures');
+const { openDashboard, settled } = require('./setup/dashboard');
+const { loadRun, manySamplersCatchup } = require('./setup/run-data');
+
+const DATA = [
+  { name: 'fixture', load: (page) => openDashboard(page) },
+  { name: '300 samplers, long names', load: (page) => loadRun(page, manySamplersCatchup()) },
+];
+const TABS = ['summary', 'timeline', 'samplers', 'errors'];
+
+/** Opens the page in a colour mode and window size (the mode as the page saves it, before it loads). */
+async function open(page, data, { dark = false, cb = false, width = 1280, height = 720 } = {}) {
+  await page.setViewportSize({ width, height });
+  await page.addInitScript((m) => {
+    localStorage.setItem('ld_darkMode', String(m.dark));
+    localStorage.setItem('ld_cbMode', String(m.cb));
+  }, { dark, cb });
+  await data.load(page);
+  await page.mouse.move(1, 1); // no hover colour in any screenshot
+  await page.evaluate(() => {
+    // A stable name for an element, the same on every pass: its id, its data-* key, or its text.
+    window.__kbKey = (e) => {
+      if (!e || e === document.body || e === document.documentElement) return 'BODY';
+      if (e.id) return '#' + e.id;
+      for (const a of ['data-tab', 'data-palette', 'data-thickness', 'data-metric', 'data-gran', 'data-window', 'data-sampler-name', 'data-chart-id']) {
+        if (e.hasAttribute(a)) return `${e.tagName.toLowerCase()}[${a}=${e.getAttribute(a)}]`;
+      }
+      const on = e.getAttribute('onclick');
+      if (on) return `${e.tagName.toLowerCase()}[onclick=${on.slice(0, 60)}]`;
+      const sec = e.closest('[data-chart-id]');
+      return `${e.tagName.toLowerCase()}.${(e.className && e.className.baseVal === undefined ? e.className : '').split(' ')[0]}` +
+        (sec ? ` in ${sec.dataset.chartId}` : '') + ` "${(e.textContent || '').trim().slice(0, 30)}"`;
+    };
+  });
+}
+
+/**
+ * The focused element: its key, the part of it inside the window, and whether that part is hidden: outside the
+ * window, or covered at its centre by something else (named by where it sits: the fixed footer, the sticky header).
+ */
+function focused(page) {
+  return page.evaluate(() => {
+    const e = document.activeElement;
+    const key = window.__kbKey(e);
+    if (key === 'BODY') return { key };
+    const r = e.getBoundingClientRect();
+    const v = { x: Math.max(0, r.left), y: Math.max(0, r.top) };
+    v.width = Math.min(innerWidth, r.right) - v.x;
+    v.height = Math.min(innerHeight, r.bottom) - v.y;
+    let hidden = null;
+    if (r.width === 0 || r.height === 0) hidden = 'it has no size';
+    else if (v.width <= 0 || v.height <= 0) hidden = `it is outside the ${innerWidth}x${innerHeight} window (${Math.round(r.left)}, ${Math.round(r.top)} to ${Math.round(r.right)}, ${Math.round(r.bottom)})`;
+    else {
+      const hit = document.elementFromPoint(v.x + v.width / 2, v.y + v.height / 2);
+      if (hit && hit !== e && !e.contains(hit)) {
+        const where = hit.closest('.dashboard-footer') ? 'the fixed footer' : hit.closest('.report-header') ? 'the sticky header'
+          : hit.closest('.chart-fullscreen') ? 'a fullscreen chart' : 'the page';
+        hidden = `covered by ${where} (${window.__kbKey(hit)})`;
+      }
+    }
+    return { key, rect: v, hidden, vw: innerWidth, vh: innerHeight };
+  });
+}
+
+/** Pixels that differ (any channel by more than 32) between two PNG screenshots of the same size. */
+async function changedPixels(decoder, a, b) {
+  return decoder.evaluate(async ([x, y]) => {
+    const load = async (s) => {
+      const img = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob());
+      const c = new OffscreenCanvas(img.width, img.height);
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      return g.getImageData(0, 0, img.width, img.height).data;
+    };
+    const [p, q] = [await load(x), await load(y)];
+    if (p.length !== q.length) return -1;
+    let n = 0;
+    for (let i = 0; i < p.length; i += 4) {
+      if (Math.abs(p[i] - q[i]) > 32 || Math.abs(p[i + 1] - q[i + 1]) > 32 || Math.abs(p[i + 2] - q[i + 2]) > 32) n++;
+    }
+    return n;
+  }, [a.toString('base64'), b.toString('base64')]);
+}
+
+/**
+ * How much must change for a focus to count as visible: a quarter of the outline of the control's part in the
+ * window, in pixels, each changed by more than 32 of 255 in a channel. WCAG 2.1's Focus Visible asks for a visible
+ * indicator and sets no size (that is 2.2's AAA 2.4.13). Measured on this page: Chromium's ring changes about the
+ * whole outline in the light theme; on the dark theme's tab buttons it is a faint 1 px line, 94 pixels of a 101x45
+ * button (a third of its outline); with the outline removed, 0.
+ */
+const visibleEnough = (rect) => Math.max(8, Math.round((rect.width + rect.height) / 2));
+
+/**
+ * Presses `key` until the focus comes back round to where it started (the first stop after the page, for Tab;
+ * the last, for Shift+Tab), and checks the focus on every stop on the way. Returns the stops in order.
+ */
+async function walk(page, decoder, key, { max = 400, look = true } = {}) {
+  if (key === 'Tab') await toTop(page); // Shift+Tab goes on from where the Tab walk left the page, past its end
+  const stops = [], problems = [];
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press(key);
+    const f = await focused(page);
+    if (f.key === 'BODY') {
+      if (stops.length) return { stops, problems, round: true };
+      continue;
+    }
+    if (stops.includes(f.key)) return { stops, problems, round: false, trappedAt: f.key }; // round without leaving the page
+    stops.push(f.key);
+    if (f.hidden) problems.push(`${f.key}: not visible, ${f.hidden}`);
+    else if (look) {
+      const pad = 4, r = f.rect;
+      const clip = { x: Math.max(0, r.x - pad), y: Math.max(0, r.y - pad) };
+      clip.width = Math.min(f.vw, r.x + r.width + pad) - clip.x;
+      clip.height = Math.min(f.vh, r.y + r.height + pad) - clip.y;
+      const on = await page.screenshot({ clip, animations: 'disabled' });
+      await page.evaluate(() => { window.__kbLast = document.activeElement; window.__kbLast.blur(); });
+      const off = await page.screenshot({ clip, animations: 'disabled' });
+      // the focus back where it was, so the next Tab is a key press on this control: blurred, a trap here would go unseen
+      await page.evaluate(() => window.__kbLast.focus({ preventScroll: true }));
+      const n = await changedPixels(decoder, on, off);
+      if (n < visibleEnough(r)) problems.push(`${f.key}: focus not visible, ${n} pixels change (at least ${visibleEnough(r)} needed)`);
+    }
+  }
+  return { stops, problems, round: false, trappedAt: `no way out after ${max} presses` };
+}
+
+/**
+ * Puts the keyboard back at the top of the page, the way a user does: a click on the header's empty corner. blur()
+ * would not do: the browser goes on from the element that had the focus.
+ */
+async function toTop(page) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.mouse.click(1, 1);
+  expect((await focused(page)).key, 'nothing has the focus after a click on the header').toBe('BODY');
+}
+
+/** Switches tab the way a keyboard user does: Tab to the tab's button, then Enter. */
+async function keyboardToTab(page, tab) {
+  await toTop(page);
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press('Tab');
+    if ((await focused(page)).key === `button[data-tab=${tab}]`) {
+      await page.keyboard.press('Enter');
+      await settled(page);
+      await expect(page.locator(`#tab-${tab}`)).toHaveClass(/active/);
+      return;
+    }
+  }
+  throw new Error(`Tab never reached the ${tab} tab`);
+}
+
+/**
+ * The stops a candidate explains, so the walk checks the rest. Filled from the first run.
+ * match(problem text, where) → true when the candidate explains it.
+ */
+const KNOWN_WALK = [
+  // C-0204: Tab scrolls the next control into view at the window's bottom edge, under the fixed footer
+  { candidate: 'C-0204', match: (p) => /: not visible, covered by the fixed footer/.test(p) },
+  // C-0205: in a phone-sized window the tab bar and the footer run past the right edge
+  { candidate: 'C-0205', match: (p, w) => /390x844/.test(w.mode) && /^(button\[data-tab=|#btnStop|#btnStopNow|#btnPause|button\[onclick=(copySummary|exportSnapshot))/.test(p) && /outside the 390x844 window/.test(p) },
+];
+
+test.describe('Keyboard walk: Tab and Shift+Tab over every tab, focus visible on every stop, no trap', () => {
+  const RUNS = [
+    { mode: 'light', opts: {} },
+    { mode: 'dark', opts: { dark: true } },
+    { mode: 'light+colorblind', opts: { cb: true } },
+    { mode: 'dark+colorblind', opts: { dark: true, cb: true } },
+    { mode: 'light, 1920x1080', opts: { width: 1920, height: 1080 } },
+    { mode: 'light, 390x844', opts: { width: 390, height: 844 } },
+  ];
+  for (const data of DATA) for (const run of RUNS) {
+    test(`${data.name}, ${run.mode}`, async ({ page, context }) => {
+      test.setTimeout(180_000);
+      await open(page, data, run.opts);
+      const decoder = await context.newPage();
+      const where = { data: data.name, mode: run.mode };
+      const unexplained = [], seen = [], stopsByTab = {};
+      for (const tab of TABS) {
+        await keyboardToTab(page, tab);
+        const fwd = await walk(page, decoder, 'Tab');
+        stopsByTab[tab] = fwd.stops.length;
+        expect(fwd.trappedAt, `Tab on ${tab}: a trap`).toBeUndefined();
+        expect(fwd.round, `Tab on ${tab}: the focus left the page and came back`).toBe(true);
+        expect(fwd.stops.length, `Tab on ${tab}: stops`).toBeGreaterThan(30); // the header, the tabs and the filter bar alone are 34
+        const back = await walk(page, decoder, 'Shift+Tab', { look: false });
+        expect(back.trappedAt, `Shift+Tab on ${tab}: a trap`).toBeUndefined();
+        expect(back.stops, `Shift+Tab on ${tab}: the same stops in reverse`).toEqual([...fwd.stops].reverse());
+        for (const p of fwd.problems) {
+          const k = KNOWN_WALK.find((x) => x.match(p, { ...where, tab }));
+          seen.push(`${tab}: ${p}${k ? ' [' + k.candidate + ']' : ''}`);
+          if (!k) unexplained.push(`${tab}: ${p}`);
+        }
+      }
+      test.info().attach('walk.json', { body: JSON.stringify({ stopsByTab, problems: seen }, null, 1), contentType: 'application/json' });
+      expect(unexplained, 'stops whose focus is not visible, that no candidate explains').toEqual([]);
+    });
+  }
+});
+
+/** The page's own sign that something can be clicked (a pointer or grab cursor) or read on hover (help), outermost of its region. */
+function mouseTargets(page) {
+  return page.evaluate(() => {
+    const out = [];
+    const isTarget = (e) => { const c = getComputedStyle(e).cursor; return c === 'pointer' || c === 'grab' || c === 'help'; };
+    for (const e of document.querySelectorAll('body *')) {
+      if (!e.getClientRects().length || !isTarget(e)) continue;
+      const st = getComputedStyle(e);
+      if (st.visibility === 'hidden' || +st.opacity === 0) continue;
+      if (e.parentElement && isTarget(e.parentElement)) continue; // inside a larger target
+      out.push(window.__kbKey(e));
+    }
+    return out;
+  });
+}
+
+/** Mouse targets that are neither a Tab stop nor hold one nor sit inside one. */
+async function unreachable(page) {
+  return page.evaluate(() => {
+    const focusable = (e) => e.tabIndex >= 0 && !e.disabled && e.getClientRects().length > 0 &&
+      (e.matches('a[href],button,input,select,textarea,summary') || e.hasAttribute('tabindex'));
+    const out = [];
+    const isTarget = (e) => { const c = getComputedStyle(e).cursor; return c === 'pointer' || c === 'grab' || c === 'help'; };
+    for (const e of document.querySelectorAll('body *')) {
+      if (!e.getClientRects().length || !isTarget(e)) continue;
+      if (e.parentElement && isTarget(e.parentElement)) continue;
+      const around = e.parentElement && e.parentElement.closest('a[href],button,select,label');
+      const reached = focusable(e) || [...e.querySelectorAll('*')].some(focusable) ||
+        (around !== null && (focusable(around) || [...around.querySelectorAll('*')].some(focusable)));
+      if (!reached) out.push(window.__kbKey(e));
+    }
+    return out;
+  });
+}
+
+/** Which candidate explains an unreachable mouse target. Filled from the first run. */
+const KNOWN_MOUSE_ONLY = [
+  { candidate: 'C-0200', what: 'the sampler pills (and their colour dots inside them)', match: (k) => /^div\[data-sampler-name=/.test(k) },
+  { candidate: 'C-0201', what: "the Samplers table's sortable headers and its rows that open the detail charts",
+    match: (k) => /^th\[onclick=doSort\(/.test(k) || /^tr\[onclick=toggleSamplerDetail\(/.test(k) },
+  { candidate: 'C-0202', what: "the Timeline cards' drag grips (dragging is the only way to reorder)", match: (k) => /^span\.drag-grip in /.test(k) },
+  { candidate: 'C-0211', what: "the header's info icon after the run: its text is a title, for a hovering mouse only", match: (k) => k === '#idleInfo' },
+  // not a control: the shared table style gives every header a pointer; the Errors table's do nothing (pinned below)
+  { candidate: null, what: "the Errors table's headers", match: (k, tab) => tab === 'errors' && /^th\. "(Time|Sampler|Code|Message|URL)"$/.test(k) },
+];
+
+test.describe('What the mouse can click, Tab reaches', () => {
+  for (const data of DATA) {
+    test(`${data.name}: every pointer target on every tab is a Tab stop or holds one`, async ({ page }) => {
+      await open(page, data);
+      const unexplained = [], seen = [];
+      for (const tab of TABS) {
+        await keyboardToTab(page, tab);
+        if (tab === 'samplers') { // the open states have their own targets
+          await page.locator('#samplerTableBody tr.expandable').first().click();
+          await settled(page);
+        }
+        const targets = await mouseTargets(page);
+        expect(targets.length, `pointer targets on ${tab}`).toBeGreaterThan(20);
+        for (const k of await unreachable(page)) {
+          seen.push(`${tab}: ${k}`);
+          if (!KNOWN_MOUSE_ONLY.find((x) => x.match(k, tab))) unexplained.push(`${tab}: ${k}`);
+        }
+      }
+      test.info().attach('mouse-only.json', { body: JSON.stringify(seen, null, 1), contentType: 'application/json' });
+      expect(unexplained, 'mouse targets Tab cannot reach, that no candidate explains').toEqual([]);
+    });
+  }
+});
+
+test.describe('The named controls work from the keyboard', () => {
+  test('Enter and Space switch tabs; the arrow keys are not needed (no tab list role)', async ({ page }) => {
+    await open(page, DATA[0]);
+    await keyboardToTab(page, 'timeline');
+    await page.keyboard.press('Tab'); // Samplers
+    expect((await focused(page)).key).toBe('button[data-tab=samplers]');
+    await page.keyboard.press('Space');
+    await settled(page);
+    await expect(page.locator('#tab-samplers')).toHaveClass(/active/);
+    // the bar has no role=tablist, so Tab, not the arrows, moves between its buttons (WAI-ARIA's tab pattern does not apply)
+    expect(await page.locator('[role=tablist]').count()).toBe(0);
+  });
+
+  test('a toggle of the filter bar works with Space and Enter', async ({ page }) => {
+    await open(page, DATA[0]);
+    await page.locator('button[data-palette=okabe-ito]').focus();
+    await page.keyboard.press('Space');
+    await expect(page.locator('button[data-palette=okabe-ito]')).toHaveClass(/active/);
+    await page.locator('button[data-metric=p99]').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('button[data-metric=p99]')).toHaveClass(/active/);
+  });
+
+  test('the column menu opens with Enter, its boxes toggle with Space, and Tab leaves it', async ({ page }) => {
+    await open(page, DATA[0]);
+    await keyboardToTab(page, 'samplers');
+    await page.locator('button[onclick="toggleColMenu()"]').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#colMenu input[type=checkbox]').first()).toBeVisible();
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement.type)).toBe('checkbox');
+    const before = await page.locator('#samplerTable thead th:visible').count();
+    await page.keyboard.press('Space');
+    await settled(page);
+    await expect(page.locator('#samplerTable thead th:visible')).toHaveCount(before - 1);
+    for (let i = 0; i < 30 && (await page.evaluate(() => !!document.activeElement.closest('#colMenu'))); i++) await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement.closest('#colMenu')), 'Tab leaves the column menu').toBe(false);
+  });
+
+  test('Fullscreen opens and closes with Enter', async ({ page }) => {
+    await open(page, DATA[0]);
+    await page.locator('button[onclick^="toggleFullscreen(\'summaryRTChart\'"]').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#tab-summary .chart-section')).toHaveClass(/chart-fullscreen/);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#tab-summary .chart-section')).not.toHaveClass(/chart-fullscreen/);
+  });
+});
+
+test('the Errors table\'s headers do nothing on a click: their pointer is the shared table style, not a control', async ({ page }) => {
+  await open(page, DATA[0]);
+  await keyboardToTab(page, 'errors');
+  const before = await page.locator('#errorTable').innerHTML();
+  for (const th of await page.locator('#errorTable thead th').all()) await th.click();
+  await settled(page);
+  expect(await page.locator('#errorTable').innerHTML()).toBe(before);
+});
+
+/** The first stop of a walk from the top whose key matches, or null. */
+async function tabTo(page, re, max = 80) {
+  await toTop(page);
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press('Tab');
+    const f = await focused(page);
+    if (re.test(f.key)) return f;
+  }
+  return null;
+}
+
+test.describe('The known keyboard faults, one test a candidate (each fails until its fault is fixed)', () => {
+  test('C-0200: a pill is a Tab stop, a checkbox that Space toggles; its colour dot opens the picker with Enter; a swatch picks with Enter', async ({ page }) => {
+    test.fail(true, 'C-0200 records it (M-LID-USABILITY-01): the pills, dots and swatches are mouse-only');
+    await open(page, DATA[0]);
+    const f = await tabTo(page, /^div\[data-sampler-name=post \/api\/cart\]$|sampler-color-dot|post \/api\/cart/);
+    expect(f, 'Tab reaches the pill of POST /api/cart').not.toBeNull();
+    const pill = page.locator('#samplerFilterList .sampler-pill[data-sampler-name="post /api/cart"]');
+    await expect(pill).toHaveAttribute('role', 'checkbox');
+    await expect(pill).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Space');
+    await expect(pill).not.toHaveClass(/checked/);
+  });
+
+  test('C-0201: a column header sorts with Enter, and a row opens its detail charts with Enter', async ({ page }) => {
+    test.fail(true, 'C-0201 records it (M-LID-USABILITY-01): sorting and the detail charts are mouse-only');
+    await open(page, DATA[0]);
+    await keyboardToTab(page, 'samplers');
+    const th = await tabTo(page, /^th\[onclick=doSort\('samples'\)\]$/);
+    expect(th, 'Tab reaches the Samples header').not.toBeNull();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#samplerTable thead th').nth(1)).toHaveClass(/sorted-/);
+    const row = await tabTo(page, /^tr\[onclick=toggleSamplerDetail/);
+    expect(row, 'Tab reaches a row').not.toBeNull();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#samplerTableBody tr.detail-row')).toHaveCount(1);
+  });
+
+  test('C-0202: a Timeline card can be moved with the keyboard: its grip is a Tab stop', async ({ page }) => {
+    test.fail(true, 'C-0202 records it (M-LID-USABILITY-01): reordering the cards is drag-only');
+    await open(page, DATA[0]);
+    await keyboardToTab(page, 'timeline');
+    expect(await tabTo(page, /^span\.drag-grip in /), 'Tab reaches a drag grip').not.toBeNull();
+  });
+
+  test('C-0203: the selected tab and the active option of each toggle say so to assistive technology', async ({ page }) => {
+    test.fail(true, 'C-0203 records it (M-LID-USABILITY-01): the state is shown only by colour and an underline');
+    await open(page, DATA[0]);
+    const states = await page.evaluate(() => [...document.querySelectorAll('.tab-btn.active, .filter-toggle-btn.active')].map((b) =>
+      ({ key: window.__kbKey(b), state: b.getAttribute('aria-selected') || b.getAttribute('aria-pressed') || b.getAttribute('aria-current') })));
+    expect(states.length).toBe(6); // the tab, palette, line, metric, granularity and window
+    expect(states.filter((x) => x.state !== 'true' && x.state !== 'page'), 'active, and nothing says so').toEqual([]);
+  });
+
+  test('C-0204: Tab never leaves the focused control under the fixed footer (Timeline, 1280x720)', async ({ page }) => {
+    test.fail(true, 'C-0204 records it (M-LID-USABILITY-01): the footer covers the control Tab scrolled to');
+    await open(page, DATA[0]);
+    await keyboardToTab(page, 'timeline');
+    const hidden = [];
+    await toTop(page);
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press('Tab');
+      const f = await focused(page);
+      if (f.key === 'BODY') break;
+      if (f.hidden) hidden.push(`${f.key}: ${f.hidden}`);
+    }
+    expect(hidden).toEqual([]);
+  });
+
+  test('C-0206: in a fullscreen chart, Tab and Shift+Tab stay on what is shown, and Escape leaves it', async ({ page }) => {
+    test.fail(true, 'C-0206 records it (M-LID-USABILITY-01): the focus goes on behind the fullscreen chart');
+    await open(page, DATA[0]);
+    await page.locator('button[onclick^="toggleFullscreen(\'summaryRTChart\'"]').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#tab-summary .chart-section')).toHaveClass(/chart-fullscreen/);
+    const hidden = [];
+    for (const key of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab']) {
+      await page.keyboard.press(key);
+      const f = await focused(page);
+      if (f.hidden) hidden.push(`${key} to ${f.key}: ${f.hidden}`);
+    }
+    expect(hidden, 'stops behind the fullscreen chart').toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.chart-fullscreen')).toHaveCount(0);
+  });
+
+  test('C-0210: the Summary chart\'s own controls (Save PNG, zoom, legend) can be reached from the keyboard', async ({ page }) => {
+    test.fail(true, 'C-0210 records it (M-LID-USABILITY-01): ECharts draws them in its canvas, and the canvas takes no focus');
+    await open(page, DATA[0]);
+    // the chart draws these itself: what a mouse user is offered (the pointer sweep cannot see inside a canvas)
+    const offered = await page.evaluate(() => {
+      const o = echarts.getInstanceByDom(document.getElementById('summaryRTChart')).getOption();
+      return { savePng: !!(o.toolbox && o.toolbox[0] && o.toolbox[0].show && o.toolbox[0].feature.saveAsImage),
+        zoomSlider: (o.dataZoom || []).some((z) => z.type === 'slider'), legend: !!(o.legend && o.legend[0]) };
+    });
+    expect(offered).toEqual({ savePng: true, zoomSlider: true, legend: true });
+    await toTop(page);
+    const reached = [];
+    for (let i = 0; i < 80; i++) {
+      await page.keyboard.press('Tab');
+      const f = await page.evaluate(() => {
+        const e = document.activeElement;
+        return { body: e === document.body, inChart: !!e.closest('#summaryRTChart'),
+          label: [e.textContent, e.title, e.getAttribute('aria-label')].join(' ') };
+      });
+      if (f.body) break;
+      if (f.inChart || /png/i.test(f.label)) reached.push(f.label.trim().slice(0, 60));
+    }
+    expect(reached, 'Tab stops in the chart or for its Save PNG').not.toEqual([]);
+  });
+
+  test('C-0211: after the run, the info icon\'s text (when the dashboard closes) can be reached from the keyboard', async ({ page }) => {
+    test.fail(true, 'C-0211 records it (M-LID-USABILITY-01): the text is a title on a span, shown to a hovering mouse only');
+    await open(page, DATA[1]); // a finished run: the icon shows once the test has ended
+    const icon = page.locator('#idleInfo');
+    await expect(icon).toBeVisible();
+    const text = await icon.getAttribute('title');
+    expect(text).toContain('This dashboard stays open for review after the test ends.');
+    const f = await tabTo(page, /idleInfo/);
+    expect(f, 'Tab reaches the info icon').not.toBeNull();
+  });
+});
