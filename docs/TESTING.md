@@ -143,15 +143,17 @@ drift had three different totals in three files. Everything else links here.
 | Layer | Count | Command |
 |---|---|---|
 | The page's functions in Node (smoke and regression) | 60 tests in 5 files: 35 laws, 17 planted faults, 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law | `node --test tests/js-unit/*.test.js` |
-| Java, fast tier (smoke) | 251 | `mvn test -DexcludedGroups=slow` |
-| Java, full (regression) | 257 across 11 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
+| Java, fast tier (smoke) | 255 | `mvn test -DexcludedGroups=slow` |
+| Java, full (regression) | 261 across 12 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
 | Playwright full | 210 across 25 specs | `npm test` |
 | Docker E2E | 29 checks, D1–D22 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
-| **Total automated** | **527** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **531** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
-Playwright were counted again (unchanged). Rather than trusting the table,
+Playwright were counted again (unchanged); `StartLineContractTest` (4) added
+2026-12-21, and `SlaRuleTableTest` (71) with one test of the SLA thresholds in
+`LiveDashboardListenerConfigTest` the same day. Rather than trusting the table,
 regenerate it — the breakdown per class and per spec is one command each, which is why neither is
 written down:
 
@@ -205,7 +207,14 @@ If you add tests, update this table and nothing else.
     fails until the page changes.
 - **Java unit** (`src/test/java`) — aggregation, bucketing, percentiles, the
   HTTP server and its lifecycle, config precedence, and the GUI's
-  element↔field mapping.
+  element↔field mapping. `StartLineContractTest` holds the start line
+  (`Live Dashboard <version> started: <address>`) to the programs that read it
+  from `jmeter.log`: perf hub takes the version, the test beds' `run-jmeter.sh`
+  the address, D16b the access link. Each reader's expression, copied from its
+  own repository with its commit, is in
+  `src/test/resources/contracts/start-line/readers.json`, beside two real
+  `jmeter.log` files of the Docker E2E that the readers' own tests read as
+  copies. A reworded line fails it: reword it only together with its readers.
 - **Playwright** (`tests/playwright`) — the dashboard UI against a mock SSE
   server that serves the *real* `index.html`. The specs cover every tab, plus
   what the page does between runs (`run-transitions.spec.js`).
