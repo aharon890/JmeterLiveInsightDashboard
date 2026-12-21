@@ -63,3 +63,104 @@ test.describe('Filter Controls', () => {
     await expect(page.locator('#presetSelect')).toBeVisible();
   });
 });
+
+// The colour picker (docs/Tutorial/06-Filter-Bar.md, "Per-Sampler Color Override"): a sampler's dot opens
+// it; the colour picked becomes that sampler's on every chart line, its Samplers-table square and its
+// Errors-by-Sampler bar, at once on the dot and after the redraw on the charts, and on no other sampler.
+// Run on the fixture (whose samplers have errors, so the bar chart has bars) and on a run of other names.
+test.describe('Colour picker', () => {
+  const { lineStyles, seriesOf, rgb } = require('./setup/charts');
+  const { settled } = require('./setup/dashboard');
+  const { runCatchup, loadRun } = require('./setup/run-data');
+  const DATA = [
+    { name: 'data set 1, the fixture', load: (page) => openDashboard(page), sampler: 'POST /api/cart', bar: true },
+    { name: 'data set 2, a run', load: (page) => loadRun(page, runCatchup()), sampler: 'POST /checkout', bar: false },
+  ];
+  const TIMELINE = ['responseTimeChart', 'throughputChart', 'errorRateChart', 'bytesChart', 'connectLatencyChart'];
+  const pill = (page, name) => page.locator(`#samplerFilterList .sampler-pill:has(.sampler-name[title="${name}"])`);
+  // Every line of the sampler on the Summary chart and the five Timeline charts, with its colour.
+  async function colours(page, sampler) {
+    await page.click('.tab-btn[data-tab="timeline"]');
+    await settled(page);
+    const charts = await lineStyles(page);
+    await page.click('.tab-btn[data-tab="summary"]');
+    const out = {};
+    for (const id of ['summaryRTChart', ...TIMELINE]) for (const [n, s] of seriesOf(charts, id, sampler)) out[`${id} ${n}`] = s.color;
+    return out;
+  }
+
+  for (const ds of DATA) {
+    test(`a picked colour is the sampler's on every chart, its square and its bar (${ds.name})`, async ({ page }) => {
+      await ds.load(page);
+      const names = await page.evaluate(() => S.knownSamplers.slice());
+      const before = {};
+      for (const n of names) before[n] = await colours(page, n);
+      expect(Object.keys(before[ds.sampler]).length, 'the sampler has a line on the Summary and every Timeline chart')
+        .toBeGreaterThanOrEqual(6);
+
+      // The popup: one, on this pill, 8 columns, every palette colour once, the present colour marked.
+      await pill(page, ds.sampler).locator('.sampler-color-dot').click();
+      const popup = pill(page, ds.sampler).locator('.color-picker-popup');
+      await expect(popup).toHaveClass(/open/);
+      await expect(page.locator('.color-picker-popup.open')).toHaveCount(1);
+      const present = Object.values(before[ds.sampler])[0];
+      const grid = await popup.evaluate((p) => ({
+        columns: getComputedStyle(p).gridTemplateColumns.split(' ').length,
+        swatches: [...p.querySelectorAll('.color-swatch')].map((s) => s.style.background),
+        selected: [...p.querySelectorAll('.color-swatch.selected')].map((s) => s.style.background),
+        custom: p.querySelector('input[type="color"]').value,
+        palettes: Object.values(PALETTES).flat(),
+      }));
+      expect(grid.columns, 'an 8-column grid').toBe(8);
+      expect(new Set(grid.swatches).size, 'each colour once').toBe(grid.swatches.length);
+      for (const c of grid.palettes) expect(grid.swatches, `palette colour ${c} offered`).toContain(rgb(c));
+      expect(grid.selected, 'the present colour marked').toEqual([rgb(present)]);
+      expect(grid.custom.toLowerCase(), 'Custom... holds the present colour').toBe(present.toLowerCase());
+
+      // A swatch: the dot at once, the popup closed, every line of this sampler after the redraw, no other.
+      await popup.locator(`.color-swatch[style*="${rgb('#FF00FF')}"]`).click();
+      await expect(pill(page, ds.sampler).locator('.sampler-color-dot')).toHaveCSS('background-color', rgb('#FF00FF'));
+      await expect(popup).not.toHaveClass(/open/);
+      await settled(page);
+      const after = await colours(page, ds.sampler);
+      for (const k of Object.keys(before[ds.sampler])) expect(after[k], k).toBe('#FF00FF');
+      for (const n of names.filter((x) => x !== ds.sampler)) expect(await colours(page, n), `${n} keeps its colours`).toEqual(before[n]);
+
+      // Its square in the Samplers table, and its bar in Errors by Sampler.
+      await page.click('.tab-btn[data-tab="samplers"]');
+      await expect(page.locator(`#samplerTableBody tr[data-sampler="${ds.sampler}"] td:first-child span[style*="border-radius"]`).first())
+        .toHaveCSS('background-color', rgb('#FF00FF'));
+      if (ds.bar) {
+        await page.click('.tab-btn[data-tab="errors"]');
+        await settled(page);
+        const bar = await page.evaluate((n) => {
+          const o = S.charts.errorBarChart.getOption();
+          const i = o.xAxis[0].data.indexOf(n);
+          return i < 0 ? null : o.series[0].data[i].itemStyle.color;
+        }, ds.sampler);
+        expect(bar, 'its Errors by Sampler bar').toBe('#FF00FF');
+      }
+      await page.click('.tab-btn[data-tab="summary"]');
+
+      // Custom...: the same as a swatch.
+      await pill(page, ds.sampler).locator('.sampler-color-dot').click();
+      await popup.locator('input[type="color"]').fill('#123456');
+      await expect(pill(page, ds.sampler).locator('.sampler-color-dot')).toHaveCSS('background-color', rgb('#123456'));
+      await settled(page);
+      const custom = await colours(page, ds.sampler);
+      for (const k of Object.keys(before[ds.sampler])) expect(custom[k], `${k} after Custom...`).toBe('#123456');
+      expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ld_colors'))), 'saved').toEqual({ [ds.sampler]: '#123456' });
+    });
+  }
+
+  test('a click outside closes it, and the Σ Total dot opens none', async ({ page }) => {
+    await openDashboard(page);
+    await pill(page, 'GET /api/products').locator('.sampler-color-dot').click();
+    await expect(page.locator('.color-picker-popup.open')).toHaveCount(1);
+    await page.click('#testName');
+    await expect(page.locator('.color-picker-popup.open')).toHaveCount(0);
+    await pill(page, 'Σ Total').locator('.sampler-color-dot').click();
+    await expect(page.locator('.color-picker-popup')).toHaveCount(1); // the first pill's, closed
+    await expect(page.locator('.color-picker-popup.open')).toHaveCount(0);
+  });
+});

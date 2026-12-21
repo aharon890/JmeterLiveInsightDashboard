@@ -1,6 +1,9 @@
 // @ts-check
 const { test, expect } = require('./fixtures');
 const { openDashboard, dashboardReady, sendToPage, settled } = require('./setup/dashboard');
+const { lineStyles, rgb } = require('./setup/charts');
+
+const pill = (page, name) => page.locator(`#samplerFilterList .sampler-pill:has(.sampler-name[title="${name}"])`);
 
 test.describe('User Interactions', () => {
   test.beforeEach(async ({ page }) => {
@@ -63,6 +66,41 @@ test.describe('User Interactions', () => {
     await expect(draggables).toHaveCount(5);
   });
 
+  // docs/Tutorial/03-Timeline-Tab.md "Drag-and-Drop Reorder": drop to reorder, the chart settles into its
+  // new slot, the order is kept across reloads. A card dragged down lands after the one it is dropped on,
+  // a card dragged up before it; each chart keeps its lines and is redrawn at its card's width.
+  test('dragging a card reorders the Timeline, and the order is kept after a reload', async ({ page }) => {
+    const order = () => page.evaluate(() => [...document.querySelectorAll('#timelineContent .chart-section[draggable]')].map((s) => s.dataset.chartId));
+    const card = (id) => `#timelineContent .chart-section[data-chart-id="${id}"]`;
+    await page.setViewportSize({ width: 1280, height: 2400 }); // every card on screen: a drag does not scroll
+    await page.click('.tab-btn[data-tab="timeline"]');
+    await settled(page);
+    expect(await order()).toEqual(['responseTimeChart', 'throughputChart', 'errorRateChart', 'bytesChart', 'connectLatencyChart']);
+
+    await page.dragAndDrop(`${card('responseTimeChart')} .drag-grip`, card('errorRateChart'));
+    await expect.poll(order).toEqual(['throughputChart', 'errorRateChart', 'responseTimeChart', 'bytesChart', 'connectLatencyChart']);
+    await page.dragAndDrop(`${card('connectLatencyChart')} .drag-grip`, card('throughputChart'));
+    const moved = ['connectLatencyChart', 'throughputChart', 'errorRateChart', 'responseTimeChart', 'bytesChart'];
+    await expect.poll(order).toEqual(moved);
+    await page.dragAndDrop(`${card('errorRateChart')} .drag-grip`, card('errorRateChart')); // onto itself
+    await settled(page);
+    expect(await order(), 'a card dropped on itself stays').toEqual(moved);
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ld_chartOrder'))), { message: 'saved' }).toEqual(moved);
+    const drawn = () => page.evaluate((ids) => ids.map((id) => {
+      const c = S.charts[id], box = document.getElementById(id), cs = getComputedStyle(box);
+      const inner = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      return [id, c.getWidth() === inner ? 'at its width' : `${c.getWidth()} px in ${inner}`, c.getOption().series.some((s) => (s.data || []).length > 0)];
+    }), moved);
+    expect(await drawn(), "each chart at its card's width, with its lines").toEqual(moved.map((id) => [id, 'at its width', true]));
+
+    await page.reload();
+    await dashboardReady(page);
+    await page.click('.tab-btn[data-tab="timeline"]');
+    await settled(page);
+    expect(await order(), 'after a reload').toEqual(moved);
+    expect(await drawn(), 'drawn after a reload').toEqual(moved.map((id) => [id, 'at its width', true]));
+  });
+
   // --- Hide/Show Children ---
   test('hide children button toggles text', async ({ page }) => {
     await page.click('.tab-btn[data-tab="samplers"]');
@@ -113,10 +151,19 @@ test.describe('User Interactions', () => {
     expect(await btn.textContent()).toContain('Clock');
   });
 
-  test('time display persists in localStorage', async ({ page }) => {
+  // Kept after a reload, and applied: the button and the time axis read Elapsed (docs/Tutorial/06-Filter-Bar.md:
+  // "Clock/Elapsed ... saved in localStorage and survive a page reload"). Writing the key alone proved nothing.
+  test('time display persists across reload', async ({ page }) => {
     await page.click('#timeDisplayBtn');
-    const val = await page.evaluate(() => localStorage.getItem('ld_timeDisplay'));
-    expect(val).toBe('elapsed');
+    await page.reload();
+    await dashboardReady(page);
+    await expect(page.locator('#timeDisplayBtn')).toContainText('Elapsed');
+    await settled(page);
+    const label = await page.evaluate(() => {
+      const f = S.charts.summaryRTChart.getOption().xAxis[0].axisLabel.formatter;
+      return f(S.testStartTime + 65000);
+    });
+    expect(label, 'the time axis in elapsed time').toBe('+00:01:05');
   });
 
   // --- Dark Mode Persistence ---
@@ -148,10 +195,102 @@ test.describe('User Interactions', () => {
   });
 
   // --- Palette Persistence ---
-  test('palette choice persists in localStorage', async ({ page }) => {
+  // Kept after a reload, and applied: Okabe-Ito active and the lines in its colours, in order (orange,
+  // sky blue, bluish green: Okabe and Ito's published palette).
+  test('palette persists across reload', async ({ page }) => {
     await page.click('#paletteToggle .filter-toggle-btn[data-palette="okabe-ito"]');
-    const val = await page.evaluate(() => localStorage.getItem('ld_palette'));
-    expect(val).toBe('okabe-ito');
+    await page.reload();
+    await dashboardReady(page);
+    await expect(page.locator('#paletteToggle .filter-toggle-btn[data-palette="okabe-ito"]')).toHaveClass(/active/);
+    await expect(page.locator('#paletteToggle .filter-toggle-btn.active')).toHaveCount(1);
+    await settled(page);
+    const lines = (await lineStyles(page)).summaryRTChart;
+    const names = await page.evaluate(() => S.knownSamplers.slice());
+    expect(names.map((n) => lines[n] && lines[n].color)).toEqual(['#E69F00', '#56B4E9', '#009E73']);
+    await expect(pill(page, names[0]).locator('.sampler-color-dot')).toHaveCSS('background-color', rgb('#E69F00'));
+  });
+
+  // The other saved preferences (docs/Tutorial/01-Overview.md "Persistence": dark and colorblind mode, palette,
+  // line thickness, sampler colors, Clock/Elapsed, chart order, hidden columns, presets), each kept and applied
+  // after a reload. Dark mode, colorblind mode, Clock/Elapsed and palette are above, the chart order with the drag.
+  test('line thickness persists across reload', async ({ page }) => {
+    await page.click('#lineToggle .filter-toggle-btn[data-thickness="3"]');
+    await page.reload();
+    await dashboardReady(page);
+    await expect(page.locator('#lineToggle .filter-toggle-btn[data-thickness="3"]')).toHaveClass(/active/);
+    await expect(page.locator('#lineToggle .filter-toggle-btn.active')).toHaveCount(1);
+    await page.click('button:has-text("All")'); // Σ Total drawn too: 1 px thicker (06-Filter-Bar.md)
+    await settled(page);
+    const lines = (await lineStyles(page)).summaryRTChart;
+    const names = await page.evaluate(() => S.knownSamplers.slice());
+    expect(names.map((n) => lines[n] && lines[n].width), 'Thick: 3 px').toEqual([3, 3, 3]);
+    expect(lines['Σ Total'] && lines['Σ Total'].width, 'Σ Total: 4 px').toBe(4);
+  });
+
+  test('a sampler colour persists across reload', async ({ page }) => {
+    const name = 'POST /api/cart';
+    await pill(page, name).locator('.sampler-color-dot').click();
+    await pill(page, name).locator(`.color-swatch[style*="${rgb('#FF00FF')}"]`).click();
+    await page.reload();
+    await dashboardReady(page);
+    await expect(pill(page, name).locator('.sampler-color-dot')).toHaveCSS('background-color', rgb('#FF00FF'));
+    await settled(page);
+    const lines = (await lineStyles(page)).summaryRTChart;
+    expect(lines[name].color).toBe('#FF00FF');
+    const others = await page.evaluate((n) => S.knownSamplers.filter((x) => x !== n), name);
+    for (const o of others) expect(lines[o].color, `${o} keeps the palette's colour`).not.toBe('#FF00FF');
+  });
+
+  test('a hidden column stays hidden after a reload', async ({ page }) => {
+    await page.click('.tab-btn[data-tab="samplers"]');
+    await page.click('button:has-text("Columns")');
+    await page.locator('#colMenu label:has-text("P90") input').uncheck();
+    await page.reload();
+    await dashboardReady(page);
+    await page.click('.tab-btn[data-tab="samplers"]');
+    const shown = await page.evaluate(() => {
+      const heads = [...document.querySelectorAll('#samplerTable thead th')];
+      const col = heads.findIndex((t) => t.textContent.trim() === 'P90 (ms)');
+      const rows = [...document.querySelectorAll('#samplerTableBody > tr')].filter((r) => r.children.length === heads.length);
+      return { col, header: col < 0 ? null : getComputedStyle(heads[col]).display,
+        cells: rows.map((r) => getComputedStyle(r.children[col]).display),
+        others: heads.filter((t, i) => i !== col && getComputedStyle(t).display === 'none').length };
+    });
+    expect(shown.col, 'a P90 column').toBeGreaterThan(0);
+    expect(shown.header, 'the P90 header').toBe('none');
+    expect(shown.cells.length, 'rows read').toBeGreaterThanOrEqual(4);
+    expect([...new Set(shown.cells)], 'every P90 cell').toEqual(['none']);
+    expect(shown.others, 'no other column hidden').toBe(0);
+    await page.click('button:has-text("Columns")');
+    await expect(page.locator('#colMenu label:has-text("P90") input')).not.toBeChecked();
+  });
+
+  test('a preset persists across reload, and still applies its selection', async ({ page }) => {
+    page.on('dialog', async (dialog) => { await dialog.accept('Cart hidden'); });
+    await pill(page, 'POST /api/cart').locator('.sampler-name').click();
+    await expect(pill(page, 'POST /api/cart')).not.toHaveClass(/checked/);
+    await page.click('button:has-text("Save")');
+    await page.reload();
+    await dashboardReady(page);
+    expect(await page.locator('#presetSelect option').allTextContents()).toEqual(['--', 'Cart hidden']);
+    await expect(pill(page, 'POST /api/cart'), 'the selection itself is not kept (06-Filter-Bar.md)').toHaveClass(/checked/);
+    await page.selectOption('#presetSelect', 'Cart hidden');
+    await expect(pill(page, 'POST /api/cart')).not.toHaveClass(/checked/);
+    await expect(pill(page, 'GET /api/products')).toHaveClass(/checked/);
+    await expect(pill(page, 'GET /api/checkout')).toHaveClass(/checked/);
+  });
+
+  // Not kept, by the docs (06-Filter-Bar.md): "Metric, window, granularity and the sampler selection go back to
+  // their defaults on reload".
+  test('metric, window and granularity go back to their defaults on reload', async ({ page }) => {
+    await page.click('#metricToggle [data-metric="p99"]');
+    await page.click('#windowToggle [data-window="60"]');
+    await page.click('#granularityToggle [data-gran="15"]');
+    await page.reload();
+    await dashboardReady(page);
+    await expect(page.locator('#metricToggle .filter-toggle-btn.active')).toHaveAttribute('data-metric', 'p95');
+    await expect(page.locator('#windowToggle .filter-toggle-btn.active')).toHaveAttribute('data-window', '0');
+    await expect(page.locator('#granularityToggle .filter-toggle-btn.active')).toHaveAttribute('data-gran', '0');
   });
 
   // --- All/None after test ends ---

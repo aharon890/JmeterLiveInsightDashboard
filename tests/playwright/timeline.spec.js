@@ -1,7 +1,7 @@
 // @ts-check
 const { test, expect } = require('./fixtures');
 const { openDashboard, settled } = require('./setup/dashboard');
-const { runCatchup, loadRun } = require('./setup/run-data');
+const { runCatchup, loadRun, slot } = require('./setup/run-data');
 
 test.describe('Timeline Tab', () => {
   test.beforeEach(async ({ page }) => {
@@ -56,11 +56,7 @@ test.describe('Timeline Tab', () => {
     await expect(grips).toHaveCount(5); // 5 timeline charts
   });
 
-  test('charts have PNG export toolbox', async ({ page }) => {
-    // ECharts toolbox renders as a div within the chart container
-    const chart = page.locator('#responseTimeChart');
-    await expect(chart).toBeVisible();
-  });
+  // Save PNG is clicked on every chart, and its image read, in summary.spec.js ("Save PNG").
 });
 
 test.describe('Timeline: windows, granularity and axes', () => {
@@ -135,4 +131,48 @@ test.describe('Timeline: windows, granularity and axes', () => {
     });
     expect(label).toBe(axis);
   });
+});
+
+// The steps of Auto as the chart draws them (docs/Tutorial/06-Filter-Bar.md, "Auto mode: the raw data below
+// 150 points in the window, then 6s, 10s, 30s and 1m as it holds more"; the later steps' counts, 300, 600 and
+// 1,500 points, are not in the docs and are those tests/js-unit G9 pins for the page's function). At each
+// boundary Auto draws exactly what its step's button draws, one point per that many updates; the count is
+// the window's, so a 1m window on a long run is raw. On two update intervals.
+test.describe('Auto: the step its point count gives', () => {
+  const STEPS = [[149, 1], [150, 3], [299, 3], [300, 5], [599, 5], [600, 15], [1499, 15], [1500, 30]];
+  // A run of n slots that ended a minute ago, every slot as run-data.js makes it. Ended, so a window is the
+  // run's last minute and does not move with the wall clock between two readings.
+  function slots(n, interval) {
+    const c = runCatchup({ running: false, endedAgoMs: 60_000, interval, minutes: 1 });
+    const last = c.recentBuckets[c.recentBuckets.length - 1].timestamp;
+    c.recentBuckets = [];
+    for (let i = n - 1; i >= 0; i--) c.recentBuckets.push(slot(last - i * interval));
+    c.testStartTime = last - n * interval;
+    return c;
+  }
+  const series = (page) => page.evaluate(() => S.charts.responseTimeChart.getOption().series.map((s) => [s.name, s.data]));
+  const spacing = (lines) => { const d = lines[0][1]; return d[1][0] - d[0][0]; };
+  async function pick(page, gran) {
+    await page.click(`#granularityToggle [data-gran="${gran}"]`);
+    await settled(page);
+    return series(page);
+  }
+
+  for (const interval of [2000, 1000]) {
+    test(`at each boundary, and in a window (update interval ${interval} ms)`, async ({ page }) => {
+      for (const [n, g] of STEPS) {
+        await loadRun(page, slots(n, interval));
+        await page.click('.tab-btn[data-tab="timeline"]');
+        const auto = await pick(page, 0);
+        expect(spacing(auto), `${n} points: Auto draws one point per ${g} updates`).toBe(g * interval);
+        expect(auto, `${n} points: Auto draws what its step's button draws`).toEqual(await pick(page, g));
+      }
+      // The same 1,500-point run in a 1m window: the window's points are few, so Auto is raw.
+      await page.click('#windowToggle [data-window="60"]');
+      const auto = await pick(page, 0);
+      expect(auto[0][1].length, 'the window holds a minute of updates').toBeLessThan(150);
+      expect(spacing(auto), 'a 1m window: Auto is raw').toBe(interval);
+      expect(auto).toEqual(await pick(page, 1));
+    });
+  }
 });

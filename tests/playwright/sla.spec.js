@@ -65,3 +65,66 @@ test.describe('SLA notification permission', () => {
     expect(await asks(), 'once, from the first click').toEqual(['click']);
   });
 });
+
+// The notification itself (docs/Tutorial/08-Live-Features.md "Browser Notifications"): when the SLA turns to
+// FAIL during a running test, one notification titled "SLA FAIL - " and the test name, listing up to three
+// failing samplers with the violated metric. The page's Notification is replaced by one that records each
+// notification the page raises, with its text, and answers the permission as given: headless Chromium
+// answers Notification.permission "denied" even when the context grants it (navigator.permissions then says
+// "granted"), so the browser's own answer cannot be used here.
+test.describe('SLA notification text', () => {
+  const { runCatchup, NAMES } = require('./setup/run-data');
+  const RECORD = (permission) => {
+    window.__notes = [];
+    function Recorded(title, options) { window.__notes.push({ title, body: options && options.body, tag: options && options.tag }); }
+    Object.defineProperty(Recorded, 'permission', { get: () => permission });
+    Recorded.requestPermission = () => Promise.resolve(permission);
+    window.Notification = Recorded;
+  };
+  const notes = (page) => page.evaluate(() => window.__notes);
+  const sla = (page, slaStatus, testRunning = true) => sendToPage(page, 'bucket', { type: 'bucket', testRunning, slaStatus });
+  const DATA = [
+    { name: 'data set 1, the fixture', test: 'Smoke Test', load: async () => {}, s: ['GET /api/products', 'POST /api/cart', 'GET /api/checkout'] },
+    { name: 'data set 2, a run', test: 'Run Data', s: NAMES, load: async (page) => {
+      const c = runCatchup({ running: true, endedAgoMs: 0 });
+      c.slaConfig = { p95: 500, errorRate: 5 };
+      await sendToPage(page, 'catchup', c);
+    } },
+  ];
+  for (const ds of DATA) {
+    test(`one notification on each change to FAIL, with the test's name and up to three samplers (${ds.name})`, async ({ page }) => {
+      await page.addInitScript(RECORD, 'granted');
+      await openDashboard(page);
+      await ds.load(page);
+      expect(await page.evaluate(() => Notification.permission), 'the permission, granted').toBe('granted');
+      expect(await notes(page), 'none before a FAIL').toEqual([]);
+
+      await sla(page, { [ds.s[1]]: { p95: 'FAIL', errorRate: 'PASS' } });
+      await expect(page.locator('#slaBadge')).toHaveText('SLA FAIL');
+      expect(await notes(page)).toEqual([{ title: `SLA FAIL - ${ds.test}`, body: `${ds.s[1]} (p95)`, tag: 'sla-fail' }]);
+
+      await sla(page, { [ds.s[1]]: { p95: 'FAIL', errorRate: 'FAIL' } });
+      expect((await notes(page)).length, 'still FAIL: no second one').toBe(1);
+
+      await sla(page, { [ds.s[1]]: { p95: 'WARN' } });
+      await expect(page.locator('#slaBadge')).toHaveText('SLA WARN');
+      await sla(page, { [ds.s[0]]: { p95: 'FAIL' }, [ds.s[1]]: { errorRate: 'FAIL', p95: 'FAIL' }, [ds.s[2]]: { p95: 'PASS', errorRate: 'FAIL' } });
+      expect((await notes(page))[1], 'FAIL again: four failures, three listed').toEqual({ title: `SLA FAIL - ${ds.test}`,
+        body: `${ds.s[0]} (p95), ${ds.s[1]} (errorRate), ${ds.s[1]} (p95)`, tag: 'sla-fail' });
+
+      await sla(page, { [ds.s[0]]: { p95: 'PASS' } }, false);
+      await sendToPage(page, 'event', { type: 'event', event: 'testEnded', data: { endTime: Date.now() } });
+      await sla(page, { [ds.s[0]]: { p95: 'FAIL' } }, false);
+      await expect(page.locator('#slaBadge')).toHaveText('SLA FAIL');
+      expect((await notes(page)).length, 'none once the test has ended').toBe(2);
+    });
+  }
+
+  test('none when the permission is denied', async ({ page }) => {
+    await page.addInitScript(RECORD, 'denied');
+    await openDashboard(page);
+    await sla(page, { 'POST /api/cart': { p95: 'FAIL' } });
+    await expect(page.locator('#slaBadge')).toHaveText('SLA FAIL');
+    expect(await notes(page)).toEqual([]);
+  });
+});

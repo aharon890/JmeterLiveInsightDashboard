@@ -249,6 +249,9 @@ export const PAGE_FAULTS = {
   'colour-index-off-by-one': ['the colour of the next sampler', [["return pal[idx%pal.length]}", "return pal[(idx+1)%pal.length]}"]], [46]],
   'apdex-one-decimal': ['the Apdex badge with one decimal', [["lbl='Apdex '+a.toFixed(2)", "lbl='Apdex '+a.toFixed(1)"]], [14]],
   'trend-direction-reversed': ['the trend arrows point the other way', [["var up=diff>0,", "var up=diff<0,"]], [10]],
+  // M-LID-DISPLAY-04: the arrows' colours, and the Columns menu's choice kept by a reload, each shown red on its own.
+  'trend-colours-swapped': ['a trend arrow green when it moves the bad way', [["var cls=goodDir==='up'?(up?'up-good':'down-bad'):(up?'up-bad':'down-good');", "var cls=goodDir==='up'?(up?'up-bad':'down-good'):(up?'up-good':'down-bad');"]], [10]],
+  'hidden-columns-not-restored': ['the hidden columns not loaded after a reload', [["if(hc)S.hiddenCols=JSON.parse(hc)", "if(false)S.hiddenCols=JSON.parse(hc)"]], [51]],
   'message-cut-at-50': ['the error message cut at 50 characters', [["escH((e.responseMessage||'').substring(0,60))", "escH((e.responseMessage||'').substring(0,50))"]], [57]],
   'column-hide-not-applied': ['a hidden column\'s cells stay shown', [["return hc[k]?' style=\"display:none\"':''", "return ''"]], [51]],
   'avg-card-not-cut': ['the Avg Response Time card rounded, not cut', [["setText('valAvgRT',fmtMs(Math.trunc(cum.avgResponseTime||0)));", "setText('valAvgRT',fmtMs(cum.avgResponseTime||0));"]], [6]],

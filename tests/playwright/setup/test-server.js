@@ -21,6 +21,11 @@ function createApp() {
   // Per-instance, NOT module-level: two servers in one process must not share
   // a client list, or the isolation the workers rely on silently disappears.
   let sseClients = [];
+  // A catch-up for the next SSE connection in place of the fixture (POST /test/next-connect-catchup), for a
+  // spec that watches the page from its first connection (CONNECTING, CONNECTED, LIVE) on a run of its own.
+  // Used once, and only within 10 s, so a spec that fails before its page connects cannot hand its run to the
+  // next spec of this worker.
+  let nextConnect = null;
 
   app.get('/', (req, res) => {
     res.sendFile(dashboardPath);
@@ -44,7 +49,9 @@ function createApp() {
     // require() caches on first load, so a long-lived server process would keep
     // serving the OLD fixture after it was edited — silently testing against
     // stale data. Reading per connection keeps fixture edits effective.
-    const catchup = JSON.parse(fs.readFileSync(catchupFixturePath, 'utf8'));
+    const own = nextConnect && Date.now() < nextConnect.until ? nextConnect.catchup : null;
+    nextConnect = null;
+    const catchup = own || JSON.parse(fs.readFileSync(catchupFixturePath, 'utf8'));
     res.write(`event: catchup\ndata: ${JSON.stringify(catchup)}\n\n`);
 
     req.on('close', () => {
@@ -125,6 +132,10 @@ function createApp() {
   app.post('/test/send-bucket', body, broadcast('bucket'));
   app.post('/test/send-event', body, broadcast('event'));
   app.post('/test/send-catchup', body, broadcast('catchup'));
+  app.post('/test/next-connect-catchup', body, (req, res) => {
+    nextConnect = { catchup: req.body, until: Date.now() + 10_000 };
+    res.json({ ok: true });
+  });
 
   function endClients() {
     sseClients.forEach(c => { try { c.end(); } catch (e) { /* already gone */ } });

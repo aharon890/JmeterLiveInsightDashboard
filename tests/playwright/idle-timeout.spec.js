@@ -17,17 +17,26 @@ test.describe('Idle Timeout Behavior', () => {
     await expect(page.locator('#liveLabel')).toHaveText('ENDED');
   });
 
-  test('dashboard shows DISCONNECTED when SSE connection drops @smoke', async ({ page }) => {
-    // Close the SSE connection by navigating away and back
-    // This simulates server stopping
-    await page.evaluate(() => {
-      // Force-close the EventSource to simulate server death
-      if (window.eventSource) window.eventSource.close();
-    });
-    // The auto-reconnect will fail if server is down, showing DISCONNECTED
-    // With mock server still running, it will reconnect
-    // Just verify the reconnection mechanism exists
-    await expect(page.locator('#liveLabel')).toContainText(/CONNECTED|LIVE|ENDED/);
+  // docs/Tutorial/08-Live-Features.md "DISCONNECTED": a connection lost without serverClosing shows DISCONNECTED
+  // (grey), keeps the numbers, waits 3 s, reconnects, and the catch-up brings LIVE back. The mock's
+  // /test/end-clients drops the connection as a server that dies does. The test this replaces closed the
+  // EventSource from the page, which raises no error, and accepted LIVE (docs/TODO.md, "Playwright checks
+  // that pass when the page is broken").
+  test('dashboard shows DISCONNECTED when SSE connection drops, and reconnects 3 s later @smoke', async ({ page }) => {
+    await page.clock.install(); // the page's 3 s retry timer, run by the test
+    const samples = await page.locator('#valSamples').textContent();
+    expect(samples).not.toBe('0');
+    await page.evaluate(() => fetch('/test/end-clients', { method: 'POST' }));
+    await expect(page.locator('#liveLabel')).toHaveText('DISCONNECTED');
+    await expect(page.locator('#liveIndicator')).toHaveClass(/disconnected/);
+    await expect(page.locator('#valSamples'), 'the numbers kept').toHaveText(samples);
+    await page.clock.runFor(2900);
+    expect(await page.evaluate(() => eventSource.readyState), 'no new connection before 3 s').toBe(2);
+    await expect(page.locator('#liveLabel')).toHaveText('DISCONNECTED');
+    await page.clock.runFor(200);
+    await expect(page.locator('#liveLabel')).toHaveText('LIVE');
+    await expect(page.locator('#liveIndicator')).not.toHaveClass(/disconnected/);
+    await expect(page.locator('#valSamples')).toHaveText(samples);
   });
 
   test('shutdown button present and clickable', async ({ page }) => {
