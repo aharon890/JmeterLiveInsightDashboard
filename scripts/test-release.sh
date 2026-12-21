@@ -18,8 +18,13 @@
 #               jar built here: the start line, a port taken, two JMeter at once,
 #               Stop and Shutdown pressed in the real page, a JMeter killed, a second
 #               run in one JVM, the idle timeout (scripts/suite/l7-lifecycle.mjs)
+#    Charts     the LID suite's family L3, the charts: every line of the six charts, at
+#               every metric and granularity, its SLA lines, tooltips and time labels in
+#               two time zones, read from the real page while a real JMeter of the jar
+#               built here runs and after its end, against JMeter's numbers per clock
+#               period (scripts/suite/l3-charts.mjs, its two data sets, ~4-5 min each)
 #
-#  ~17 min. Nothing here is skipped quietly: an unavailable layer is a FAIL,
+#  ~27 min. Nothing here is skipped quietly: an unavailable layer is a FAIL,
 #  because a release is the one run where a gap ships.
 # =============================================================================
 set -uo pipefail
@@ -31,7 +36,7 @@ print_banner "Release Check — Live Insight Dashboard"
 started=$(date +%s)
 cd "$PROJECT_DIR"
 
-echo "=== [1/6] Versions ==="
+echo "=== [1/7] Versions ==="
 if problems="$(verify_release_versions)"; then
     record VERSIONS "Release version ${PLUGIN_VERSION} (pom and docs)" PASS
 else
@@ -40,7 +45,7 @@ else
 fi
 
 echo ""
-echo "=== [2/6] Jar ==="
+echo "=== [2/7] Jar ==="
 if build_plugin; then
     record JAR "Shaded jar builds and passes the jar check" PASS
 else
@@ -48,7 +53,7 @@ else
 fi
 
 echo ""
-echo "=== [3/6] Playwright @smoke on Firefox and WebKit ==="
+echo "=== [3/7] Playwright @smoke on Firefox and WebKit ==="
 t0=$(date +%s)
 if ensure_playwright_deps \
     && (cd tests/playwright && npx playwright install firefox webkit \
@@ -59,7 +64,7 @@ else
 fi
 
 echo ""
-echo "=== [4/6] Docker gate with JMeter on Java 11 ==="
+echo "=== [4/7] Docker gate with JMeter on Java 11 ==="
 t0=$(date +%s)
 if ! docker info >/dev/null 2>&1; then
     record JAVA11 "Docker E2E (D1-D24) on Java 11" FAIL "docker daemon unavailable"
@@ -71,7 +76,7 @@ else
 fi
 
 echo ""
-echo "=== [5/6] Settings in a real JMeter (LID suite L8) ==="
+echo "=== [5/7] Settings in a real JMeter (LID suite L8) ==="
 # The jar built above, in a copy of JMeter's bin and lib under test-results/l8-settings/jmeter:
 # the JMeter it is copied from is never changed. A case the machine cannot run (no host-only
 # interface, no Windows PowerShell, a port of 7566-7575 in use) is skipped and counted in the note.
@@ -92,7 +97,7 @@ else
 fi
 
 echo ""
-echo "=== [6/6] The life of a run in a real JMeter (LID suite L7) ==="
+echo "=== [6/7] The life of a run in a real JMeter (LID suite L7) ==="
 # The jar built above, in a copy of JMeter's bin and lib under test-results/l7-lifecycle/jmeter,
 # with the page in headless Chromium (tests/playwright's own). Ports from 48600 (L7_BASE_PORT).
 t0=$(date +%s)
@@ -109,6 +114,35 @@ elif JMETER_HOME="$l7_home" node scripts/suite/l7-lifecycle.mjs --jar "$PLUGIN_J
 else
     record LIFECYCLE "The life of a run in a real JMeter (L7)" FAIL \
         "see test-results/l7-lifecycle/results.jsonl" "$(( $(date +%s) - t0 ))"
+fi
+
+echo ""
+echo "=== [7/7] What the charts draw, in a real JMeter (LID suite L3, charts) ==="
+# The jar built above, in a copy of JMeter's bin and lib under test-results/l3-charts/data-set-<n>/jmeter,
+# with the page in headless Chromium (tests/playwright's own). Ports from 45000 (L3C_BASE_PORT). The two
+# data sets run one after the other: the checks on when each update arrives need a quiet machine.
+t0=$(date +%s)
+l3c_out="$PROJECT_DIR/test-results/l3-charts"
+mkdir -p "$l3c_out"
+if [[ ! -f "$PLUGIN_JAR" ]]; then
+    record CHARTS "What the charts draw in a real JMeter run (L3 charts)" FAIL "no jar at $PLUGIN_JAR" "$(( $(date +%s) - t0 ))"
+elif ! l3c_home="$(detect_jmeter_home)"; then
+    record CHARTS "What the charts draw in a real JMeter run (L3 charts)" FAIL "no JMeter: set JMETER_HOME" "$(( $(date +%s) - t0 ))"
+else
+    l3c_ok=1; l3c_note=""
+    for ds in 1 2; do
+        if JMETER_HOME="$l3c_home" node scripts/suite/l3-charts.mjs --jar "$PLUGIN_JAR" --data-set "$ds" \
+                --out "$l3c_out/data-set-$ds" --version "$PLUGIN_VERSION" 2>&1 | tee "$l3c_out/console-$ds.log"; then
+            l3c_note="$l3c_note$(grep '^l3 charts ' "$l3c_out/console-$ds.log" | head -1); "
+        else
+            l3c_ok=0; l3c_note="${l3c_note}data set $ds: see test-results/l3-charts/data-set-$ds/results.jsonl; "
+        fi
+    done
+    if [[ $l3c_ok -eq 1 ]]; then
+        record CHARTS "What the charts draw in a real JMeter run (L3 charts)" PASS "$l3c_note" "$(( $(date +%s) - t0 ))"
+    else
+        record CHARTS "What the charts draw in a real JMeter run (L3 charts)" FAIL "$l3c_note" "$(( $(date +%s) - t0 ))"
+    fi
 fi
 
 elapsed=$(( $(date +%s) - started ))
