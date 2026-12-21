@@ -17,7 +17,7 @@ when anything skipped.
 | **Smoke** | while developing, on demand | The page's functions in Node, Java fast tier + shaded jar, Playwright `@smoke` | ~40s |
 | **Regression** | a feature is finished or a bug is fixed | The page's functions in Node, full Java, full Playwright, Docker E2E | ~3.5 min |
 | **Merge gate** | before merging a PR to `master` | Reuses the green regression recorded for the same content; runs it only if there is none | seconds, or ~3.5 min |
-| **Release check** | once per release, by the `_perf_release` skill, or on demand | Release version in pom and docs, the jar check, `@smoke` on Firefox and WebKit, Docker E2E with JMeter on Java 11, every `live.dashboard.*` setting in a real JMeter run of the jar (the LID suite's family L8), the life of a run in a real JMeter with the real page (family L7), what the six charts draw in a real JMeter run (family L3, charts) | ~27 min |
+| **Release check** | once per release, by the `_perf_release` skill, or on demand | Release version in pom and docs, the jar check, `@smoke` on Firefox and WebKit, Docker E2E with JMeter on Java 11, every `live.dashboard.*` setting in a real JMeter run of the jar (the LID suite's family L8), the life of a run in a real JMeter with the real page (family L7), what the six charts draw in a real JMeter run (family L3, charts), the exported snapshot held to the page in a real JMeter run (family L4) | ~34 min |
 | **Load plans** | on demand only, by hand | one long `.jmx` at a time | 20 min+ |
 
 ## The flow
@@ -107,10 +107,11 @@ cd tests/playwright && npm run test:smoke          # ~7s
 cd tests/playwright && npm test                    # ~27s
 cd tests/playwright && npx playwright test live-updates.spec.js
 bash scripts/run-docker-tests.sh                   # D1-D24, ~5m
-./scripts/test-release.sh                          # the release check, ~27m
+./scripts/test-release.sh                          # the release check, ~34m
 node scripts/suite/l8-settings.mjs                 # the settings (suite L8) in the local JMeter, ~8m
 node scripts/suite/l7-lifecycle.mjs                # the life of a run (suite L7) in the local JMeter, ~4m
 node scripts/suite/l3-charts.mjs                   # what the charts draw (suite L3, charts) in the local JMeter, ~4-5m a data set
+node scripts/suite/l4-snapshot.mjs                 # the exported snapshot against the page (suite L4) in the local JMeter, ~3-4m a data set
 cd tests/playwright && PW_BROWSERS=firefox,webkit npx playwright test --grep @smoke
 ```
 
@@ -149,12 +150,13 @@ drift had three different totals in three files. Everything else links here.
 | Java, fast tier (smoke) | 255 | `mvn test -DexcludedGroups=slow` |
 | Java, full (regression) | 261 across 12 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
-| Playwright full | 210 across 25 specs | `npm test` |
+| Playwright full | 213 across 25 specs | `npm test` |
 | Docker E2E | 31 checks, D1–D24 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
 | The life of a run, LID suite L7 (release check) | 52 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
 | What the charts draw, LID suite L3 charts (release check) | 29 checks (LID-L3-062 to -090) over every line of the six charts at every metric and granularity, about 2,700 result lines a run (one real JMeter run; the page in headless Chromium, three tabs, two time zones); 2 data sets (`--data-set 2`); 20 planted page faults and 5 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l3-charts.mjs` |
-| **Total automated** | **531** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| The exported snapshot, LID suite L4 (release check) | 37 checks (LID-L4-001 to -037) over every card, cell, CSV line, error row, chart line, tooltip and label of the exported file against the page, about 1,400 result lines a run (one real JMeter run; the page and the file in headless Chromium; five exports: paused mid-run and four page states after the end); 2 data sets (`--data-set 2`); 33 planted page faults and 2 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l4-snapshot.mjs` |
+| **Total automated** | **534** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged); `StartLineContractTest` (4) added
@@ -506,6 +508,31 @@ If you add tests, update this table and nothing else.
     judged and must turn their checks red. `--judge <dir>` judges a run folder
     again; `--jar` works as in L8. Ports from 45000 (`L3C_BASE_PORT`), loopback only; no
     window opens.
+  - **The exported snapshot, family L4** (`scripts/suite/l4-snapshot.mjs`, layer 8 of the
+    release check). One real JMeter run of `test-plans/suite-l4-snapshot.jmx` (L3 charts'
+    plan with a parent-sample transaction around two steps). The real page is read whole in
+    headless Chromium (the header, the eight cards, the badges and their tooltips, the pills,
+    every cell of the Samplers table, both CSV files, Copy Summary, the Recent Errors rows and
+    the page's records past its 50, both error charts, every line of the six charts at every
+    metric with its style, SLA line, axes, legend and tooltips), then Export Snapshot is clicked
+    and the file is opened from disk in a new browser context and read the same way through its
+    own controls. The oracle is the page at the moment of export: paused in the middle of the
+    run (Pause Updates holds it still), and after the end in four states (metric, Σ Total,
+    hidden samplers, Clock or Elapsed, palette, line width, 6s granularity, tab). After the first
+    the snapshot's controls (palette, line, a pill, None, All, Clock / Elapsed, every column's
+    sort at one and two clicks, the search) are driven on both and compared after each step,
+    and every page error of the snapshot is recorded. The documented differences (no Σ Total
+    pill, 100 error rows against 50, every stored point at any granularity) are not counted;
+    the known ones (C-0180 to C-0185 of M-LID-DISPLAY-03, `docs/TODO.md` "A snapshot's
+    Throughput chart always draws Σ Total" and "The Clock/Elapsed toggle doesn't redraw the
+    Errors table") each match only the lines they explain. `--data-set 2` has another zone and
+    language, names with markup, quotes and non-ASCII letters over 30 characters, 150 error
+    records kept and `live.dashboard.window.max=60` (minute points before the window).
+    `--plant <page fault>[,...]` exports from the page with one fault planted in the snapshot's
+    code (or the page's), on the mock server with the run's own final catch-up (`none` is the
+    control); `--plant known-gone` and `page-tampered` change what is judged and must turn
+    their checks red. `--judge <dir>` and `--jar` as in L3 charts. Ports from 45400
+    (`L4S_BASE_PORT`), loopback only; no window opens.
 
 ## Design notes
 
@@ -528,8 +555,13 @@ count, because the server-gone tests expect them. Warnings never count.
 Before it checks, it lets each page finish the work its last click put off
 (see `settled` below), so a redraw that fails after a test's last step still
 fails the test. `page-errors.spec.js` pins both kinds of error, the failed loads
-that don't count, and that wait. Pages opened in a separate
-`browser.newContext()`, the exported-snapshot views, aren't watched.
+that don't count, and that wait. Pages opened in a context of their own,
+`browser.newContext()` (the exported snapshots opened from disk), are watched too: the
+worker's `browser` fixture wraps `newContext`, and an error there fails the test that was
+running, one raised in a `beforeAll` the first test after it. `page-errors.spec.js` pins
+that as well. Added 2026-12-21 (M-LID-DISPLAY-03): before it, an error planted in the
+snapshot's own code passed all 42 tests of the four specs that open a snapshot; 33 of
+them fail on it now.
 
 **Open the dashboard with `openDashboard(page)`** ([`setup/dashboard.js`](../tests/playwright/setup/dashboard.js)),
 not `goto` plus a sleep. It waits until the mock server's catch-up is in the page, about 10 ms.

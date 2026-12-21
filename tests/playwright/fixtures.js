@@ -16,7 +16,8 @@
  * every request automatically lands on that page's own origin. Cross-talk is
  * impossible because the servers share no state.
  *
- * Every test also fails when the page throws, or logs an error of its own (see pageErrors).
+ * Every test also fails when the page throws, or logs an error of its own (see pageErrors), and so
+ * does a view the test opened in a browser context of its own (an exported snapshot, see browser).
  *
  * Import { test, expect } from here instead of '@playwright/test'.
  */
@@ -24,7 +25,40 @@ const base = require('@playwright/test');
 const { startServer } = require('./setup/test-server');
 const { countShortTimers } = require('./setup/dashboard');
 
+// The views a spec opens in a browser context of its own (browser.newContext(): the exported snapshots
+// of snapshot-export, snapshot-offline, snapshot-injection and sampler-name-injection, opened from disk) are
+// watched like the test's own context: their page errors are kept here, per worker, with the context they
+// came from, and pageErrors fails the test that was running when they were raised. One raised in a
+// beforeAll (snapshot-export builds its snapshot there) fails the first test after it. Before this,
+// docs/TESTING.md said these views weren't watched, and the snapshot is a second copy of the page's code.
+const viewErrors = [];
+const viewContexts = new Set();
+const ownContexts = new WeakSet(); // each test's own context: pageErrors watches it with its own listeners
+function watchViews(context) {
+  viewContexts.add(context);
+  context.on('close', () => viewContexts.delete(context));
+  const keep = (text) => { if (!ownContexts.has(context)) viewErrors.push(text); };
+  context.on('weberror', (e) => keep(`uncaught: ${e.error().message}`));
+  context.on('console', (m) => {
+    if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) keep(`console.error: ${m.text()}`);
+  });
+}
+
 const test = base.test.extend({
+  // Every context made through the worker's browser is watched (watchViews above); the test's own
+  // context, if Playwright makes it here too, is left to pageErrors' own listeners, so nothing counts twice.
+  browser: [async ({ browser }, use) => {
+    const newContext = browser.newContext;
+    browser.newContext = async function (...args) {
+      const context = await newContext.apply(this, args);
+      await context.addInitScript(countShortTimers);
+      watchViews(context);
+      return context;
+    };
+    await use(browser);
+    browser.newContext = newContext;
+  }, { scope: 'worker' }],
+
   // Worker-scoped: one server per worker process, reused by every test in it,
   // torn down when the worker exits.
   testServer: [async ({}, use) => {
@@ -50,17 +84,21 @@ const test = base.test.extend({
   // drawn, so an error drawing them could not fail it.
   pageErrors: [async ({ context }, use) => {
     const errors = [];
+    ownContexts.add(context);
     await context.addInitScript(countShortTimers);
     context.on('weberror', (e) => errors.push(`uncaught: ${e.error().message}`));
     context.on('console', (m) => {
       if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(`console.error: ${m.text()}`);
     });
     await use(errors);
-    for (const page of context.pages()) {
+    const views = [...viewContexts].filter((c) => !ownContexts.has(c)).flatMap((c) => c.pages());
+    for (const page of [...context.pages(), ...views]) {
       // no count (not the dashboard, or page.clock runs its timers): nothing to wait for
       await page.waitForFunction(() => !(window.__pendingShortTimers && window.__pendingShortTimers()), null, { timeout: 5_000 })
         .catch((e) => { if (!page.isClosed()) errors.push(`still busy when the test ended: ${e.message.split('\n')[0]}`); });
     }
+    // the views' errors: every one not raised in this test's own context, then the list is empty again
+    for (const text of viewErrors.splice(0)) errors.push(`in a view of its own context: ${text}`);
     base.expect(errors, 'errors in the page').toEqual([]);
   }, { auto: true }],
 });

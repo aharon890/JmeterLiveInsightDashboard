@@ -51,6 +51,7 @@ async function sendToPage(page, type, body) {
  * keeps one of ours always pending to drive them. The count is null then: nothing to go by.
  */
 function countShortTimers() {
+  if (window.__pendingShortTimers) return; // installed once a page, also where two fixtures add it
   const set = window.setTimeout, clear = window.clearTimeout, pending = new Set();
   const counted = function (fn, ms, ...args) {
     if (typeof fn !== 'function' || (ms || 0) > 200) return set.call(this, fn, ms, ...args);
