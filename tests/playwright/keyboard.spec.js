@@ -7,8 +7,10 @@
  *   Shift+Tab the whole way back, which must give the same stops in reverse. On every stop the focus must be
  *   visible: the pixels around the control differ with and without focus (two screenshots), and the control is in
  *   the window and not covered by anything (the sticky header, the fixed footer, a fullscreen chart).
- * - What the mouse can click, the keyboard must reach: every visible element the page gives a pointer or grab
- *   cursor (the outermost of each such region) must be a Tab stop, hold one, or sit inside one.
+ * - What the mouse can click, the keyboard must reach: every visible element the page gives a pointer, grab or help
+ *   cursor (the outermost of each such region) must be a Tab stop, hold one, or sit inside one. A chart's own
+ *   controls are drawn in its canvas, where no cursor can be read: a test of its own (C-0210) reads them from the
+ *   chart's options.
  * - The controls the docs name (docs/FEATURES.md) each work from the keyboard: Enter and Space on a tab and a
  *   toggle, the column menu, Fullscreen, a pill, its colour dot, a column header, a row, a card's drag grip.
  *
@@ -216,11 +218,11 @@ test.describe('Keyboard walk: Tab and Shift+Tab over every tab, focus visible on
   }
 });
 
-/** The page's own sign that something can be clicked: a pointer or grab cursor, outermost of its region. */
+/** The page's own sign that something can be clicked (a pointer or grab cursor) or read on hover (help), outermost of its region. */
 function mouseTargets(page) {
   return page.evaluate(() => {
     const out = [];
-    const isTarget = (e) => { const c = getComputedStyle(e).cursor; return c === 'pointer' || c === 'grab'; };
+    const isTarget = (e) => { const c = getComputedStyle(e).cursor; return c === 'pointer' || c === 'grab' || c === 'help'; };
     for (const e of document.querySelectorAll('body *')) {
       if (!e.getClientRects().length || !isTarget(e)) continue;
       const st = getComputedStyle(e);
@@ -238,7 +240,7 @@ async function unreachable(page) {
     const focusable = (e) => e.tabIndex >= 0 && !e.disabled && e.getClientRects().length > 0 &&
       (e.matches('a[href],button,input,select,textarea,summary') || e.hasAttribute('tabindex'));
     const out = [];
-    const isTarget = (e) => { const c = getComputedStyle(e).cursor; return c === 'pointer' || c === 'grab'; };
+    const isTarget = (e) => { const c = getComputedStyle(e).cursor; return c === 'pointer' || c === 'grab' || c === 'help'; };
     for (const e of document.querySelectorAll('body *')) {
       if (!e.getClientRects().length || !isTarget(e)) continue;
       if (e.parentElement && isTarget(e.parentElement)) continue;
@@ -257,6 +259,7 @@ const KNOWN_MOUSE_ONLY = [
   { candidate: 'C-0201', what: "the Samplers table's sortable headers and its rows that open the detail charts",
     match: (k) => /^th\[onclick=doSort\(/.test(k) || /^tr\[onclick=toggleSamplerDetail\(/.test(k) },
   { candidate: 'C-0202', what: "the Timeline cards' drag grips (dragging is the only way to reorder)", match: (k) => /^span\.drag-grip in /.test(k) },
+  { candidate: 'C-0211', what: "the header's info icon after the run: its text is a title, for a hovering mouse only", match: (k) => k === '#idleInfo' },
   // not a control: the shared table style gives every header a pointer; the Errors table's do nothing (pinned below)
   { candidate: null, what: "the Errors table's headers", match: (k, tab) => tab === 'errors' && /^th\. "(Time|Sampler|Code|Message|URL)"$/.test(k) },
 ];
@@ -452,5 +455,16 @@ test.describe('The known keyboard faults, one test a candidate (each fails until
       if (f.inChart || /png/i.test(f.label)) reached.push(f.label.trim().slice(0, 60));
     }
     expect(reached, 'Tab stops in the chart or for its Save PNG').not.toEqual([]);
+  });
+
+  test('C-0211: after the run, the info icon\'s text (when the dashboard closes) can be reached from the keyboard', async ({ page }) => {
+    test.fail(true, 'C-0211 records it (M-LID-USABILITY-01): the text is a title on a span, shown to a hovering mouse only');
+    await open(page, DATA[1]); // a finished run: the icon shows once the test has ended
+    const icon = page.locator('#idleInfo');
+    await expect(icon).toBeVisible();
+    const text = await icon.getAttribute('title');
+    expect(text).toContain('This dashboard stays open for review after the test ends.');
+    const f = await tabTo(page, /idleInfo/);
+    expect(f, 'Tab reaches the info icon').not.toBeNull();
   });
 });
