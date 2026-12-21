@@ -1,11 +1,12 @@
-// The LID suite, families L1, L2, L3 and L5: the dashboard's numbers, as a client received them,
+// The LID suite, families L1, L2, L3, L5 and L6: the dashboard's numbers, as a client received them,
 // against JMeter's own and against the run's JTL, on any run; what the page prints of them (L3);
-// and its verdicts, SLA and Apdex (L5).
+// its verdicts, SLA and Apdex (L5); and its errors (L6).
 //
 //   node scripts/suite/lid-suite.mjs <run-dir> [--children <regex>] [--out <dir>] [--scope <text>]
 //        [--mission <id>] [--version <text>] [--mutant] [--families L1,L2,L3,L5]
 //        [--states <dir>] [--page-fault <name>[,<name>...]]
 //        [--sla-p95 <ms>] [--sla-error-rate <percent>] [--report <dir>] [--l5-require]
+//        [--error-limit <n>] [--l6-require]
 //   node scripts/suite/lid-suite.mjs --families L3 --states scripts/suite/l3-states --out <dir>
 //
 // <run-dir> holds what one run left:
@@ -48,14 +49,17 @@
 // L5, the verdicts: scripts/suite/l5-verdicts.mjs, which says what it holds. --sla-p95 and
 // --sla-error-rate give the thresholds the run was started with, as typed (none: both off);
 // --l5-require makes a run that does not reach every verdict and both edges a checker error.
+// L6, the errors: scripts/suite/l6-errors.mjs, which says what it holds. --error-limit gives the
+// live.dashboard.error.samples.max the run was started with (default 100); --l6-require makes a run
+// that lacks a kind of error the family needs a checker error.
 //
 // --families picks the families (default L1,L2; L3 adds the browser, so it runs when asked). With
 // L3 alone the run folder is optional.
 //
 // --mutant checks a copy of the recording with one slot shifted by one interval and the final
 // update's sample count raised by one, and with L3 the page with two planted faults
-// (l3-display.mjs GATE_FAULTS), and with L5 one final verdict, one live verdict and the final Apdex
-// changed; it exits 0 only when every family run catches it, and with L3 each fault. --page-fault plants the named faults (PAGE_FAULTS) instead and exits 0 only when L3 catches
+// (l3-display.mjs GATE_FAULTS), with L5 one final verdict, one live verdict and the final Apdex
+// changed, and with L6 two counts, the records' order and one record's time changed; it exits 0 only when every family run catches it, and with L3 each fault. --page-fault plants the named faults (PAGE_FAULTS) instead and exits 0 only when L3 catches
 // each one: the red proof.
 //
 // A failed check on a documented difference, waiting for a decision or a fix, names it in its
@@ -71,6 +75,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { L3_DEF, knownOf, runL3, PAGE_FAULTS, GATE_FAULTS, faultCaughtBy } from './l3-display.mjs';
 import { L5_DEF, runL5 } from './l5-verdicts.mjs';
+import { L6_DEF, runL6 } from './l6-errors.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -80,14 +85,17 @@ const opt = (name, dflt) => { const i = argv.indexOf(name); return i >= 0 ? argv
 const families = new Set(opt('--families', 'L1,L2').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean));
 const runDir = argv[0] && !argv[0].startsWith('--') ? argv[0] : null;
 const statesDir = opt('--states', null);
-const usage = 'usage: node lid-suite.mjs <run-dir> [--children <regex>] [--out <dir>] [--scope <text>] [--mission <id>] [--version <text>] [--mutant] [--families L1,L2,L3,L5] [--states <dir>] [--page-fault <name>[,<name>...]] [--sla-p95 <ms>] [--sla-error-rate <percent>] [--report <dir>] [--l5-require]';
-if ([...families].some((x) => !['L1', 'L2', 'L3', 'L5'].includes(x)) || (!runDir && (families.has('L1') || families.has('L2') || families.has('L5') || !statesDir))) {
+const usage = 'usage: node lid-suite.mjs <run-dir> [--children <regex>] [--out <dir>] [--scope <text>] [--mission <id>] [--version <text>] [--mutant] [--families L1,L2,L3,L5,L6] [--states <dir>] [--page-fault <name>[,<name>...]] [--sla-p95 <ms>] [--sla-error-rate <percent>] [--report <dir>] [--l5-require] [--error-limit <n>] [--l6-require]';
+if ([...families].some((x) => !['L1', 'L2', 'L3', 'L5', 'L6'].includes(x)) || (!runDir && (families.has('L1') || families.has('L2') || families.has('L5') || families.has('L6') || !statesDir))) {
   console.error(usage);
   process.exit(2);
 }
 const l12 = families.has('L1') || families.has('L2');
 const l5 = families.has('L5');
-const needsStream = l12 || l5;
+const l6 = families.has('L6');
+const needsStream = l12 || l5 || l6;
+const errorLimit = Number(opt('--error-limit', '100'));
+if (!Number.isInteger(errorLimit)) { console.error('lid suite: --error-limit takes a whole number'); process.exit(2); }
 const mutant = argv.includes('--mutant');
 const pageFaults = opt('--page-fault', null) ? opt('--page-fault').split(',').map((x) => x.trim()).filter(Boolean)
   : (mutant && families.has('L3') ? GATE_FAULTS : []);
@@ -96,7 +104,8 @@ const childArg = opt('--children', process.env.LID_SUITE_CHILDREN || '');
 const child = childArg ? new RegExp(childArg) : null;
 const outDir = opt('--out', path.join(runDir || '.', mutant ? 'lid-suite-mutant' : pageFaults.length ? 'lid-suite-fault' : 'lid-suite'));
 const scope = opt('--scope', runDir ? path.basename(path.resolve(runDir)) : 'the hand-made states')
-  + (mutant && (l12 || l5) ? ' (mutant: ' + [l12 ? 'one slot shifted, one count changed' : null, l5 ? 'two verdicts and the Apdex changed' : null].filter(Boolean).join('; ') + (pageFaults.length ? '; the page with ' + pageFaults.join(' and ') + ')' : ')')
+  + (mutant && (l12 || l5 || l6) ? ' (mutant: ' + [l12 ? 'one slot shifted, one count changed' : null, l5 ? 'two verdicts and the Apdex changed' : null,
+    l6 ? 'two error counts, the records\' order and one record\'s time changed' : null].filter(Boolean).join('; ') + (pageFaults.length ? '; the page with ' + pageFaults.join(' and ') + ')' : ')')
     : pageFaults.length ? ` (the page with ${pageFaults.join(' and ')})` : '');
 const mission = opt('--mission', null);
 const version = opt('--version', null);
@@ -140,7 +149,7 @@ DEF['LID-L2-041'] = "an update's sampler errors lie between its two bounds";
 MOMENT_EXACT.forEach((f, i) => { DEF[id('L2', 42 + i)] = `an update whose bounds agree: TOTAL ${f} exact`; });
 DEF['LID-L2-047'] = 'the late-samples counter is reported';
 DEF['LID-L2-048'] = "the suite's own arithmetic equals JMeter's calculator over the whole run";
-Object.assign(DEF, L3_DEF, L5_DEF);
+Object.assign(DEF, L3_DEF, L5_DEF, L6_DEF);
 
 const ORACLE = {
   L1: "JMeter's calculator (SamplingStatCalculator) over results.jtl, scripts/perf/jmeter-aggregate.groovy",
@@ -183,7 +192,7 @@ function finish(code) {
   if (code != null) process.exit(code);
   if (mutant || pageFaults.length) {
     const verdicts = [];
-    if (mutant) for (const f of ['L1', 'L2', 'L5'].filter((x) => families.has(x))) verdicts.push([f, lines.some((l) => l.family === f && l.status === 'fail' && !l.known)]);
+    if (mutant) for (const f of ['L1', 'L2', 'L5', 'L6'].filter((x) => families.has(x))) verdicts.push([f, lines.some((l) => l.family === f && l.status === 'fail' && !l.known)]);
     for (const pf of pageFaults) { const by = faultCaughtBy(pf, lines); verdicts.push([`L3 ${pf}`, by.length > 0, by]); }
     console.log(`${mutant ? 'mutant' : 'planted fault'}: ${verdicts.map(([w, ok, by]) => `${w} ${ok ? 'caught it' + (by ? ' (' + by.join(', ') + ')' : '') : 'MISSED it'}`).join(', ')}`);
     process.exit(verdicts.every(([, ok]) => ok) ? 0 : 1);
@@ -191,7 +200,7 @@ function finish(code) {
   process.exit(lines.some((l) => (l.status === 'fail' && !l.known) || l.status === 'checker-error') ? 1 : 0);
 }
 function unusable(msg) {
-  add({ checkId: l12 ? 'LID-L1-028' : l5 ? 'LID-L5-002' : 'LID-L3-016', where: runDir, expected: 'a usable run folder', actual: msg, status: 'checker-error', oracle: '', note: msg });
+  add({ checkId: l12 ? 'LID-L1-028' : l5 ? 'LID-L5-002' : l6 ? 'LID-L6-001' : 'LID-L3-016', where: runDir, expected: 'a usable run folder', actual: msg, status: 'checker-error', oracle: '', note: msg });
   console.error('lid suite: ' + msg);
   finish(2);
 }
@@ -274,7 +283,8 @@ for (const r of csv) {
   const row = { label, ts, elapsed, end: ts + elapsed + num(r, 'IdleTime'), success: r[col('success')] === 'true',
     bytes: num(r, 'bytes'), sent: num(r, 'sentBytes'), latency: num(r, 'Latency'), connect: num(r, 'Connect'),
     threads: allT > 0 ? allT : grpT, thread: col('threadName') >= 0 ? r[col('threadName')] : '', top: !(child && child.test(label)),
-    code: col('responseCode') >= 0 ? r[col('responseCode')] : '', message: col('responseMessage') >= 0 ? r[col('responseMessage')] : '' };
+    code: col('responseCode') >= 0 ? r[col('responseCode')] : '', message: col('responseMessage') >= 0 ? r[col('responseMessage')] : '',
+    url: col('URL') >= 0 ? r[col('URL')] : '', failureMessage: col('failureMessage') >= 0 ? r[col('failureMessage')] : '', i: rows.length };
   if (row.top) { row.at = row.end; lastTop.set(row.thread, row); } else {
     const parent = lastTop.get(row.thread);
     row.at = parent ? parent.end : row.end;   // a step reaches listeners, and its slot, with its parent
@@ -330,6 +340,16 @@ if (l5) {
   } catch (e) {
     add({ checkId: 'LID-L5-004', where: `${scope}: family L5`, expected: 'L5 ran to its end', actual: String(e && e.stack || e).split('\n').slice(0, 3).join(' | '),
       status: 'checker-error', oracle: '', note: 'L5 stopped part way' });
+  }
+}
+// --- L6: the errors --------------------------------------------------------------------------
+if (l6) {
+  try {
+    runL6({ rows, events, agg, add, rel, sseFile, interval, clockMs: CLOCK_MS, limit: errorLimit, child, mutant, require: argv.includes('--l6-require'),
+      reportDir: opt('--report', path.join(runDir, 'jmeter-report')), dashFinal: path.join(runDir, 'dashboard-final.json') });
+  } catch (e) {
+    add({ checkId: 'LID-L6-018', where: `${scope}: family L6`, expected: 'L6 ran to its end', actual: String(e && e.stack || e).split('\n').slice(0, 3).join(' | '),
+      status: 'checker-error', oracle: '', note: 'L6 stopped part way' });
   }
 }
 if (!l12) finish();

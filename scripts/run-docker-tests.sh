@@ -73,6 +73,7 @@ DIST_RESULTS="$DOCKER_RESULTS/distributed"
 cleanup() {
     [[ -n "${PROBE_PID:-}" ]] && kill "$PROBE_PID" 2>/dev/null
     [[ -n "${L5_PROBE_PID:-}" ]] && kill "$L5_PROBE_PID" 2>/dev/null
+    [[ -n "${L6_PROBE_PID:-}" ]] && kill "$L6_PROBE_PID" 2>/dev/null
     docker rm -f "$CONTAINER_NAME" "${DIST_ENGINES[@]}" "$DIST_CONTROLLER" >/dev/null 2>&1 || true
     docker network rm "$DIST_NET" >/dev/null 2>&1 || true
 }
@@ -641,6 +642,118 @@ else
     else
         record D22 "L5 fails a recording with two verdicts, the Apdex and the thresholds changed" FAIL \
             "$(grep -m1 '^mutant:' <<< "$d22" || tail -1 <<< "$d22")"
+    fi
+fi
+
+# =============================================================================
+#  The errors: counts by code and by sampler, the records, their limit and times (D23, D24)
+#
+#  test-plans/suite-l6-errors.jmx runs real HTTP samples against JMeter's own HTTP Mirror
+#  Server, started inside the same JMeter, and fails in every way the Errors tab must show:
+#  HTTP error statuses, a failed assertion, a refused connection (a non-HTTP code), a script
+#  failure with no code, failed steps inside transactions; 30 failed rows against a record
+#  limit of 20. The LID suite's family L6 holds every count and record, final and live, to the
+#  failed rows of the JTL, and the counts to JMeter's Aggregate Report and HTML report of the
+#  same JTL. D23 also runs L6 on the plain run (D17's recording) and the verdicts run (D21's).
+#  Runs after D22, on the same port.
+# =============================================================================
+echo ""
+L6_PLAN="suite-l6-errors.jmx"
+L6_RESULTS="$DOCKER_RESULTS/errors"
+L6_LIMIT=20
+L6_CHILDREN='^TX order step '
+L6_ARGS=("-Jlive.dashboard.error.samples.max=$L6_LIMIT" -Jl6.pace=300)
+echo "[DOCKER] Errors: $L6_PLAN with a record limit of $L6_LIMIT ..."
+mkdir -p "$L6_RESULTS"
+rm -rf "$L6_RESULTS/jmeter-report" "$L6_RESULTS/lid-suite" "$L6_RESULTS/lid-suite-mutant"
+rm -f "$L6_RESULTS/results.jtl" "$L6_RESULTS/jmeter.log" "$L6_RESULTS/sse.ndjson" "$L6_RESULTS/sse-probe.log" \
+    "$L6_RESULTS/dashboard-final.json" "$L6_RESULTS/jmeter-aggregate.json" "$L6_RESULTS/jmeter-aggregate.err" \
+    "$L6_RESULTS/jmeter-report.log" "$L6_RESULTS/jmeter-report.out"
+l6_ok=1
+docker_run run -d --name "$CONTAINER_NAME" \
+    -p "${DASHBOARD_PORT}:7566" \
+    -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR")" \
+    -v "$(docker_host_path "$TEST_PLANS/$L6_PLAN"):/test/$L6_PLAN" \
+    -v "$(docker_host_path "$L6_RESULTS"):/results" \
+    "$IMAGE_NAME" \
+    -n -t "/test/$L6_PLAN" \
+    -l /results/results.jtl \
+    -j /results/jmeter.log \
+    -Jlive.dashboard.bind=0.0.0.0 \
+    -Jlive.dashboard.open.browser=false \
+    -Jlive.dashboard.idle.timeout=5 \
+    "${L6_ARGS[@]}" \
+    >/dev/null || { echo "[DOCKER] errors container start FAILED" >&2; l6_ok=0; }
+if [[ $l6_ok -eq 1 ]] && wait_for_dashboard "$DASHBOARD_PORT" 45; then
+    SSE_PROBE_FULL_SLOTS=1 node "$PROJECT_DIR/scripts/perf/sse-probe.mjs" "http://localhost:${DASHBOARD_PORT}" \
+        "$L6_RESULTS" 3 2 > "$L6_RESULTS/sse-probe.log" 2>&1 &
+    L6_PROBE_PID=$!
+    for _ in $(seq 1 120); do
+        [[ "$(status_field "$DASHBOARD_PORT" testRunning)" == "false" ]] && break
+        sleep 1
+    done
+    curl -sN --max-time 3 "http://localhost:${DASHBOARD_PORT}/api/events" 2>/dev/null \
+        | awk '/^event: catchup/ { getline; sub(/^data: /, ""); print; exit }' > "$L6_RESULTS/dashboard-final.json" || true
+    for _ in $(seq 1 30); do kill -0 "$L6_PROBE_PID" 2>/dev/null || break; sleep 1; done
+    kill "$L6_PROBE_PID" 2>/dev/null; wait "$L6_PROBE_PID" 2>/dev/null; L6_PROBE_PID=
+    for _ in $(seq 1 60); do
+        [[ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null)" == "true" ]] || break
+        sleep 1
+    done
+    in_image /scripts/perf/jmeter-aggregate.groovy /results/errors/results.jtl "$L6_CHILDREN" \
+        > "$L6_RESULTS/jmeter-aggregate.json" 2> "$L6_RESULTS/jmeter-aggregate.err" || true
+    docker_run run --rm -v "$(docker_host_path "$L6_RESULTS"):/results" "$IMAGE_NAME" \
+        -g /results/results.jtl -o /results/jmeter-report -j /results/jmeter-report.log "${L6_ARGS[@]}" \
+        > "$L6_RESULTS/jmeter-report.out" 2>&1 || true
+else
+    l6_ok=0
+    echo "--- container log tail ---"; docker logs --tail 30 "$CONTAINER_NAME" 2>&1 || true
+fi
+docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+
+# --- D23: the errors = the failed rows of the JTL, on the errors run and the other two ---
+# --l6-require on the errors run: a run that lacks a kind of error it was built to hold fails,
+# so it cannot quietly stop showing a rule. The plain and verdicts runs hold fewer kinds, so
+# there L6 judges what they have. Failed lines that a candidate names (`known`) stay counted.
+L6_SUITE_ARGS=(--scope "gate errors run" --version "$suite_version")
+if [[ $l6_ok -ne 1 || ! -s "$L6_RESULTS/sse.ndjson" || ! -s "$L6_RESULTS/jmeter-aggregate.json" ]]; then
+    record D23 "L6: every error count and record = the failed rows of the JTL" FAIL \
+        "no recording or no output of JMeter's calculator (see $L6_RESULTS)"
+else
+    d23="$(node "$LID_SUITE" "$L6_RESULTS" --families L6 --children "$L6_CHILDREN" --error-limit "$L6_LIMIT" --l6-require \
+        "${L6_SUITE_ARGS[@]}" --out "$L6_RESULTS/lid-suite" 2>&1)"
+    d23_rc=$?
+    d23_plain="$(node "$LID_SUITE" "$DOCKER_RESULTS" --families L6 --children "$SMOKE_CHILDREN" \
+        --scope "gate plain run" --version "$suite_version" --out "$DOCKER_RESULTS/lid-suite-l6" 2>&1)"
+    d23_plain_rc=$?
+    d23_verdicts="$(node "$LID_SUITE" "$L5_RESULTS" --families L6 --children "$SMOKE_CHILDREN" \
+        --scope "gate verdicts run" --version "$suite_version" --out "$L5_RESULTS/lid-suite-l6" 2>&1)"
+    d23_verdicts_rc=$?
+    printf '%s\n%s\n%s\n' "$d23" "$d23_plain" "$d23_verdicts" | sed 's/^/  /'
+    d23_scope="$(printf '%s\n%s\n%s\n' "$d23" "$d23_plain" "$d23_verdicts" | sed -n 's/^lid suite gate \([a-z]*\) run: \([0-9]*\) checks.*/\2 on the \1 run/p' | paste -sd, - | sed 's/,/, /g')"
+    if [[ $d23_rc -eq 0 && $d23_plain_rc -eq 0 && $d23_verdicts_rc -eq 0 ]]; then
+        record D23 "L6: every error count and record = the failed rows of the JTL (${d23_scope})" PASS
+    else
+        record D23 "L6: every error count and record = the failed rows of the JTL" FAIL \
+            "$(printf '%s\n%s\n%s\n' "$d23" "$d23_plain" "$d23_verdicts" | grep -m1 -E '^  (fail|checker-error) |lid suite: ' | sed 's/^ *//')"
+    fi
+fi
+
+# --- D24: L6 catches a wrong recording ---
+# The errors run's recording with one count by code and one live count by sampler raised, the
+# oldest record dropped, the two newest swapped and one record's time moved: L6 must fail it,
+# or D23's PASS would say nothing.
+if [[ $l6_ok -ne 1 || ! -s "$L6_RESULTS/sse.ndjson" ]]; then
+    record D24 "L6 fails a recording with two counts, the records and a time changed" FAIL "no recording"
+else
+    d24="$(node "$LID_SUITE" "$L6_RESULTS" --families L6 --children "$L6_CHILDREN" --error-limit "$L6_LIMIT" \
+        "${L6_SUITE_ARGS[@]}" --mutant --out "$L6_RESULTS/lid-suite-mutant" 2>&1)"
+    d24_rc=$?
+    if [[ $d24_rc -eq 0 ]]; then
+        record D24 "L6 fails a recording with two counts, the records and a time changed" PASS
+    else
+        record D24 "L6 fails a recording with two counts, the records and a time changed" FAIL \
+            "$(grep -m1 '^mutant:' <<< "$d24" || tail -1 <<< "$d24")"
     fi
 fi
 

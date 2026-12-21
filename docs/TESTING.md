@@ -106,7 +106,7 @@ mvn test -Dtest=DashboardServerTest                # one class
 cd tests/playwright && npm run test:smoke          # ~7s
 cd tests/playwright && npm test                    # ~27s
 cd tests/playwright && npx playwright test live-updates.spec.js
-bash scripts/run-docker-tests.sh                   # D1-D22, ~4.5m
+bash scripts/run-docker-tests.sh                   # D1-D24, ~5m
 ./scripts/test-release.sh                          # the release check, ~5m
 cd tests/playwright && PW_BROWSERS=firefox,webkit npx playwright test --grep @smoke
 ```
@@ -147,7 +147,7 @@ drift had three different totals in three files. Everything else links here.
 | Java, full (regression) | 261 across 12 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
 | Playwright full | 210 across 25 specs | `npm test` |
-| Docker E2E | 29 checks, D1–D22 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
+| Docker E2E | 31 checks, D1–D24 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | **Total automated** | **531** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
@@ -223,7 +223,7 @@ If you add tests, update this table and nothing else.
   fixed runs and on seeded random ones.
 - **Docker E2E** (`scripts/run-docker-tests.sh`) — the only layer with real
   JMeter and the real jar: runs `docker-smoke-test.jmx` in a container and
-  asserts D1–D22 against the live dashboard.
+  asserts D1–D24 against the live dashboard.
   - **The plan:** two thread groups simulate an API. A third feeds the paths a
     real run has to get right:
     - a transaction that generates a parent sample, so its steps arrive as
@@ -372,6 +372,33 @@ If you add tests, update this table and nothing else.
       neither.
   - **D22** gives L5 the same recording with one final verdict, one live verdict, the
     final Apdex and the thresholds changed, and one row left out: L5 must fail it.
+  - **D23** runs a fourth container run, `test-plans/suite-l6-errors.jmx`, with a record
+    limit of 20 (`-Jlive.dashboard.error.samples.max=20`), and the suite's family L6
+    (`scripts/suite/l6-errors.mjs`) on it, and on the plain and verdicts runs too. The plan
+    starts JMeter's own HTTP Mirror Server inside the same JMeter and fails every way the
+    Errors tab must show: HTTP error statuses, a failed assertion on a 200, a refused
+    connection (a non-HTTP code), a script failure with no code, failed steps of both kinds
+    of transaction; 30 failed rows, more than the limit.
+    - The counts by response code and by sampler, in the final update, the catch-up after
+      the end and `dashboard-final.json`, against the failed rows of the JTL; by sampler
+      also against JMeter's calculator and the HTML report's `statistics.json`; each live
+      update's counts between two bounds made from the JTL, as L2 makes them.
+    - The sums written down beside Total Errors: by sampler = Total Errors + the failed
+      steps; by code = by sampler - the failures with no response code.
+    - The records: as many as the failed rows up to the limit; the newest failed rows,
+      newest first, in the JTL's order (one thread; a run with several threads as a set);
+      times newest first, each between its sample's end and the update that carried it;
+      each live update's list a run of the newest failed rows so far.
+    - `--l6-require` fails the run if it stops holding a kind of error or stops passing the
+      limit.
+    - Two known differences stay failed lines marked `known`, as in D19: C-0111 (the counts
+      by code against the HTML report's Errors table: a failed step counted again under its
+      transaction, a failed assertion under 200, no slice for a failure without a code) and
+      C-0112 (a record's time is the moment it reached LID, not the sample's time in the
+      JTL; Decision 11, question 3 of the master test plan).
+  - **D24** gives L6 the errors run's recording with one count by code and one live count
+    by sampler raised, the oldest record dropped, the two newest swapped and one record's
+    time moved: L6 must fail it.
   - **The suite on a run of your own.** `scripts/suite/run-local.sh <plan> <out-dir>
     [-Jname=value ...]` runs a small plan in the local JMeter with the stream probe,
     takes the final catch-up and runs JMeter's calculator; then
@@ -385,6 +412,9 @@ If you add tests, update this table and nothing else.
     thresholds picked from that file meet its numbers exactly), and `-Jl5.verdicts=0
     -Jl5.tx=0 -Jl5.http=1 -Jl5.http.port=<port>` (HTTP against JMeter's HTTP Mirror
     Server, with `X-Sleep` and `X-ResponseStatus`).
+    `test-plans/suite-l6-errors.jmx` is the errors plan (`LID_SUITE_CHILDREN='^TX order
+    step '`, then `--families L6 --children '^TX order step ' --error-limit <n>` with the
+    limit the run was given; `-Jl6.loops` and `-Jl6.pace` change its length).
     `test-plans/suite-l3-formats.jmx` is the formats plan: script samplers only, about
     30 s (`-Jl3.seconds=1` and `-Jl3.minutes=1` with `-Jl3.formats=0 -Jl3.steady=0`
     give samples of seconds and of minutes, the latter about 90 s). The states alone
