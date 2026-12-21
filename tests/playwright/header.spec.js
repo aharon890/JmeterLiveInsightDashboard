@@ -103,3 +103,44 @@ test.describe('Header & Global UI', () => {
     await expect(page.locator('#elapsed')).toHaveText(/^00:00:1\d$/);
   });
 });
+
+// docs/Tutorial/08-Live-Features.md "Connection States": the badge reads CONNECTING (grey) and the status
+// "Connecting..." until the stream answers, CONNECTED when it opens, then LIVE and "Running" (green, Stop
+// enabled) once the catch-up of a running test is in. The stream is held back until the first reading, and
+// every change of the badge and the status is recorded from the page's first parse.
+test.describe('Connection states', () => {
+  test('CONNECTING, then CONNECTED, then LIVE with the status Running', async ({ page }) => {
+    let release;
+    const held = new Promise((r) => { release = r; });
+    await page.route('**/api/events', async (route) => { await held; await route.continue(); });
+    await page.addInitScript(() => {
+      window.__states = [];
+      document.addEventListener('DOMContentLoaded', () => {
+        const read = () => {
+          const now = [document.getElementById('liveLabel').textContent, document.getElementById('testStatus').textContent];
+          const last = window.__states[window.__states.length - 1];
+          if (!last || last[0] !== now[0] || last[1] !== now[1]) window.__states.push(now);
+        };
+        read();
+        new MutationObserver(read).observe(document.querySelector('header') || document.body, { subtree: true, childList: true, characterData: true });
+      });
+    });
+    await page.goto('/');
+    await expect(page.locator('#liveLabel')).toHaveText('CONNECTING');
+    await expect(page.locator('#liveIndicator')).toHaveClass(/disconnected/);
+    await expect(page.locator('#testStatus')).toHaveText('Connecting...');
+
+    release();
+    await expect(page.locator('#liveLabel')).toHaveText('LIVE');
+    await expect(page.locator('#liveIndicator')).not.toHaveClass(/disconnected|ended|exploring/);
+    await expect(page.locator('#testStatus')).toHaveText('Running');
+    const green = await page.evaluate(() => {
+      const probe = document.createElement('span'); probe.style.color = 'var(--color-success)'; document.body.appendChild(probe);
+      const want = getComputedStyle(probe).color; probe.remove();
+      return [getComputedStyle(document.getElementById('testStatus')).color, want];
+    });
+    expect(green[0], 'Running in the success colour').toBe(green[1]);
+    await expect(page.locator('#btnStop')).toBeEnabled();
+    expect(await page.evaluate(() => window.__states)).toEqual([['CONNECTING', 'Connecting...'], ['CONNECTED', 'Connecting...'], ['LIVE', 'Running']]);
+  });
+});
