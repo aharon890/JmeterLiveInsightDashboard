@@ -17,7 +17,7 @@ when anything skipped.
 | **Smoke** | while developing, on demand | The page's functions in Node, Java fast tier + shaded jar, Playwright `@smoke` | ~40s |
 | **Regression** | a feature is finished or a bug is fixed | The page's functions in Node, full Java, full Playwright, Docker E2E | ~3.5 min |
 | **Merge gate** | before merging a PR to `master` | Reuses the green regression recorded for the same content; runs it only if there is none | seconds, or ~3.5 min |
-| **Release check** | once per release, by the `_perf_release` skill, or on demand | Release version in pom and docs, the jar check, `@smoke` on Firefox and WebKit, Docker E2E with JMeter on Java 11 | ~5 min |
+| **Release check** | once per release, by the `_perf_release` skill, or on demand | Release version in pom and docs, the jar check, `@smoke` on Firefox and WebKit, Docker E2E with JMeter on Java 11, every `live.dashboard.*` setting in a real JMeter run of the jar (the LID suite's family L8) | ~13 min |
 | **Load plans** | on demand only, by hand | one long `.jmx` at a time | 20 min+ |
 
 ## The flow
@@ -107,7 +107,8 @@ cd tests/playwright && npm run test:smoke          # ~7s
 cd tests/playwright && npm test                    # ~27s
 cd tests/playwright && npx playwright test live-updates.spec.js
 bash scripts/run-docker-tests.sh                   # D1-D24, ~5m
-./scripts/test-release.sh                          # the release check, ~5m
+./scripts/test-release.sh                          # the release check, ~13m
+node scripts/suite/l8-settings.mjs                 # the settings (suite L8) in the local JMeter, ~8m
 cd tests/playwright && PW_BROWSERS=firefox,webkit npx playwright test --grep @smoke
 ```
 
@@ -148,6 +149,7 @@ drift had three different totals in three files. Everything else links here.
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
 | Playwright full | 210 across 25 specs | `npm test` |
 | Docker E2E | 31 checks, D1–D24 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
+| The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
 | **Total automated** | **531** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
@@ -420,6 +422,35 @@ If you add tests, update this table and nothing else.
     give samples of seconds and of minutes, the latter about 90 s). The states alone
     need no JMeter: `node scripts/suite/lid-suite.mjs --families L3 --states
     scripts/suite/l3-states --out <dir>`.
+  - **The settings, family L8** (`scripts/suite/l8-settings.mjs`, layer 5 of the
+    release check). One real JMeter run of `test-plans/suite-l8-settings.jmx` a case: a
+    setting on the element, by `-J`, or both, and the edge values (an interval of 0, 1,
+    999 and 1000, a history of 30 and 90 s, an error limit of 0 and -1, a port, an
+    interval, a history, an idle timeout or an Apdex T that is not a number,
+    `open.browser=yes`, `enabled=no` and `false`, an empty `-J`, a bind address of no
+    interface here or a name that resolves to nothing). The plan's one thread plays a
+    fixed schedule: 9 samplers an iteration with exact response times and designed
+    failures, 24 iterations 40 ms apart (216 rows), or 36 iterations 25 ms apart with
+    `--data-set 2` (324 rows, other error rates and scores); most of a check's numbers
+    come from the run's own results file. A probe reads the start line, the answer
+    codes, `/api/config`, `/api/status`, the catch-up and the port closing, and each
+    check holds one setting's effect to the documented rule. Every check is judged again on a control
+    run without the setting (or with the losing value), which must fail it, or the line
+    is a checker error; `--fault no-effect` judges every case on its control and
+    `--fault known-gone` removes the known differences, and each must turn every check
+    it reaches red. Ports from 47600 (`L8_BASE_PORT`), each bound once before use; the
+    documented 7566 only when 7566-7575 are free; a bind beyond loopback only on a
+    host-only adapter's address (`L8_HOST_ONLY_BIND`), never a LAN address; no browser
+    opens (the `open.browser` cases run headless and record the plugin's attempt). The two
+    distributed cases start a `jmeter-server` on 127.0.0.1 over JMeter's RMI TLS with a
+    key pair made for the run, since without TLS JMeter 5.6.3 listens on every interface.
+    The listener panel is driven headless (`scripts/suite/l8-panel.groovy`), and on
+    Windows two cases go through Windows PowerShell 5.1 to show its `-J` split. A case
+    the machine cannot run is skipped with its reason. `--jar <file>` tests that jar in a
+    copy of JMeter's bin and lib under `<out>/jmeter` (the release check passes the jar it
+    built); `--cases <ids>` (commas, `*` for any text) runs some cases with their
+    controls; `--judge <dir>` judges a run folder again without JMeter. The lines go to
+    `<out>/results.jsonl`.
 
 ## Design notes
 
