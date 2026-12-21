@@ -560,7 +560,8 @@ that don't count, and that wait. Pages opened in a context of their own,
 worker's `browser` fixture wraps `newContext`, and an error there fails the test that was
 running, one raised in a `beforeAll` the first test after it. `page-errors.spec.js` pins
 that as well. Added 2026-12-21 (M-LID-DISPLAY-03): before it, an error planted in the
-snapshot's own code passed all 35 tests of the snapshot specs.
+snapshot's own code passed all 42 tests of the four specs that open a snapshot; 33 of
+them fail on it now.
 
 **Open the dashboard with `openDashboard(page)`** ([`setup/dashboard.js`](../tests/playwright/setup/dashboard.js)),
 not `goto` plus a sleep. It waits until the mock server's catch-up is in the page, about 10 ms.
