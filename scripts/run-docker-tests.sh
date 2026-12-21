@@ -758,6 +758,112 @@ else
 fi
 
 # =============================================================================
+#  Real HTTP samples: connect time, latency, bytes and the rows sub-results make (D25, D26)
+#
+#  Every other plan here has connect time and latency 0, or no sub-results. test-plans/
+#  suite-l2-http.jmx runs real HTTP samples against JMeter's own HTTP Mirror Server, started
+#  inside the same JMeter: a redirect JMeter follows (two hops, two sub-results), one HttpClient
+#  follows (none), a page with three embedded resources (a container and four sub-results), and
+#  a transaction that generates a parent sample around a GET and a second such page (sub-results
+#  two levels deep); two resources fail now and then. Three threads. The LID suite's L1 and L2
+#  hold the totals' bytes to the JTL's top-level rows, every row's connect time and latency to its
+#  rows' Connect and Latency, the hierarchy to how the JTL nests each sub-result, and each update's
+#  bytes and means to what its own count allows; L6 the errors of the sub-results. Runs after D24,
+#  on the same port.
+# =============================================================================
+echo ""
+L2H_PLAN="suite-l2-http.jmx"
+L2H_RESULTS="$DOCKER_RESULTS/http"
+L2H_CHILDREN='^TX checkout step |-[0-9]+$'
+L2H_ARGS=(-Jl2h.threads=3 -Jl2h.loops=10 -Jl2h.pace=200)
+echo "[DOCKER] HTTP: $L2H_PLAN with three threads ..."
+mkdir -p "$L2H_RESULTS"
+rm -rf "$L2H_RESULTS/jmeter-report" "$L2H_RESULTS/lid-suite" "$L2H_RESULTS/lid-suite-fault" "$L2H_RESULTS/lid-suite-mutant"
+rm -f "$L2H_RESULTS/results.jtl" "$L2H_RESULTS/jmeter.log" "$L2H_RESULTS/sse.ndjson" "$L2H_RESULTS/sse-probe.log" \
+    "$L2H_RESULTS/dashboard-final.json" "$L2H_RESULTS/jmeter-aggregate.json" "$L2H_RESULTS/jmeter-aggregate.err" \
+    "$L2H_RESULTS/jmeter-report.log" "$L2H_RESULTS/jmeter-report.out"
+l2h_ok=1
+docker_run run -d --name "$CONTAINER_NAME" \
+    -p "${DASHBOARD_PORT}:7566" \
+    -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR")" \
+    -v "$(docker_host_path "$TEST_PLANS/$L2H_PLAN"):/test/$L2H_PLAN" \
+    -v "$(docker_host_path "$L2H_RESULTS"):/results" \
+    "$IMAGE_NAME" \
+    -n -t "/test/$L2H_PLAN" \
+    -l /results/results.jtl \
+    -j /results/jmeter.log \
+    -Jlive.dashboard.bind=0.0.0.0 \
+    -Jlive.dashboard.open.browser=false \
+    -Jlive.dashboard.idle.timeout=5 \
+    "${L2H_ARGS[@]}" \
+    >/dev/null || { echo "[DOCKER] HTTP container start FAILED" >&2; l2h_ok=0; }
+if [[ $l2h_ok -eq 1 ]] && wait_for_dashboard "$DASHBOARD_PORT" 45; then
+    SSE_PROBE_FULL_SLOTS=1 node "$PROJECT_DIR/scripts/perf/sse-probe.mjs" "http://localhost:${DASHBOARD_PORT}" \
+        "$L2H_RESULTS" 3 2 > "$L2H_RESULTS/sse-probe.log" 2>&1 &
+    L2H_PROBE_PID=$!
+    for _ in $(seq 1 120); do
+        [[ "$(status_field "$DASHBOARD_PORT" testRunning)" == "false" ]] && break
+        sleep 1
+    done
+    curl -sN --max-time 3 "http://localhost:${DASHBOARD_PORT}/api/events" 2>/dev/null \
+        | awk '/^event: catchup/ { getline; sub(/^data: /, ""); print; exit }' > "$L2H_RESULTS/dashboard-final.json" || true
+    for _ in $(seq 1 30); do kill -0 "$L2H_PROBE_PID" 2>/dev/null || break; sleep 1; done
+    kill "$L2H_PROBE_PID" 2>/dev/null; wait "$L2H_PROBE_PID" 2>/dev/null; L2H_PROBE_PID=
+    for _ in $(seq 1 60); do
+        [[ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null)" == "true" ]] || break
+        sleep 1
+    done
+    in_image /scripts/perf/jmeter-aggregate.groovy /results/http/results.jtl "$L2H_CHILDREN" \
+        > "$L2H_RESULTS/jmeter-aggregate.json" 2> "$L2H_RESULTS/jmeter-aggregate.err" || true
+    docker_run run --rm -v "$(docker_host_path "$L2H_RESULTS"):/results" "$IMAGE_NAME" \
+        -g /results/results.jtl -o /results/jmeter-report -j /results/jmeter-report.log "${L2H_ARGS[@]}" \
+        > "$L2H_RESULTS/jmeter-report.out" 2>&1 || true
+else
+    l2h_ok=0
+    echo "--- container log tail ---"; docker logs --tail 30 "$CONTAINER_NAME" 2>&1 || true
+fi
+docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+
+# --- D25: L1, L2 and L6 on real HTTP samples = the JTL and JMeter's calculator ---
+# Failed lines that a candidate names (`known`: C-0111, C-0112 in L6) stay counted, as in D23.
+L2H_SUITE_ARGS=(--children "$L2H_CHILDREN" --scope "gate HTTP run" --version "$suite_version")
+if [[ $l2h_ok -ne 1 || ! -s "$L2H_RESULTS/sse.ndjson" || ! -s "$L2H_RESULTS/jmeter-aggregate.json" ]]; then
+    record D25 "L1, L2 and L6 on real HTTP samples = the JTL and JMeter's calculator" FAIL \
+        "no recording or no output of JMeter's calculator (see $L2H_RESULTS)"
+else
+    d25="$(node "$LID_SUITE" "$L2H_RESULTS" --families L1,L2,L6 "${L2H_SUITE_ARGS[@]}" --out "$L2H_RESULTS/lid-suite" 2>&1)"
+    d25_rc=$?
+    echo "$d25" | sed 's/^/  /'
+    d25_scope="$(sed -n 's/^lid suite gate HTTP run: \([0-9]*\) checks.*/\1 checks/p' <<< "$d25")"
+    if [[ $d25_rc -eq 0 && -n "$d25_scope" ]]; then
+        record D25 "L1, L2 and L6 on real HTTP samples = the JTL and JMeter's calculator (${d25_scope})" PASS
+    else
+        record D25 "L1, L2 and L6 on real HTTP samples = the JTL and JMeter's calculator" FAIL \
+            "$(grep -m1 -E '^  (fail|checker-error) |lid suite: ' <<< "$d25" | sed 's/^ *//')"
+    fi
+fi
+
+# --- D26: the HTTP checks catch a wrong recording ---
+# Ten faults planted in the HTTP run's recording, each on its own check (lid-suite.mjs
+# RECORDING_FAULTS: the final byte totals, a row's connect time and latency, a sub-result row
+# dropped, a wrong parent, and the same four while the run went on, inside the bounds the
+# older checks use), then the gate's mutant (a slot moved, a count raised): every one must fail.
+if [[ $l2h_ok -ne 1 || ! -s "$L2H_RESULTS/sse.ndjson" ]]; then
+    record D26 "L1 and L2 fail the HTTP run's recording with each of 10 planted faults and the mutant" FAIL "no recording"
+else
+    d26="$(node "$LID_SUITE" "$L2H_RESULTS" "${L2H_SUITE_ARGS[@]}" --recording-fault all --out "$L2H_RESULTS/lid-suite-fault" 2>&1)"
+    d26_rc=$?
+    d26m="$(node "$LID_SUITE" "$L2H_RESULTS" "${L2H_SUITE_ARGS[@]}" --mutant --out "$L2H_RESULTS/lid-suite-mutant" 2>&1)"
+    d26m_rc=$?
+    if [[ $d26_rc -eq 0 && $d26m_rc -eq 0 ]]; then
+        record D26 "L1 and L2 fail the HTTP run's recording with each of 10 planted faults and the mutant" PASS
+    else
+        record D26 "L1 and L2 fail the HTTP run's recording with each of 10 planted faults and the mutant" FAIL \
+            "$( (grep -m1 -E '^planted fault:' <<< "$d26"; grep -m1 '^mutant:' <<< "$d26m") | tr '\n' ' ')"
+    fi
+fi
+
+# =============================================================================
 #  Distributed run: 2 engines + controller (D9-D11)
 #
 #  The dashboard lives on the controller, where JMeter hands EACH engine its own

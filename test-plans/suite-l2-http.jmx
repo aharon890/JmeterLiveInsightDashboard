@@ -1,0 +1,298 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="LID suite L1 and L2: real HTTP samples">
+      <stringProp name="TestPlan.comments">The LID suite's families L1 and L2 read this plan's run for what only real HTTP samples carry: connect time, latency, received and sent bytes, and the rows that sub-results make. The thread group runs real HTTP samples against JMeter's own HTTP Mirror Server, which the setUp thread group starts inside this JMeter on a free port (no other process, no network outside 127.0.0.1): a plain GET, a POST whose body (and so the echoed response) grows from 0.5 to 2 KB, a redirect that JMeter follows (the mirror's redirect parameter; Follow Redirects: two sub-results, -0 the 302 and -1 the page it leads to), the same redirect followed by HttpClient (Redirect Automatically: no sub-result), a page with three embedded resources (Retrieve All Embedded Resources, one at a time: a container with -0 the page and -1 to -3 the resources; each resource asks for a 204 with the mirror's status parameter, because JMeter sends the page's body with every embedded request too and the mirror echoes it, so a resource answered with a body would hold the page again and be parsed down to JMeter's frame depth), and a transaction that generates a parent sample around a GET and a second page with two embedded resources (sub-results two levels deep). The mirror answers HTTP/1.0, so every request opens its own connection (Connect is real), and X-Sleep writes the status line before it sleeps (Latency stays well under the elapsed time). l2h.threads (1), l2h.loops (12), l2h.scale (1: the sleeps and body sizes are multiplied by it) and l2h.pace (300 ms after each iteration) shape the run. One embedded resource fails with a 404 in iterations 4, 8 and 12 (app.js, which fails its page too) and one inside the transaction in iterations 6 and 12 (pay.png, which fails its step and the transaction): the error records of real HTTP sub-results, two and three levels deep (family L6). Run it with scripts/suite/run-local.sh, with LID_SUITE_CHILDREN='^TX checkout step |-[0-9]+$' so JMeter's live view leaves the sub-results out.</stringProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments">
+        <collectionProp name="Arguments.arguments"/>
+      </elementProp>
+      <boolProp name="TestPlan.functional_mode">false</boolProp>
+      <boolProp name="TestPlan.serialize_threadgroups">false</boolProp>
+    </TestPlan>
+    <hashTree>
+      <com.jmeterinsight.livedashboard.plugin.LiveDashboardListener guiclass="com.jmeterinsight.livedashboard.plugin.LiveDashboardListenerGui" testclass="com.jmeterinsight.livedashboard.plugin.LiveDashboardListener" testname="Live Insight Dashboard">
+        <boolProp name="ResultCollector.error_logging">false</boolProp>
+        <stringProp name="live.dashboard.port"></stringProp>
+        <stringProp name="live.dashboard.bind"></stringProp>
+        <stringProp name="live.dashboard.open.browser"></stringProp>
+        <stringProp name="live.dashboard.update.interval">2</stringProp>
+        <stringProp name="live.dashboard.window.max">3600</stringProp>
+        <stringProp name="live.dashboard.hide.patterns"></stringProp>
+        <stringProp name="live.dashboard.sla.default.p95"></stringProp>
+        <stringProp name="live.dashboard.sla.default.errorRate"></stringProp>
+      </com.jmeterinsight.livedashboard.plugin.LiveDashboardListener>
+      <hashTree/>
+      <SetupThreadGroup guiclass="SetupThreadGroupGui" testclass="SetupThreadGroup" testname="Start the mirror server">
+        <stringProp name="ThreadGroup.num_threads">1</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">stoptest</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </SetupThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Start JMeter's HTTP Mirror Server">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// JMeter's own HTTP Mirror Server, inside this JMeter, on a free port (or l2h.port), found by
+// opening a socket on port 0 and closing it. The sample is ignored: no listener, the dashboard
+// included, sees it. The server stops in the tearDown thread group.
+int port = (props.getProperty('l2h.port') ?: '0') as int
+if (port == 0) {
+    def s = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName('127.0.0.1'))
+    port = s.getLocalPort(); s.close()
+}
+def server = new org.apache.jmeter.protocol.http.control.HttpMirrorServer(port)
+server.setDaemon(true)
+server.start()
+boolean up = false
+for (int k = 0; k &lt; 100 &amp;&amp; !up; k++) {
+    try { new java.net.Socket('127.0.0.1', port).close(); up = true } catch (Exception e) { Thread.sleep(50) }
+}
+if (!up) throw new IllegalStateException('the mirror server did not start on port ' + port + ': ' + server.getException())
+props.setProperty('l2h.port', String.valueOf(port))
+props.put('l2h.server', server)
+log.info('L2 HTTP: JMeter HTTP Mirror Server on 127.0.0.1:' + port)
+SampleResult.setIgnore()
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+      </hashTree>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="HTTP">
+        <stringProp name="ThreadGroup.num_threads">${__P(l2h.threads,1)}</stringProp>
+        <intProp name="ThreadGroup.ramp_time">1</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">${__P(l2h.loops,12)}</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <ConfigTestElement guiclass="HttpDefaultsGui" testclass="ConfigTestElement" testname="The mirror server">
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments">
+            <collectionProp name="Arguments.arguments"/>
+          </elementProp>
+          <stringProp name="HTTPSampler.domain">127.0.0.1</stringProp>
+          <stringProp name="HTTPSampler.port">${__P(l2h.port)}</stringProp>
+          <stringProp name="HTTPSampler.protocol">http</stringProp>
+          <stringProp name="HTTPSampler.connect_timeout">5000</stringProp>
+          <stringProp name="HTTPSampler.response_timeout">10000</stringProp>
+        </ConfigTestElement>
+        <hashTree/>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="GET plain">
+          <stringProp name="HTTPSampler.path">/plain</stringProp>
+          <stringProp name="HTTPSampler.method">GET</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="40, 60 or 80 ms, times l2h.scale">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">X-Sleep</stringProp>
+                <stringProp name="Header.value">${__groovy(((vars.getIteration() % 3) * 20 + 40) * (props.getProperty('l2h.scale') ?: '1').toInteger())}</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>
+        </hashTree>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="POST body">
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">${__groovy('a' * (512 * (vars.getIteration() % 4 + 1) * (props.getProperty('l2h.scale') ?: '1').toInteger()))}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+          <stringProp name="HTTPSampler.path">/post</stringProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="25 ms, times l2h.scale">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">X-Sleep</stringProp>
+                <stringProp name="Header.value">${__groovy(25 * (props.getProperty('l2h.scale') ?: '1').toInteger())}</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>
+        </hashTree>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="GET redirect followed">
+          <stringProp name="HTTPSampler.path">/redirect-followed?redirect=/landing-followed</stringProp>
+          <stringProp name="HTTPSampler.method">GET</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <boolProp name="HTTPSampler.auto_redirects">false</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="30 ms each hop, times l2h.scale">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">X-Sleep</stringProp>
+                <stringProp name="Header.value">${__groovy(30 * (props.getProperty('l2h.scale') ?: '1').toInteger())}</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>
+        </hashTree>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="GET redirect automatic">
+          <stringProp name="HTTPSampler.path">/redirect-automatic?redirect=/landing-automatic</stringProp>
+          <stringProp name="HTTPSampler.method">GET</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">false</boolProp>
+          <boolProp name="HTTPSampler.auto_redirects">true</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="30 ms each hop, times l2h.scale">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">X-Sleep</stringProp>
+                <stringProp name="Header.value">${__groovy(30 * (props.getProperty('l2h.scale') ?: '1').toInteger())}</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>
+        </hashTree>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="POST page with resources">
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">&lt;html&gt;&lt;head&gt;&lt;link rel="stylesheet" href="/res/site.css?status=204%20No%20Content"&gt;&lt;/head&gt;&lt;body&gt;&lt;img src="/res/logo.png?status=204%20No%20Content"&gt;&lt;script src="/res/app.js?status=${__groovy(vars.getIteration() % 4 == 0 ? '404%20Not%20Found' : '204%20No%20Content')}"&gt;&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+          <stringProp name="HTTPSampler.path">/page</stringProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <boolProp name="HTTPSampler.image_parser">true</boolProp>
+          <boolProp name="HTTPSampler.concurrentDwn">false</boolProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="text/html, 20 ms, times l2h.scale">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">X-SetHeaders</stringProp>
+                <stringProp name="Header.value">Content-Type: text/html; charset=UTF-8</stringProp>
+              </elementProp>
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">X-Sleep</stringProp>
+                <stringProp name="Header.value">${__groovy(20 * (props.getProperty('l2h.scale') ?: '1').toInteger())}</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>
+        </hashTree>
+        <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="TX checkout">
+          <boolProp name="TransactionController.parent">true</boolProp>
+          <boolProp name="TransactionController.includeTimers">false</boolProp>
+        </TransactionController>
+        <hashTree>
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="TX checkout step cart">
+            <stringProp name="HTTPSampler.path">/checkout/cart</stringProp>
+            <stringProp name="HTTPSampler.method">GET</stringProp>
+            <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+            <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          </HTTPSamplerProxy>
+          <hashTree>
+            <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="60 ms, times l2h.scale">
+              <collectionProp name="HeaderManager.headers">
+                <elementProp name="" elementType="Header">
+                  <stringProp name="Header.name">X-Sleep</stringProp>
+                  <stringProp name="Header.value">${__groovy(60 * (props.getProperty('l2h.scale') ?: '1').toInteger())}</stringProp>
+                </elementProp>
+              </collectionProp>
+            </HeaderManager>
+            <hashTree/>
+          </hashTree>
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="TX checkout step page">
+            <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+            <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+              <collectionProp name="Arguments.arguments">
+                <elementProp name="" elementType="HTTPArgument">
+                  <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                  <stringProp name="Argument.value">&lt;html&gt;&lt;head&gt;&lt;link rel="stylesheet" href="/res/checkout.css?status=204%20No%20Content"&gt;&lt;/head&gt;&lt;body&gt;&lt;img src="/res/pay.png?status=${__groovy(vars.getIteration() % 6 == 0 ? '404%20Not%20Found' : '204%20No%20Content')}"&gt;&lt;/body&gt;&lt;/html&gt;</stringProp>
+                  <stringProp name="Argument.metadata">=</stringProp>
+                </elementProp>
+              </collectionProp>
+            </elementProp>
+            <stringProp name="HTTPSampler.path">/checkout/page</stringProp>
+            <stringProp name="HTTPSampler.method">POST</stringProp>
+            <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+            <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+            <boolProp name="HTTPSampler.image_parser">true</boolProp>
+            <boolProp name="HTTPSampler.concurrentDwn">false</boolProp>
+          </HTTPSamplerProxy>
+          <hashTree>
+            <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="text/html, 15 ms, times l2h.scale">
+              <collectionProp name="HeaderManager.headers">
+                <elementProp name="" elementType="Header">
+                  <stringProp name="Header.name">X-SetHeaders</stringProp>
+                  <stringProp name="Header.value">Content-Type: text/html; charset=UTF-8</stringProp>
+                </elementProp>
+                <elementProp name="" elementType="Header">
+                  <stringProp name="Header.name">X-Sleep</stringProp>
+                  <stringProp name="Header.value">${__groovy(15 * (props.getProperty('l2h.scale') ?: '1').toInteger())}</stringProp>
+                </elementProp>
+              </collectionProp>
+            </HeaderManager>
+            <hashTree/>
+          </hashTree>
+        </hashTree>
+        <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Pace">
+          <intProp name="ActionProcessor.action">1</intProp>
+          <intProp name="ActionProcessor.target">0</intProp>
+          <stringProp name="ActionProcessor.duration">${__P(l2h.pace,300)}</stringProp>
+        </TestAction>
+        <hashTree/>
+      </hashTree>
+      <PostThreadGroup guiclass="PostThreadGroupGui" testclass="PostThreadGroup" testname="Stop the mirror server">
+        <stringProp name="ThreadGroup.num_threads">1</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </PostThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Stop JMeter's HTTP Mirror Server">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">def server = props.get('l2h.server')
+if (server != null) { server.stopServer(); props.remove('l2h.server') }
+SampleResult.setIgnore()
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+      </hashTree>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>
+<!-- made with love for performance testing -->
