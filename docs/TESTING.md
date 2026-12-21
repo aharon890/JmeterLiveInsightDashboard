@@ -150,18 +150,18 @@ drift had three different totals in three files. Everything else links here.
 | Java, fast tier (smoke) | 255 | `mvn test -DexcludedGroups=slow` |
 | Java, full (regression) | 261 across 12 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
-| Playwright full | 234 across 25 specs | `npm test` |
+| Playwright full | 235 across 25 specs | `npm test` |
 | Docker E2E | 33 checks, D1–D26 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
 | The life of a run, LID suite L7 (release check) | 52 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
 | What the charts draw, LID suite L3 charts (release check) | 29 checks (LID-L3-062 to -090) over every line of the six charts at every metric and granularity, about 2,700 result lines a run (one real JMeter run; the page in headless Chromium, three tabs, two time zones); 2 data sets (`--data-set 2`); 20 planted page faults and 5 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l3-charts.mjs` |
 | The exported snapshot, LID suite L4 (release check) | 37 checks (LID-L4-001 to -037) over every card, cell, CSV line, error row, chart line, tooltip and label of the exported file against the page, about 1,400 result lines a run (one real JMeter run; the page and the file in headless Chromium; five exports: paused mid-run and four page states after the end); 2 data sets (`--data-set 2`); 33 planted page faults and 2 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l4-snapshot.mjs` |
-| **Total automated** | **555** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **556** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged); `StartLineContractTest` (4) added
 2026-12-21, and `SlaRuleTableTest` (71) with one test of the SLA thresholds in
-`LiveDashboardListenerConfigTest` the same day; Playwright 213 to 234 the same day
+`LiveDashboardListenerConfigTest` the same day; Playwright 213 to 235 the same day
 (the controls with no direct check before: the colour picker, Save PNG, dragging a card,
 the errors CSV, Copy Summary's values, the SLA notification's text, the connection states,
 the saved preferences after a reload and the steps of Auto). Rather than trusting the table,

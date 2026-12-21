@@ -1,6 +1,7 @@
 // @ts-check
 const { test, expect } = require('./fixtures');
 const { openDashboard } = require('./setup/dashboard');
+const { runCatchup } = require('./setup/run-data');
 
 test.describe('Header & Global UI', () => {
   test.beforeEach(async ({ page }) => {
@@ -107,9 +108,12 @@ test.describe('Header & Global UI', () => {
 // docs/Tutorial/08-Live-Features.md "Connection States": the badge reads CONNECTING (grey) and the status
 // "Connecting..." until the stream answers, CONNECTED when it opens, then LIVE and "Running" (green, Stop
 // enabled) once the catch-up of a running test is in. The stream is held back until the first reading, and
-// every change of the badge and the status is recorded from the page's first parse.
+// every change of the badge and the status is recorded from the page's first parse. Two data sets: the
+// fixture, and a running run of setup/run-data.js served as the first catch-up.
 test.describe('Connection states', () => {
-  test('CONNECTING, then CONNECTED, then LIVE with the status Running', async ({ page }) => {
+  for (const [data, catchup, samples] of [['the fixture', null, '500'], ['run-data.js, running', runCatchup({ running: true, endedAgoMs: 0 }), '3,276']]) {
+  test(`CONNECTING, then CONNECTED, then LIVE with the status Running (${data})`, async ({ page }) => {
+    if (catchup) await page.request.post('/test/next-connect-catchup', { data: catchup });
     let release;
     const held = new Promise((r) => { release = r; });
     await page.route('**/api/events', async (route) => { await held; await route.continue(); });
@@ -142,5 +146,7 @@ test.describe('Connection states', () => {
     expect(green[0], 'Running in the success colour').toBe(green[1]);
     await expect(page.locator('#btnStop')).toBeEnabled();
     expect(await page.evaluate(() => window.__states)).toEqual([['CONNECTING', 'Connecting...'], ['CONNECTED', 'Connecting...'], ['LIVE', 'Running']]);
+    await expect(page.locator('#valSamples'), 'the run of this data set').toHaveText(samples);
   });
+  }
 });
