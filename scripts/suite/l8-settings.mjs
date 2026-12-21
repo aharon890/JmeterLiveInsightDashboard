@@ -109,10 +109,10 @@ function javaExe() {
 // --jar: a copy of JMeter's bin and lib under <out>/jmeter, its lib/ext holding the given jar in place of
 // any jmeter-live-dashboard jar, so the jar just built is the one tested and the JMeter it came from is
 // never changed. Made again only when the jar differs.
-function privateHome(home, jar) {
-  if (!fs.existsSync(jar)) { console.error(`l8: no jar at ${jar}`); process.exit(2); }
-  const dest = path.join(outDir, 'jmeter');
-  const stamp = path.join(dest, 'l8-jar.sha256');
+// dest and tag let family L7 (l7-lifecycle.mjs) make its own copy the same way.
+function privateHome(home, jar, dest = path.join(outDir, 'jmeter'), tag = 'l8') {
+  if (!fs.existsSync(jar)) { console.error(`${tag}: no jar at ${jar}`); process.exit(2); }
+  const stamp = path.join(dest, `${tag}-jar.sha256`);
   const sha = crypto.createHash('sha256').update(fs.readFileSync(jar)).digest('hex');
   if (!(fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === sha)) {
     fs.rmSync(dest, { recursive: true, force: true });
@@ -124,7 +124,7 @@ function privateHome(home, jar) {
     fs.copyFileSync(jar, path.join(dest, 'lib', 'ext', path.basename(jar)));
     fs.writeFileSync(stamp, sha);
   }
-  console.log(`[l8] testing ${path.basename(jar)} (sha256 ${sha.slice(0, 12)}) in a copy of ${home}`);
+  console.log(`[${tag}] testing ${path.basename(jar)} (sha256 ${sha.slice(0, 12)}) in a copy of ${home}`);
   return dest;
 }
 
@@ -937,6 +937,8 @@ async function main() {
   }
   process.exit(lines.some((l) => (l.status === 'fail' && !l.known) || l.status === 'checker-error') ? 1 : 0);
 }
-export { L8_DEF, CASES, CHECKS };
+// The helpers family L7 (l7-lifecycle.mjs) shares: finding JMeter and Java, a copy of JMeter with a given jar,
+// ports, requests, the catch-up, a results file. Given their folder, they read no option of this script.
+export { L8_DEF, CASES, CHECKS, jmeterHome, javaExe, privateHome, tcpOpen, canBind, freeRange, request, catchup, decodeCatchup, parseCsv, logTime };
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
 // made with love for performance testing

@@ -17,7 +17,7 @@ when anything skipped.
 | **Smoke** | while developing, on demand | The page's functions in Node, Java fast tier + shaded jar, Playwright `@smoke` | ~40s |
 | **Regression** | a feature is finished or a bug is fixed | The page's functions in Node, full Java, full Playwright, Docker E2E | ~3.5 min |
 | **Merge gate** | before merging a PR to `master` | Reuses the green regression recorded for the same content; runs it only if there is none | seconds, or ~3.5 min |
-| **Release check** | once per release, by the `_perf_release` skill, or on demand | Release version in pom and docs, the jar check, `@smoke` on Firefox and WebKit, Docker E2E with JMeter on Java 11, every `live.dashboard.*` setting in a real JMeter run of the jar (the LID suite's family L8) | ~13 min |
+| **Release check** | once per release, by the `_perf_release` skill, or on demand | Release version in pom and docs, the jar check, `@smoke` on Firefox and WebKit, Docker E2E with JMeter on Java 11, every `live.dashboard.*` setting in a real JMeter run of the jar (the LID suite's family L8), the life of a run in a real JMeter with the real page (family L7) | ~17 min |
 | **Load plans** | on demand only, by hand | one long `.jmx` at a time | 20 min+ |
 
 ## The flow
@@ -107,8 +107,9 @@ cd tests/playwright && npm run test:smoke          # ~7s
 cd tests/playwright && npm test                    # ~27s
 cd tests/playwright && npx playwright test live-updates.spec.js
 bash scripts/run-docker-tests.sh                   # D1-D24, ~5m
-./scripts/test-release.sh                          # the release check, ~13m
+./scripts/test-release.sh                          # the release check, ~17m
 node scripts/suite/l8-settings.mjs                 # the settings (suite L8) in the local JMeter, ~8m
+node scripts/suite/l7-lifecycle.mjs                # the life of a run (suite L7) in the local JMeter, ~4m
 cd tests/playwright && PW_BROWSERS=firefox,webkit npx playwright test --grep @smoke
 ```
 
@@ -150,6 +151,7 @@ drift had three different totals in three files. Everything else links here.
 | Playwright full | 210 across 25 specs | `npm test` |
 | Docker E2E | 31 checks, D1–D24 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
+| The life of a run, LID suite L7 (release check) | 52 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
 | **Total automated** | **531** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
@@ -451,6 +453,31 @@ If you add tests, update this table and nothing else.
     built); `--cases <ids>` (commas, `*` for any text) runs some cases with their
     controls; `--judge <dir>` judges a run folder again without JMeter. The lines go to
     `<out>/results.jsonl`.
+  - **The life of a run, family L7** (`scripts/suite/l7-lifecycle.mjs`, layer 6 of the
+    release check). Each case is one state of a run reached with a real JMeter, mostly
+    non-GUI runs of L8's plan (`test-plans/suite-l8-settings.jmx`), and, where a page
+    belongs to the state, the real page the real server served, in headless Chromium
+    (tests/playwright's own Playwright): the start line on the default bind, 127.0.0.1,
+    `::1` and with an access link, read with the expressions perf hub and the test beds
+    use (`src/test/resources/contracts/start-line/readers.json`), and the address it
+    prints requested; two JMeter at once on one port (the second moves on, each counts
+    its own run, one's stop token is refused by the other); ten ports taken (no
+    dashboard, the run unharmed) and nine; Stop Test and Shutdown pressed in the page
+    with its token (the confirm dismissed, then accepted); a JMeter killed outright with
+    a page attached, then a new JMeter on the same port; a second run in the same JMeter
+    (JMeter's engine twice in one JVM, as the GUI's Start does:
+    `scripts/suite/l7-two-runs.groovy`); and the idle timeout with a tab. An observer in
+    the page records every change of the badge, the status, the buttons, the notices
+    and Total Samples, with its time; the checks hold them, jmeter.log, the results files
+    and when each process ended to the docs and to predictions written before the first
+    run. Every check is judged again on a control case where the state was not reached,
+    which must fail it. `--fault no-effect`, `--fault known-gone`, `--data-set 2` (another
+    pace, size, and moment for Stop, Shutdown and the kill), `--cases`, `--judge` and
+    `--jar` work as in L8; a known difference that is a race passes, with a note, on a
+    run where the race went the right way. Ports from 48600 (`L7_BASE_PORT`), twenty a
+    case, loopback only; no window opens. It imports L8's helpers (finding JMeter and
+    Java, the copy of JMeter with a jar, ports, requests, the catch-up, the results file)
+    rather than keeping a copy of them.
 
 ## Design notes
 
