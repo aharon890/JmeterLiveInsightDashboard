@@ -17,7 +17,7 @@ when anything skipped.
 | **Smoke** | while developing, on demand | The page's functions in Node, Java fast tier + shaded jar, Playwright `@smoke` | ~40s |
 | **Regression** | a feature is finished or a bug is fixed | The page's functions in Node, full Java, full Playwright, Docker E2E | ~3.5 min |
 | **Merge gate** | before merging a PR to `master` | Reuses the green regression recorded for the same content; runs it only if there is none | seconds, or ~3.5 min |
-| **Release check** | once per release, by the `_perf_release` skill, or on demand | Release version in pom and docs, the jar check, `@smoke` on Firefox and WebKit, Docker E2E with JMeter on Java 11, every `live.dashboard.*` setting in a real JMeter run of the jar (the LID suite's family L8), the life of a run in a real JMeter with the real page (family L7) | ~17 min |
+| **Release check** | once per release, by the `_perf_release` skill, or on demand | Release version in pom and docs, the jar check, `@smoke` on Firefox and WebKit, Docker E2E with JMeter on Java 11, every `live.dashboard.*` setting in a real JMeter run of the jar (the LID suite's family L8), the life of a run in a real JMeter with the real page (family L7), what the six charts draw in a real JMeter run (family L3, charts) | ~27 min |
 | **Load plans** | on demand only, by hand | one long `.jmx` at a time | 20 min+ |
 
 ## The flow
@@ -107,9 +107,10 @@ cd tests/playwright && npm run test:smoke          # ~7s
 cd tests/playwright && npm test                    # ~27s
 cd tests/playwright && npx playwright test live-updates.spec.js
 bash scripts/run-docker-tests.sh                   # D1-D24, ~5m
-./scripts/test-release.sh                          # the release check, ~17m
+./scripts/test-release.sh                          # the release check, ~27m
 node scripts/suite/l8-settings.mjs                 # the settings (suite L8) in the local JMeter, ~8m
 node scripts/suite/l7-lifecycle.mjs                # the life of a run (suite L7) in the local JMeter, ~4m
+node scripts/suite/l3-charts.mjs                   # what the charts draw (suite L3, charts) in the local JMeter, ~4-5m a data set
 cd tests/playwright && PW_BROWSERS=firefox,webkit npx playwright test --grep @smoke
 ```
 
@@ -152,6 +153,7 @@ drift had three different totals in three files. Everything else links here.
 | Docker E2E | 31 checks, D1–D24 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
 | The life of a run, LID suite L7 (release check) | 52 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
+| What the charts draw, LID suite L3 charts (release check) | 29 checks (LID-L3-062 to -090) over every line of the six charts at every metric and granularity, about 2,700 result lines a run (one real JMeter run; the page in headless Chromium, three tabs, two time zones); 2 data sets (`--data-set 2`); 20 planted page faults and 5 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l3-charts.mjs` |
 | **Total automated** | **531** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
@@ -478,6 +480,32 @@ If you add tests, update this table and nothing else.
     case, loopback only; no window opens. It imports L8's helpers (finding JMeter and
     Java, the copy of JMeter with a jar, ports, requests, the catch-up, the results file)
     rather than keeping a copy of them.
+  - **What the charts draw, family L3 charts** (`scripts/suite/l3-charts.mjs`, layer 7 of
+    the release check). One real JMeter run of `test-plans/suite-l3-charts.jmx`: real HTTP
+    against JMeter's own HTTP Mirror Server, started inside the same JMeter, with delays,
+    random bodies, keep-alive off on two samplers (a connect time on every sample), a
+    sampler that fails part of the time, a sparse one and a second thread group that joins
+    late. The real page is read in headless Chromium: a tab opened before the first sample
+    (every chart drawn while the run goes on, and the time of every update), a tab opened
+    in the middle of the run (its catch-up and the update after it), and after the end
+    that tab and a new one in another time zone, at every granularity and, for the two
+    response time charts, every metric, in Clock and in Elapsed. Each line's points are
+    held to JMeter's own calculator per clock period over the results file
+    (`scripts/lib/jmeter-buckets.groovy`, at 2, 6, 10, 30 and 60 s), in the documented
+    rules (rates over the period's length, means weighted by samples, the 2 s percentiles
+    averaged by samples at 6, 10 and 30 s, the closed minute's own at 1m); then the lines
+    drawn and their styles, the SLA lines and whether they lie inside the chart, the
+    legend's texts, the X axis labels in the browser's own zone and since the start, the Y
+    axis units, the tooltips' rows in the documented formats, and the live points: equal
+    to the final numbers, never redrawn, arriving every 2 s. `--data-set 2` has other
+    threads, pace, failures and zones, a sampler name over 30 characters, and a P95
+    threshold above every point. `--plant <page fault>[,...]` reads the page with one
+    planted display bug at a time, on the mock server with the run's own final catch-up
+    (`none` is the control); `--plant known-gone`, `oracle-shifted` (JMeter's periods one
+    slot later), `oracle-incomplete`, `start-late` and `live-tampered` change what is
+    judged and must turn their checks red. `--judge <dir>` judges a run folder
+    again; `--jar` works as in L8. Ports from 45000 (`L3C_BASE_PORT`), loopback only; no
+    window opens.
 
 ## Design notes
 
