@@ -72,6 +72,12 @@ function summarise(ev, raw, t, phase, wire) {
     }
     rec.knownSamplers = (d.knownSamplers || []).length;
     rec.recentErrors = (d.recentErrors || []).length;
+    // The error records and the counts by code and by sampler ride on the newest message of a
+    // flush only, like the SLA verdicts. With SSE_PROBE_FULL_SLOTS=1 every update that has them
+    // keeps them whole (the LID suite's family L6 holds each one to the JTL): the records as
+    // recentErrorList, beside the count recentErrors has always been.
+    if (fullSlots && d.recentErrors) rec.recentErrorList = d.recentErrors;
+    if (fullSlots && d.errorSummary) rec.errorSummary = d.errorSummary;
     const checkpoint = t - lastCheckpoint >= checkpointMs || d.testRunning === false;
     if (checkpoint) {
       rec.samplerStats = d.samplerStats;
@@ -93,6 +99,7 @@ function summarise(ev, raw, t, phase, wire) {
     rec.maxRetentionMs = d.maxRetentionMs;
     if (fullSlots) {
       rec.interval = d.interval;
+      rec.recentErrorList = d.recentErrors || [];
       rec.recentBuckets = (d.recentBuckets || []).map((b) => ({ ts: b.timestamp, overall: b.overall, samplers: b.samplers }));
     }
   } else if (ev === 'event') {
