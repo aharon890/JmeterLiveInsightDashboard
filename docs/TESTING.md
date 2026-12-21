@@ -106,7 +106,7 @@ mvn test -Dtest=DashboardServerTest                # one class
 cd tests/playwright && npm run test:smoke          # ~7s
 cd tests/playwright && npm test                    # ~27s
 cd tests/playwright && npx playwright test live-updates.spec.js
-bash scripts/run-docker-tests.sh                   # D1-D24, ~5m
+bash scripts/run-docker-tests.sh                   # D1-D26, ~5.5m
 ./scripts/test-release.sh                          # the release check, ~34m
 node scripts/suite/l8-settings.mjs                 # the settings (suite L8) in the local JMeter, ~8m
 node scripts/suite/l7-lifecycle.mjs                # the life of a run (suite L7) in the local JMeter, ~4m
@@ -151,7 +151,7 @@ drift had three different totals in three files. Everything else links here.
 | Java, full (regression) | 261 across 12 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
 | Playwright full | 213 across 25 specs | `npm test` |
-| Docker E2E | 31 checks, D1–D24 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
+| Docker E2E | 33 checks, D1–D26 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
 | The life of a run, LID suite L7 (release check) | 52 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
 | What the charts draw, LID suite L3 charts (release check) | 29 checks (LID-L3-062 to -090) over every line of the six charts at every metric and granularity, about 2,700 result lines a run (one real JMeter run; the page in headless Chromium, three tabs, two time zones); 2 data sets (`--data-set 2`); 20 planted page faults and 5 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l3-charts.mjs` |
@@ -231,7 +231,7 @@ If you add tests, update this table and nothing else.
   fixed runs and on seeded random ones.
 - **Docker E2E** (`scripts/run-docker-tests.sh`) — the only layer with real
   JMeter and the real jar: runs `docker-smoke-test.jmx` in a container and
-  asserts D1–D24 against the live dashboard.
+  asserts D1–D26 against the live dashboard.
   - **The plan:** two thread groups simulate an API. A third feeds the paths a
     real run has to get right:
     - a transaction that generates a parent sample, so its steps arrive as
@@ -321,12 +321,21 @@ If you add tests, update this table and nothing else.
     update from the moment the dashboard is up.
     - L1: the final update and the catch-up a tab opened after the run gets, TOTAL
       and every row, against JMeter's calculator (D13's `jmeter-aggregate.json`).
+    - L1 also holds what only the JTL has: the byte totals to its top-level rows'
+      `bytes` and `sentBytes` (a parent already holds its sub-results' bytes), every
+      row's connect time and latency to the means of its rows' `Connect` and
+      `Latency`, and the hierarchy to how the JTL nests each sub-result (JMeter
+      renames a request's own sub-results `<request>-<n>`; a transaction's steps
+      keep their names).
     - L2: every closed slot rebuilt from `results.jtl`: the samples whose end falls
       in it, a transaction's steps in their parent's slot. Counts, min, max and
       percentiles exactly; means, rates, error % and mean threads to the wire's
       7 digits. Each update's totals lie between the samples of the slots it had
       closed and the samples ended by the moment it was built; when the two agree,
-      the mean and percentiles are exact. Every slot arrived once.
+      the mean and percentiles are exact. Every slot arrived once. Each update's
+      byte totals, and each row's mean connect time and latency, lie within what the
+      update's own sample count allows: the closed slots' samples and that many more
+      of those in flight, the smallest and the largest.
     - One result line per check, in the test system's format, in
       `test-results/docker/lid-suite/results.jsonl`. The suite reads any run's
       folder: `results.jtl`, `sse.ndjson` and `jmeter-aggregate.json` (or
@@ -407,6 +416,24 @@ If you add tests, update this table and nothing else.
   - **D24** gives L6 the errors run's recording with one count by code and one live count
     by sampler raised, the oldest record dropped, the two newest swapped and one record's
     time moved: L6 must fail it.
+  - **D25** runs a fifth container run, `test-plans/suite-l2-http.jmx` with three threads,
+    and the suite's L1, L2 and L6 on it: the only gate run where connect time, latency and
+    byte counts are real and where sub-results arrive. Real HTTP samples against JMeter's
+    own HTTP Mirror Server, started inside the same JMeter: a plain GET, a POST whose body
+    grows, a redirect JMeter follows (Follow Redirects: two sub-results, `-0` the 302 and
+    `-1` the page it leads to), the same redirect followed by HttpClient (Redirect
+    Automatically: none), a page with three embedded resources (a container with `-0` the
+    page and `-1` to `-3` the resources), and a transaction that generates a parent sample
+    around a GET and a second such page (sub-results two levels deep). An embedded resource
+    fails now and then, so L6 holds the error records of sub-results too. Each resource
+    asks the mirror for a 204: JMeter sends the page's body with every embedded request,
+    and an echoed body would be parsed for resources again, down to JMeter's frame depth.
+    L6's known differences (C-0111, C-0112) stay failed lines marked `known`, as in D23.
+  - **D26** gives L1 and L2 the HTTP run's recording with each of ten planted faults
+    (`lid-suite.mjs --recording-fault all`: the final byte totals, one row's connect time
+    and another's latency, a sub-result row dropped, a sub-result given the wrong parent,
+    and an update's byte totals and a row's means while the run went on, placed inside the
+    bounds the older checks use), then with the mutant of D18: each must fail its own check.
   - **The suite on a run of your own.** `scripts/suite/run-local.sh <plan> <out-dir>
     [-Jname=value ...]` runs a small plan in the local JMeter with the stream probe,
     takes the final catch-up and runs JMeter's calculator; then
@@ -423,6 +450,11 @@ If you add tests, update this table and nothing else.
     `test-plans/suite-l6-errors.jmx` is the errors plan (`LID_SUITE_CHILDREN='^TX order
     step '`, then `--families L6 --children '^TX order step ' --error-limit <n>` with the
     limit the run was given; `-Jl6.loops` and `-Jl6.pace` change its length).
+    `test-plans/suite-l2-http.jmx` is the HTTP plan (`LID_SUITE_CHILDREN='^TX checkout step
+    |-[0-9]+$'`, then `--families L1,L2,L6 --children '^TX checkout step |-[0-9]+$'`;
+    `-Jl2h.threads`, `-Jl2h.loops`, `-Jl2h.scale` and `-Jl2h.pace` shape it; one thread
+    is about 10 s). `--recording-fault <name>` plants one of the HTTP checks' faults, for a
+    red proof by hand.
     `test-plans/suite-l3-formats.jmx` is the formats plan: script samplers only, about
     30 s (`-Jl3.seconds=1` and `-Jl3.minutes=1` with `-Jl3.formats=0 -Jl3.steady=0`
     give samples of seconds and of minutes, the latter about 90 s). The states alone

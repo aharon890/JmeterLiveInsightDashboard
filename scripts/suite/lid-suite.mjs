@@ -6,7 +6,7 @@
 //        [--mission <id>] [--version <text>] [--mutant] [--families L1,L2,L3,L5]
 //        [--states <dir>] [--page-fault <name>[,<name>...]]
 //        [--sla-p95 <ms>] [--sla-error-rate <percent>] [--report <dir>] [--l5-require]
-//        [--error-limit <n>] [--l6-require]
+//        [--error-limit <n>] [--l6-require] [--recording-fault <name>[,<name>...] | all]
 //   node scripts/suite/lid-suite.mjs --families L3 --states scripts/suite/l3-states --out <dir>
 //
 // <run-dir> holds what one run left:
@@ -25,7 +25,12 @@
 //
 // L1, final numbers: the final update (testRunning false) and the catch-up a tab opened after the
 // run gets, TOTAL and every sampler row, against JMeter's calculator: TOTAL against its live view,
-// rows against its file view, exactly as the Docker gate's D13 holds them.
+// rows against its file view, exactly as the Docker gate's D13 holds them. What JMeter's calculator
+// does not give is held to the JTL itself: the byte totals to the top-level rows' bytes and
+// sentBytes (a parent holds its sub-results' bytes), every row's connect time and latency to the
+// means of its rows' Connect and Latency, and the final catch-up's hierarchy to how the JTL nests
+// each sub-result (JMeter renames a request's own sub-results <request>-<n>: a followed redirect's
+// hops, a page's container and resources; a transaction's steps keep their names).
 // L2, live numbers:
 //   - every closed slot, from the live stream or the first catch-up, rebuilt from the JTL: a slot
 //     holds the samples whose end (start + elapsed + idle) falls in [k*interval, (k+1)*interval),
@@ -38,6 +43,9 @@
 //     ended by the moment the update was built (no later than the first counted sample's start + elapsedTime), give or
 //     take CLOCK_MS for the two clocks (below). When the two bounds hold the same samples, the mean and percentiles are
 //     held exactly;
+//   - each update's byte totals, and each row's mean connect time and latency, within what the
+//     update's own sample count allows: the closed slots' samples and that many more of those that
+//     may have arrived, the smallest and the largest (countBounds);
 //   - the late-samples counter, reported.
 // The percent points are the Aggregate Report's (its 90/95/99 are float-widened: 0.9f, ...); the
 // suite checks its own arithmetic against JMeter's calculator over the whole run first.
@@ -60,7 +68,9 @@
 // update's sample count raised by one, and with L3 the page with two planted faults
 // (l3-display.mjs GATE_FAULTS), with L5 one final verdict, one live verdict and the final Apdex
 // changed, and with L6 two counts, the records' order and one record's time changed; it exits 0 only when every family run catches it, and with L3 each fault. --page-fault plants the named faults (PAGE_FAULTS) instead and exits 0 only when L3 catches
-// each one: the red proof.
+// each one: the red proof. --recording-fault
+// plants named faults in the recording, the final catch-up or its hierarchy, each on its own L1 or
+// L2 check (RECORDING_FAULTS; `all` plants the ten), and exits 0 only when each is caught.
 //
 // A failed check on a documented difference, waiting for a decision or a fix, names it in its
 // `known` field (l3-display.mjs KNOWN). It still counts as failed in the summary; the exit code leaves
@@ -85,7 +95,7 @@ const opt = (name, dflt) => { const i = argv.indexOf(name); return i >= 0 ? argv
 const families = new Set(opt('--families', 'L1,L2').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean));
 const runDir = argv[0] && !argv[0].startsWith('--') ? argv[0] : null;
 const statesDir = opt('--states', null);
-const usage = 'usage: node lid-suite.mjs <run-dir> [--children <regex>] [--out <dir>] [--scope <text>] [--mission <id>] [--version <text>] [--mutant] [--families L1,L2,L3,L5,L6] [--states <dir>] [--page-fault <name>[,<name>...]] [--sla-p95 <ms>] [--sla-error-rate <percent>] [--report <dir>] [--l5-require] [--error-limit <n>] [--l6-require]';
+const usage = 'usage: node lid-suite.mjs <run-dir> [--children <regex>] [--out <dir>] [--scope <text>] [--mission <id>] [--version <text>] [--mutant] [--families L1,L2,L3,L5,L6] [--states <dir>] [--page-fault <name>[,<name>...]] [--sla-p95 <ms>] [--sla-error-rate <percent>] [--report <dir>] [--l5-require] [--error-limit <n>] [--l6-require] [--recording-fault <name>[,<name>...] | all]';
 if ([...families].some((x) => !['L1', 'L2', 'L3', 'L5', 'L6'].includes(x)) || (!runDir && (families.has('L1') || families.has('L2') || families.has('L5') || families.has('L6') || !statesDir))) {
   console.error(usage);
   process.exit(2);
@@ -97,16 +107,21 @@ const needsStream = l12 || l5 || l6;
 const errorLimit = Number(opt('--error-limit', '100'));
 if (!Number.isInteger(errorLimit)) { console.error('lid suite: --error-limit takes a whole number'); process.exit(2); }
 const mutant = argv.includes('--mutant');
+// --recording-fault plants named faults (RECORDING_FAULTS, below) in the recording, the final catch-up or the hierarchy
+// before L1 and L2 read them; `all` plants every one. Each lands on its own check, so all can go in one run.
+const recordingFaultArg = opt('--recording-fault', null);
+const planted = [];   // the recording faults planted, with the checks that must catch them (see RECORDING_FAULTS)
 const pageFaults = opt('--page-fault', null) ? opt('--page-fault').split(',').map((x) => x.trim()).filter(Boolean)
   : (mutant && families.has('L3') ? GATE_FAULTS : []);
 for (const pf of pageFaults) if (!PAGE_FAULTS[pf]) { console.error(`lid suite: no planted fault named ${pf}; known: ${Object.keys(PAGE_FAULTS).join(', ')}`); process.exit(2); }
 const childArg = opt('--children', process.env.LID_SUITE_CHILDREN || '');
 const child = childArg ? new RegExp(childArg) : null;
-const outDir = opt('--out', path.join(runDir || '.', mutant ? 'lid-suite-mutant' : pageFaults.length ? 'lid-suite-fault' : 'lid-suite'));
+const outDir = opt('--out', path.join(runDir || '.', mutant ? 'lid-suite-mutant' : pageFaults.length || recordingFaultArg ? 'lid-suite-fault' : 'lid-suite'));
 const scope = opt('--scope', runDir ? path.basename(path.resolve(runDir)) : 'the hand-made states')
   + (mutant && (l12 || l5 || l6) ? ' (mutant: ' + [l12 ? 'one slot shifted, one count changed' : null, l5 ? 'two verdicts and the Apdex changed' : null,
     l6 ? 'two error counts, the records\' order and one record\'s time changed' : null].filter(Boolean).join('; ') + (pageFaults.length ? '; the page with ' + pageFaults.join(' and ') + ')' : ')')
-    : pageFaults.length ? ` (the page with ${pageFaults.join(' and ')})` : '');
+    : pageFaults.length ? ` (the page with ${pageFaults.join(' and ')})` : '')
+  + (recordingFaultArg ? ` (planted in the recording: ${recordingFaultArg})` : '');
 const mission = opt('--mission', null);
 const version = opt('--version', null);
 const startedAt = new Date().toISOString();
@@ -137,6 +152,11 @@ TOTAL_FIELDS.forEach(([f], i) => { DEF[id('L1', 1 + i)] = `final TOTAL ${f} = JM
 ROW_FIELDS.forEach(([f], i) => { DEF[id('L1', 14 + i)] = `final sampler row ${f} = JMeter's Aggregate Report row`; });
 DEF['LID-L1-027'] = 'the final sampler rows are the labels of the JTL';
 DEF['LID-L1-028'] = 'the final update (testRunning false) arrived';
+DEF['LID-L1-029'] = "final TOTAL totalBytes = the bytes of the JTL's top-level rows";
+DEF['LID-L1-030'] = "final TOTAL totalSentBytes = the sentBytes of the JTL's top-level rows";
+DEF['LID-L1-031'] = "final sampler row avgConnectTime = the mean of its JTL rows' Connect";
+DEF['LID-L1-032'] = "final sampler row avgLatency = the mean of its JTL rows' Latency";
+DEF['LID-L1-033'] = 'the final hierarchy names the parent of every sub-result row as the JTL nests it';
 SLOT_FIELDS.forEach(([f], i) => { DEF[id('L2', 1 + i)] = `closed slot TOTAL ${f} = the JTL's samples ending in it`; });
 ROW_SLOT_FIELDS.forEach(([f], i) => { DEF[id('L2', 17 + i)] = `closed slot sampler ${f} = the JTL's samples ending in it`; });
 DEF['LID-L2-032'] = "a closed slot's sampler rows are the labels with samples in it";
@@ -149,10 +169,17 @@ DEF['LID-L2-041'] = "an update's sampler errors lie between its two bounds";
 MOMENT_EXACT.forEach((f, i) => { DEF[id('L2', 42 + i)] = `an update whose bounds agree: TOTAL ${f} exact`; });
 DEF['LID-L2-047'] = 'the late-samples counter is reported';
 DEF['LID-L2-048'] = "the suite's own arithmetic equals JMeter's calculator over the whole run";
+DEF['LID-L2-049'] = "an update's TOTAL totalBytes lies within what its own totalSamples allows";
+DEF['LID-L2-050'] = "an update's TOTAL totalSentBytes lies within what its own totalSamples allows";
+DEF['LID-L2-051'] = "an update's sampler avgConnectTime lies within what its own samples allow";
+DEF['LID-L2-052'] = "an update's sampler avgLatency lies within what its own samples allow";
 Object.assign(DEF, L3_DEF, L5_DEF, L6_DEF);
 
 const ORACLE = {
   L1: "JMeter's calculator (SamplingStatCalculator) over results.jtl, scripts/perf/jmeter-aggregate.groovy",
+  jtl: "results.jtl: the top-level rows' bytes and sentBytes, each label's rows' Connect and Latency (the columns JMeter writes from the same SampleResult getters)",
+  nest: "results.jtl: a sub-result row (--children) belongs to the row JMeter renamed it after (<parent>-<n>) in its top-level group, else to that group's top-level row",
+  count: "results.jtl up to the moment, as the two bounds, with the update's own sample count: the closed slots' samples and that many more of those that may have arrived, the smallest and the largest",
   slot: "results.jtl: the samples whose end (start + elapsed + idle) falls in the slot, a transaction's steps in their parent's slot (LID's documented rule); the Aggregate Report's percent points",
   bounds: "results.jtl up to the moment: at least the samples of the closed slots, at most the samples ended by the update's build time",
 };
@@ -190,8 +217,12 @@ function finish(code) {
   if (knownIds.length) console.log(`  known differences, failed and left out of the exit code: ${knownIds.join(', ')}`);
   console.log(`results: ${path.join(outDir, 'results.jsonl')}`);
   if (code != null) process.exit(code);
-  if (mutant || pageFaults.length) {
+  if (mutant || pageFaults.length || planted.length) {
     const verdicts = [];
+    for (const p of planted) {
+      const by = [...new Set(lines.filter((l) => l.status === 'fail' && !l.known && p.checks.includes(l.checkId) && (!p.where || l.where.includes(p.where))).map((l) => l.checkId))];
+      verdicts.push(p.applied ? [`recording ${p.name}`, by.length > 0, by.length ? by : undefined] : [`recording ${p.name} (not planted: ${p.why})`, false]);
+    }
     if (mutant) for (const f of ['L1', 'L2', 'L5', 'L6'].filter((x) => families.has(x))) verdicts.push([f, lines.some((l) => l.family === f && l.status === 'fail' && !l.known)]);
     for (const pf of pageFaults) { const by = faultCaughtBy(pf, lines); verdicts.push([`L3 ${pf}`, by.length > 0, by]); }
     console.log(`${mutant ? 'mutant' : 'planted fault'}: ${verdicts.map(([w, ok, by]) => `${w} ${ok ? 'caught it' + (by ? ' (' + by.join(', ') + ')' : '') : 'MISSED it'}`).join(', ')}`);
@@ -275,6 +306,7 @@ for (const need of ['timeStamp', 'elapsed', 'label', 'success']) if (runDir && c
 const num = (r, name) => { const i = col(name); const v = i < 0 ? 0 : Number(r[i]); return Number.isFinite(v) ? v : 0; };
 const rows = [];
 const lastTop = new Map();   // thread -> its latest top-level row: a step's parent
+const groupOf = new Map();   // thread -> the rows of its latest top-level group, in the JTL's order
 for (const r of csv) {
   const label = r[col('label')];
   const ts = num(r, 'timeStamp'); const elapsed = num(r, 'elapsed');
@@ -285,11 +317,20 @@ for (const r of csv) {
     threads: allT > 0 ? allT : grpT, thread: col('threadName') >= 0 ? r[col('threadName')] : '', top: !(child && child.test(label)),
     code: col('responseCode') >= 0 ? r[col('responseCode')] : '', message: col('responseMessage') >= 0 ? r[col('responseMessage')] : '',
     url: col('URL') >= 0 ? r[col('URL')] : '', failureMessage: col('failureMessage') >= 0 ? r[col('failureMessage')] : '', i: rows.length };
-  if (row.top) { row.at = row.end; lastTop.set(row.thread, row); } else {
+  if (row.top) { row.at = row.end; lastTop.set(row.thread, row); groupOf.set(row.thread, [row]); } else {
     const parent = lastTop.get(row.thread);
     row.at = parent ? parent.end : row.end;   // a step reaches listeners, and its slot, with its parent
     row.orphan = !parent;
     row.parentLabel = parent ? parent.label : null;
+    // JMeter writes a sub-result right after its parent, depth first, and renames a request's own sub-results
+    // <request>-<n> (a followed redirect's hops, a page's container and resources); a transaction's steps keep their
+    // names. So a renamed row's parent is the latest row of its group with the name before -<n>, else the group's top.
+    const g = groupOf.get(row.thread) || [];
+    const dash = label.lastIndexOf('-');
+    const base = dash > 0 && dash < label.length - 1 && [...label.slice(dash + 1)].every((ch) => ch >= '0' && ch <= '9') ? label.slice(0, dash) : null;
+    const named = base !== null ? [...g].reverse().find((x) => x.label === base) : null;
+    row.nestParent = named ? named.label : row.parentLabel;
+    g.push(row);
   }
   rows.push(row);
 }
@@ -365,6 +406,118 @@ if (mutant) {
 const evSse = rel(sseFile);
 const stamp = (t) => (isNum(t) ? new Date(t).toISOString().replace('.000Z', 'Z') : String(t));
 
+// The moment of an update while the test runs (LID-L2-034 to -052): the last slot it had closed, and the latest moment
+// it can have been built. elapsedTime runs from the first sample LID had received, which is no later than the earliest
+// start among the samples it must have counted (those of the closed slots): that start + elapsedTime is a moment no
+// earlier than the update's build time. The samples' times come from JMeter's clock and the build time from LID's:
+// see CLOCK_MS.
+function momentOf(e) {
+  const kClosed = Math.floor(e.ts / interval);
+  const A = top.filter((r) => Math.floor(r.at / interval) <= kClosed);
+  const now = (A.length ? Math.min(...A.map((r) => r.ts)) : Infinity) + e.cumulative.elapsedTime + CLOCK_MS;
+  return { kClosed, now };
+}
+const isLive = (e) => e.testRunning !== false && e.cumulative && e.ts != null && isNum(e.cumulative.elapsedTime) && e.cumulative.totalSamples > 0;
+// An update that says it holds n samples holds every sample of A (their slot had closed) and n - |A| more of those in
+// B but not in A (ended by the moment it was built). So a sum over its samples lies between the sum over A plus the
+// n - |A| smallest of the rest and the sum over A plus the n - |A| largest: much tighter than [sum A, sum B] when
+// samples are in flight, and exact when n says which. null when n lies outside the two bounds (LID-L2-034, -040 say so).
+function countBounds(A, B, n, key) {
+  const inA = new Set(A.map((r) => r.i));
+  const rest = B.filter((r) => !inA.has(r.i)).map((r) => r[key]).sort((x, y) => x - y);
+  const k = n - A.length;
+  if (!Number.isInteger(n) || k < 0 || k > rest.length) return null;
+  const base = A.reduce((t, r) => t + r[key], 0);
+  return { lo: base + rest.slice(0, k).reduce((t, v) => t + v, 0), hi: base + rest.slice(rest.length - k).reduce((t, v) => t + v, 0), k, free: rest.length };
+}
+const sumOf = (rs, key) => rs.reduce((t, r) => t + r[key], 0);
+const byLabel = new Map();
+for (const r of rows) { if (!byLabel.has(r.label)) byLabel.set(r.label, []); byLabel.get(r.label).push(r); }
+const dashFinalFile = path.join(runDir, 'dashboard-final.json');
+let dashFinal = null;
+try { dashFinal = JSON.parse(fs.readFileSync(dashFinalFile, 'utf8')); } catch { dashFinal = null; }
+
+// --- planted recording faults (--recording-fault): each must turn its own check red --------------
+// A sub-result row is picked where the run has one (the rows only real HTTP samples add), else any row.
+const RECORDING_FAULTS = {
+  'final-total-bytes': { checks: ['LID-L1-029'], what: "the final totalBytes one byte more" },
+  'final-total-sent': { checks: ['LID-L1-030'], what: "the final totalSentBytes one byte less" },
+  'final-row-connect': { checks: ['LID-L1-031'], what: "one final row's avgConnectTime 0.5 ms more" },
+  'final-row-latency': { checks: ['LID-L1-032'], what: "another final row's avgLatency 1 ms more" },
+  'final-row-dropped': { checks: ['LID-L1-027'], what: 'a third final row left out' },
+  'hierarchy-parent': { checks: ['LID-L1-033'], what: "one sub-result given its top-level row as its parent, or a parent the JTL never names" },
+  'live-total-bytes': { checks: ['LID-L2-049'], what: "one live update's totalBytes one byte over the most its count allows" },
+  'live-total-sent': { checks: ['LID-L2-050'], what: "one live update's totalSentBytes one byte under the least its count allows" },
+  'live-row-connect': { checks: ['LID-L2-051'], what: "one live update's row avgConnectTime 0.5 ms over the most its count allows" },
+  'live-row-latency': { checks: ['LID-L2-052'], what: "one live update's row avgLatency 1 ms under the least its count allows (or over the most)" },
+};
+if (recordingFaultArg) {
+  const names = recordingFaultArg === 'all' ? Object.keys(RECORDING_FAULTS) : recordingFaultArg.split(',').map((x) => x.trim()).filter(Boolean);
+  for (const n of names) if (!RECORDING_FAULTS[n]) { console.error(`lid suite: no recording fault named ${n}; known: all, ${Object.keys(RECORDING_FAULTS).join(', ')}`); process.exit(2); }
+  const fin = [...liveBuckets].reverse().find((e) => e.testRunning === false && e.cumulative && e.samplerStats);
+  const finals = [fin, lateCatchup].filter((x) => x?.cumulative && x.samplerStats);
+  const finRows = fin ? Object.keys(fin.samplerStats) : [];
+  const subs = finRows.filter((x) => (byLabel.get(x) || []).some((r) => !r.top));
+  const pick = (i) => (subs.length > i ? subs[i] : finRows[i % Math.max(1, finRows.length)]);
+  const plant = (name, applied, where, why) => planted.push({ name, ...RECORDING_FAULTS[name], applied, where, why });
+  const live = liveBuckets.filter(isLive);
+  // An update and its two bounds, for the live faults: one whose count leaves room (so the old bounds still pass) first.
+  const liveTarget = (key, rowLabel) => {
+    let best = null;
+    for (const e of live) {
+      const { kClosed, now } = momentOf(e);
+      const pool = rowLabel ? rows.filter((r) => r.label === rowLabel) : top;
+      const A = pool.filter((r) => Math.floor(r.at / interval) <= kClosed); const B = pool.filter((r) => r.at <= now);
+      const n = rowLabel ? e.samplerStats?.[rowLabel]?.samples : e.cumulative.totalSamples;
+      if (!(n > 0)) continue;
+      const bd = countBounds(A, B, n, key);
+      if (!bd) continue;
+      const cand = { e, bd, n, roomy: bd.k > 0 && bd.k < bd.free };
+      if (!best || (cand.roomy && !best.roomy)) best = cand;
+      if (best.roomy) break;
+    }
+    return best;
+  };
+  for (const name of names) {
+    if (name.startsWith('final-') && !finals.length) { plant(name, false, null, 'no final update'); continue; }
+    if (name === 'final-total-bytes') { for (const x of finals) x.cumulative = { ...x.cumulative, totalBytes: x.cumulative.totalBytes + 1 }; plant(name, true, 'TOTAL totalBytes'); }
+    else if (name === 'final-total-sent') { for (const x of finals) x.cumulative = { ...x.cumulative, totalSentBytes: x.cumulative.totalSentBytes - 1 }; plant(name, true, 'TOTAL totalSentBytes'); }
+    else if (name === 'final-row-connect' || name === 'final-row-latency') {
+      const label = pick(name === 'final-row-connect' ? 0 : 1); const fld = name === 'final-row-connect' ? 'avgConnectTime' : 'avgLatency';
+      for (const x of finals) if (x.samplerStats[label]) x.samplerStats[label] = { ...x.samplerStats[label], [fld]: x.samplerStats[label][fld] + (fld === 'avgConnectTime' ? 0.5 : 1) };
+      plant(name, !!label, `row '${label}' ${fld}`, 'no row');
+    } else if (name === 'final-row-dropped') {
+      const label = pick(2);
+      for (const x of finals) { const c = { ...x.samplerStats }; delete c[label]; x.samplerStats = c; }
+      plant(name, !!label, 'sampler rows', 'no row');
+    } else if (name === 'hierarchy-parent') {
+      // A sub-result two levels deep first: given its top-level row as its parent, the way a flat reading of the JTL would.
+      const inHier = rows.filter((r) => !r.top && r.nestParent && dashFinal?.hierarchy?.[r.label]);
+      const child = inHier.find((r) => r.parentLabel && r.parentLabel !== dashFinal.hierarchy[r.label]) || inHier[0];
+      if (!child) { plant(name, false, null, 'no sub-result in the hierarchy of dashboard-final.json'); continue; }
+      const wrong = child.parentLabel && child.parentLabel !== dashFinal.hierarchy[child.label] ? child.parentLabel : 'a sampler the JTL never names';
+      dashFinal.hierarchy = { ...dashFinal.hierarchy, [child.label]: wrong };
+      plant(name, true, `'${child.label}'`);
+    } else if (name === 'live-total-bytes' || name === 'live-total-sent') {
+      const key = name === 'live-total-bytes' ? 'bytes' : 'sent'; const fld = key === 'bytes' ? 'totalBytes' : 'totalSentBytes';
+      const t = liveTarget(key, null);
+      if (!t || (key === 'sent' && t.bd.lo < 1)) { plant(name, false, null, 'no live update with its two bounds'); continue; }
+      t.e.cumulative = { ...t.e.cumulative, [fld]: key === 'bytes' ? t.bd.hi + 1 : t.bd.lo - 1 };
+      plant(name, true, `update received ${stamp(t.e.t)} `);
+    } else {
+      const key = name === 'live-row-connect' ? 'connect' : 'latency'; const fld = key === 'connect' ? 'avgConnectTime' : 'avgLatency';
+      let t = null; let label = null;
+      for (const l of [...subs, ...finRows.filter((x) => !subs.includes(x))]) { const c = liveTarget(key, l); if (c && (!t || (c.roomy && !t.roomy))) { t = c; label = l; } if (t?.roomy) break; }
+      if (!t) { plant(name, false, null, 'no live update with its two bounds'); continue; }
+      const lo = t.bd.lo / t.n; const hi = t.bd.hi / t.n;
+      const v = key === 'connect' ? hi + 0.5 : (lo >= 1 ? lo - 1 : hi + 1);
+      t.e.samplerStats = { ...t.e.samplerStats, [label]: { ...t.e.samplerStats[label], [fld]: v } };
+      plant(name, true, `update received ${stamp(t.e.t)} `);
+    }
+  }
+  for (const p of planted) console.log(`planted: ${p.name}: ${p.applied ? p.what + (p.where ? ' (' + p.where.trim() + ')' : '') : 'NOT planted, ' + p.why}`);
+}
+
 // --- L2-048: the suite's own arithmetic against JMeter's calculator --------------------------
 if (agg?.live?.total) {
   const mine = stats(top, 1, false); const t = agg.live.total;
@@ -406,6 +559,46 @@ if (!agg?.live?.total || !agg?.file?.samplers) {
         add({ checkId: id('L1', 14 + i), where: `${src}: row '${name}' ${f}`, expected: want, actual: got, status: same(got, want, exact, f) ? 'pass' : 'fail', oracle: ORACLE.L1, evidence: evSse });
       });
     }
+  }
+}
+
+// --- L1: what only the JTL holds: bytes, connect time and latency; the hierarchy ---------------
+// JMeter's calculator has no Connect or Latency column and no byte totals, so these are held to the JTL itself. A
+// parent already holds its sub-results' bytes (SampleResult.addSubResult adds them), so the totals are the top-level
+// rows' sums; each row's means are over that label's rows, sub-results included, as LID records them.
+if (!l1Sources.length) {
+  for (const cid of ['LID-L1-029', 'LID-L1-030', 'LID-L1-031', 'LID-L1-032']) add({ checkId: cid, where: 'the final numbers', expected: 'a final update or a catch-up after the end', actual: 'none', status: 'skip', oracle: ORACLE.jtl, note: 'nothing to compare (LID-L1-028)' });
+}
+for (const [src, cum, rowsGot] of l1Sources) {
+  for (const [cid, fld, key] of [['LID-L1-029', 'totalBytes', 'bytes'], ['LID-L1-030', 'totalSentBytes', 'sent']]) {
+    const want = sumOf(top, key); const got = cum[fld];
+    add({ checkId: cid, where: `${src}: TOTAL ${fld}`, expected: want, actual: got, status: got === want ? 'pass' : 'fail', oracle: ORACLE.jtl, evidence: evSse,
+      note: rows.length > top.length ? `every row of the JTL sums to ${sumOf(rows, key)}: the ${rows.length - top.length} sub-result rows are inside their parents` : '' });
+  }
+  for (const name of Object.keys(rowsGot).sort()) {
+    const rs = byLabel.get(name); if (!rs) continue;   // a row the JTL lacks: LID-L1-027 names it
+    for (const [cid, fld, key] of [['LID-L1-031', 'avgConnectTime', 'connect'], ['LID-L1-032', 'avgLatency', 'latency']]) {
+      const want = sumOf(rs, key) / rs.length; const got = rowsGot[name][fld];
+      add({ checkId: cid, where: `${src}: row '${name}' ${fld}`, expected: want, actual: got, status: same(got, want, false, fld) ? 'pass' : 'fail', oracle: ORACLE.jtl, evidence: evSse });
+    }
+  }
+}
+// The hierarchy (the rows' indent and Hide Children) comes in the catch-up a tab gets: dashboard-final.json.
+{
+  const want = new Map();   // sub-result label -> the parents the JTL nests it under
+  for (const r of rows) if (!r.top && r.nestParent && r.nestParent !== r.label) { if (!want.has(r.label)) want.set(r.label, new Set()); want.get(r.label).add(r.nestParent); }
+  const got = dashFinal?.hierarchy;
+  if (!got || typeof got !== 'object') {
+    add({ checkId: 'LID-L1-033', where: 'final catch-up: hierarchy', expected: want.size ? `${want.size} sub-result labels with their parents` : 'none', actual: dashFinal ? 'no hierarchy' : 'no dashboard-final.json',
+      status: dashFinal ? 'fail' : 'skip', oracle: ORACLE.nest, evidence: dashFinal ? rel(dashFinalFile) : null, note: dashFinal ? '' : 'take the catch-up after the run (scripts/suite/run-local.sh does)' });
+  } else {
+    for (const name of [...new Set([...want.keys(), ...Object.keys(got)])].sort()) {
+      const exp = want.get(name); const g = got[name];
+      add({ checkId: 'LID-L1-033', where: `final catch-up: hierarchy of '${name}'`, expected: exp ? [...exp].join(' or ') : 'no parent: not a sub-result in the JTL', actual: g === undefined ? 'no parent' : g,
+        status: exp ? (exp.has(g) ? 'pass' : 'fail') : 'fail', oracle: ORACLE.nest, evidence: rel(dashFinalFile) });
+    }
+    if (!want.size && !Object.keys(got).length) add({ checkId: 'LID-L1-033', where: 'final catch-up: hierarchy', expected: 'none', actual: 'none', status: 'pass', oracle: ORACLE.nest, evidence: rel(dashFinalFile),
+      note: 'the run has no sub-result rows (or --children names none)' });
   }
 }
 
@@ -476,15 +669,12 @@ add({ checkId: 'LID-L2-047', where: 'the final update: cumulative lateSamples', 
   status: late === null ? 'fail' : 'pass', oracle: 'the plan: the late-samples counter is reported', evidence: evSse,
   note: late ? `${late} sample(s) arrived after their slot had closed; the lower bounds allow for them` : '' });
 const agg0 = (rs) => ({ n: rs.length, err: rs.filter((r) => !r.success).length, bytes: rs.reduce((s, r) => s + r.bytes, 0), sent: rs.reduce((s, r) => s + r.sent, 0) });
+const countLines = { total: 0, rows: 0 };
 for (const e of liveBuckets) {
-  if (e.testRunning === false || !e.cumulative || e.ts == null || !isNum(e.cumulative.elapsedTime) || !(e.cumulative.totalSamples > 0)) continue;
+  if (!isLive(e)) continue;
   const c = e.cumulative;
-  const kClosed = Math.floor(e.ts / interval);
-  // elapsedTime runs from the first sample LID had received, which is no later than the earliest start among the
-  // samples it must have counted (A): that start + elapsedTime is a moment no earlier than the update's build time.
-  // The samples' times come from JMeter's clock and the build time from LID's: see CLOCK_MS.
+  const { kClosed, now } = momentOf(e);   // the samples' clock against LID's: momentOf, CLOCK_MS
   const A = top.filter((r) => slotOf(r) <= kClosed);
-  const now = (A.length ? Math.min(...A.map((r) => r.ts)) : Infinity) + c.elapsedTime + CLOCK_MS;
   const B = top.filter((r) => r.at <= now);
   const a = agg0(A); const b = agg0(B); const slack = late || 0;
   const where = `update received ${stamp(e.t)} (slots closed through ${stamp(e.ts)}, built by ${isNum(now) ? stamp(now - CLOCK_MS) : 'an unknown moment'})`;
@@ -502,6 +692,16 @@ for (const e of liveBuckets) {
     add({ checkId: 'LID-L2-039', where: `${where}: maxResponseTime`, expected: `between ${maxA} and ${maxB}`, actual: c.maxResponseTime,
       status: isNum(c.maxResponseTime) && c.maxResponseTime <= maxB && (slack || c.maxResponseTime >= maxA) ? 'pass' : 'fail', oracle: ORACLE.bounds, evidence: evSse });
   }
+  // The bytes, held with the update's own count (countBounds): a byte total that fits [sum A, sum B] but not the
+  // samples the update says it holds is wrong.
+  for (const [cid, fld, key] of [['LID-L2-049', 'totalBytes', 'bytes'], ['LID-L2-050', 'totalSentBytes', 'sent']]) {
+    if (slack) continue;
+    const bd = countBounds(A, B, c.totalSamples, key);
+    if (!bd) continue;   // the count lies outside its two bounds: LID-L2-034 fails
+    countLines.total++;
+    add({ checkId: cid, where: `${where}: ${fld} of ${c.totalSamples} samples`, expected: bd.lo === bd.hi ? bd.lo : `between ${bd.lo} and ${bd.hi}`, actual: c[fld],
+      status: isNum(c[fld]) && c[fld] >= bd.lo && c[fld] <= bd.hi ? 'pass' : 'fail', oracle: ORACLE.count, evidence: evSse });
+  }
   if (A.length === B.length && !slack) {
     const w = stats(A, 1, false);
     MOMENT_EXACT.forEach((f, i) => {
@@ -516,7 +716,25 @@ for (const e of liveBuckets) {
       add({ checkId: id('L2', n), where: `${where}: '${label}' ${f}`, expected: `between ${lo} and ${br[k]}`, actual: s[f],
         status: isNum(s[f]) && s[f] >= lo && s[f] <= br[k] ? 'pass' : 'fail', oracle: ORACLE.bounds, evidence: evSse });
     }
+    // The row's mean connect time and latency over the samples it says it holds (countBounds), to the wire's 7 digits.
+    for (const [cid, fld, key] of [['LID-L2-051', 'avgConnectTime', 'connect'], ['LID-L2-052', 'avgLatency', 'latency']]) {
+      if (slack || !(s.samples > 0)) continue;
+      const bd = countBounds(Ar, Br, s.samples, key);
+      if (!bd) continue;   // the count lies outside its two bounds: LID-L2-040 fails
+      countLines.rows++;
+      const lo = bd.lo / s.samples; const hi = bd.hi / s.samples; const tol = (v) => Math.max(1e-6 * Math.abs(v), 1e-9);
+      add({ checkId: cid, where: `${where}: '${label}' ${fld} of ${s.samples} samples`, expected: lo === hi ? lo : `between ${lo} and ${hi}`, actual: s[fld],
+        status: isNum(s[fld]) && s[fld] >= lo - tol(lo) && s[fld] <= hi + tol(hi) ? 'pass' : 'fail', oracle: ORACLE.count, evidence: evSse });
+    }
   }
+}
+// A check that compared nothing is never a pass (F-056): say why, or call it a checker error.
+for (const [ids, n] of [[['LID-L2-049', 'LID-L2-050'], countLines.total], [['LID-L2-051', 'LID-L2-052'], countLines.rows]]) {
+  if (n) continue;
+  const why = late ? `${late} late sample(s): the closed slots' samples are not all counted, so no update has a count to hold them to`
+    : !liveBuckets.some(isLive) ? 'no update while the test ran' : '';
+  for (const cid of ids) add({ checkId: cid, where: 'every update while the test ran', expected: 'at least one update to hold', actual: 'none held', status: why ? 'skip' : 'checker-error', oracle: ORACLE.count, evidence: evSse,
+    note: why || 'every update had a count outside its two bounds, or no row had samples' });
 }
 if (orphans) console.log(`lid suite: ${orphans} step row(s) matched --children with no top-level row before them in their thread; placed by their own end`);
 finish();

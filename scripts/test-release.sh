@@ -9,7 +9,7 @@
 #    Versions   pom has no -SNAPSHOT; every jar name in the docs is this version
 #    Jar        build_plugin's jar check, on the jar this script builds
 #    Browsers   Playwright @smoke on Firefox and WebKit (the tiers run Chromium)
-#    Java 11    the Docker gate, D1-D24, with JMeter on Java 11, the oldest
+#    Java 11    the Docker gate, D1-D26, with JMeter on Java 11, the oldest
 #               Java the jar is built for (the tiers run Java 17)  [needs Docker]
 #    Settings   the LID suite's family L8: each live.dashboard.* setting proven
 #               in a real JMeter run of the jar built here, against a control
@@ -73,12 +73,12 @@ echo ""
 echo "=== [4/8] Docker gate with JMeter on Java 11 ==="
 t0=$(date +%s)
 if ! docker info >/dev/null 2>&1; then
-    record JAVA11 "Docker E2E (D1-D24) on Java 11" FAIL "docker daemon unavailable"
+    record JAVA11 "Docker E2E (D1-D26) on Java 11" FAIL "docker daemon unavailable"
 elif JAVA_IMAGE=eclipse-temurin:11-jre IMAGE_NAME=jmeter-livedashboard-test:5.6.3-java11 \
         bash "$PROJECT_DIR/scripts/run-docker-tests.sh"; then
-    record JAVA11 "Docker E2E (D1-D24) on Java 11" PASS "" "$(( $(date +%s) - t0 ))"
+    record JAVA11 "Docker E2E (D1-D26) on Java 11" PASS "" "$(( $(date +%s) - t0 ))"
 else
-    record JAVA11 "Docker E2E (D1-D24) on Java 11" FAIL "see test-results/docker/jmeter.log" "$(( $(date +%s) - t0 ))"
+    record JAVA11 "Docker E2E (D1-D26) on Java 11" FAIL "see test-results/docker/jmeter.log" "$(( $(date +%s) - t0 ))"
 fi
 
 echo ""
