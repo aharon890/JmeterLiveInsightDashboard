@@ -17,7 +17,7 @@ when anything skipped.
 | **Smoke** | while developing, on demand | The page's functions in Node, Java fast tier + shaded jar, Playwright `@smoke` | ~40s |
 | **Regression** | a feature is finished or a bug is fixed | The page's functions in Node, full Java, full Playwright, Docker E2E | ~3.5 min |
 | **Merge gate** | before merging a PR to `master` | Reuses the green regression recorded for the same content; runs it only if there is none | seconds, or ~3.5 min |
-| **Release check** | once per release, by the `_perf_release` skill, or on demand | Release version in pom and docs, the jar check, `@smoke` on Firefox and WebKit, Docker E2E with JMeter on Java 11, every `live.dashboard.*` setting in a real JMeter run of the jar (the LID suite's family L8), the life of a run in a real JMeter with the real page (family L7), what the six charts draw in a real JMeter run (family L3, charts), the exported snapshot held to the page in a real JMeter run (family L4) | ~34 min |
+| **Release check** | once per release, by the `_perf_release` skill, or on demand | Release version in pom and docs, the jar check, `@smoke` on Firefox and WebKit, Docker E2E with JMeter on Java 11, every `live.dashboard.*` setting in a real JMeter run of the jar (the LID suite's family L8), the life of a run in a real JMeter with the real page (family L7), what the six charts draw in a real JMeter run (family L3, charts), the exported snapshot held to the page in a real JMeter run (family L4), distributed runs on two engines under five sample senders (families L1, L2, L3, L7) | ~39 min |
 | **Load plans** | on demand only, by hand | one long `.jmx` at a time | 20 min+ |
 
 ## The flow
@@ -107,11 +107,12 @@ cd tests/playwright && npm run test:smoke          # ~7s
 cd tests/playwright && npm test                    # ~27s
 cd tests/playwright && npx playwright test live-updates.spec.js
 bash scripts/run-docker-tests.sh                   # D1-D26, ~5.5m
-./scripts/test-release.sh                          # the release check, ~34m
+./scripts/test-release.sh                          # the release check, ~39m
 node scripts/suite/l8-settings.mjs                 # the settings (suite L8) in the local JMeter, ~8m
 node scripts/suite/l7-lifecycle.mjs                # the life of a run (suite L7) in the local JMeter, ~4m
 node scripts/suite/l3-charts.mjs                   # what the charts draw (suite L3, charts) in the local JMeter, ~4-5m a data set
 node scripts/suite/l4-snapshot.mjs                 # the exported snapshot against the page (suite L4) in the local JMeter, ~3-4m a data set
+node scripts/suite/distributed-runs.mjs            # distributed runs under five sample senders (suite L1, L2, L3, L7) in the local JMeter, ~5m
 cd tests/playwright && PW_BROWSERS=firefox,webkit npx playwright test --grep @smoke
 ```
 
@@ -156,6 +157,7 @@ drift had three different totals in three files. Everything else links here.
 | The life of a run, LID suite L7 (release check) | 52 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
 | What the charts draw, LID suite L3 charts (release check) | 29 checks (LID-L3-062 to -090) over every line of the six charts at every metric and granularity, about 2,700 result lines a run (one real JMeter run; the page in headless Chromium, three tabs, two time zones); 2 data sets (`--data-set 2`); 20 planted page faults and 5 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l3-charts.mjs` |
 | The exported snapshot, LID suite L4 (release check) | 37 checks (LID-L4-001 to -037) over every card, cell, CSV line, error row, chart line, tooltip and label of the exported file against the page, about 1,400 result lines a run (one real JMeter run; the page and the file in headless Chromium; five exports: paused mid-run and four page states after the end); 2 data sets (`--data-set 2`); 33 planted page faults and 2 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l4-snapshot.mjs` |
+| Distributed runs, LID suite L1, L2, L3 and L7 (release check) | 9 checks (LID-L1-034 to -036, LID-L2-053 to -056, LID-L3-091, LID-L7-053) with the suite's own L1, L2 and L3, about 7,500 result lines over five real JMeter runs (two `jmeter-server` engines and a controller each, one a sample sender mode; the page in headless Chromium); 7 planted faults of the judge; added 2026-12-22 | `node scripts/suite/distributed-runs.mjs` |
 | **Total automated** | **619** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
@@ -594,6 +596,29 @@ If you add tests, update this table and nothing else.
     control); `--plant known-gone` and `page-tampered` change what is judged and must turn
     their checks red. `--judge <dir>` and `--jar` as in L3 charts. Ports from 45400
     (`L4S_BASE_PORT`), loopback only; no window opens.
+  - **Distributed runs, families L1, L2, L3 and L7** (`scripts/suite/distributed-runs.mjs`, layer 9
+    of the release check). Five runs of `test-plans/suite-distributed-runs.jmx`, each on two
+    `jmeter-server` engines and a non-GUI controller with `-R`, all on 127.0.0.1, RMI over JMeter's
+    TLS with a key pair made for the run and deleted after it; one run a sample sender mode:
+    `StrippedBatch` (JMeter's default), `Standard`, `StrippedAsynch`, `DiskStore` (every sample held
+    to the engine's end; JMeter 5.6.3 has no `Hold` mode) and `Statistical` (summaries, with
+    `SampleCount` saved). The oracle is each engine's own samples: the plan's JSR223 Listener stays on
+    the engine (it is not Remoteable) and writes every sample there before it crosses RMI. Held to it:
+    the controller's file (LID-L1-034), the final totals and rows (-035), Max Threads as both engines'
+    threads together (-036), the live and minute slots adding up (LID-L2-053), no sample drawn before
+    its slot (-054), `lateSamples` against the samples missing from their slots (-055), every slot
+    as the engines ended it (-056, which is also the timeline distortion measured), the Timeline's
+    grouped points against JMeter's per clock period (LID-L3-091, D15's comparison), and the log's
+    engine lines with the run reading as running until the last engine ends (LID-L7-053). The LID
+    suite's L1, L2 and L3 run over each folder with `--engines`, so the thread oracle sums each
+    engine's latest count, as `LiveAggregator` does; under `Statistical` the oracles that read one row
+    as one sample are skipped, with the reason. The known differences (`docs/TODO.md` "Distributed
+    runs: the timeline is distorted" under `StrippedBatch` and `DiskStore`, and the candidates of
+    M-LID-ROBUSTNESS-02) fail but leave the exit code alone; one that is gone fails it.
+    `--judge <dir>` judges saved runs again without JMeter, `--plant <fault>` (with `--judge`) plants
+    one of seven faults in what is judged, each must turn its checks red. Ports 47201-47275
+    (`DR_BASE_PORT`) and the dashboard from 46201 (`DR_DASH_PORT`); every JVM in UTC with 512 MB of
+    heap or less.
 
 ## Design notes
 

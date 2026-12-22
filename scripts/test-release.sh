@@ -29,8 +29,13 @@
 #               was exported from, paused mid-run and after the end, in two zones and
 #               languages, with every page error of the snapshot recorded
 #               (scripts/suite/l4-snapshot.mjs, its two data sets, ~3-4 min each)
+#    Distributed  the LID suite's families L1, L2, L3 and L7 on runs with two remote
+#               engines and a controller (-R), one a sample sender mode (StrippedBatch,
+#               Standard, StrippedAsynch, DiskStore, Statistical), held to the samples each
+#               engine wrote itself and to the controller's file
+#               (scripts/suite/distributed-runs.mjs, ~5 min)
 #
-#  ~34 min. Nothing here is skipped quietly: an unavailable layer is a FAIL,
+#  ~39 min. Nothing here is skipped quietly: an unavailable layer is a FAIL,
 #  because a release is the one run where a gap ships.
 # =============================================================================
 set -uo pipefail
@@ -42,7 +47,7 @@ print_banner "Release Check — Live Insight Dashboard"
 started=$(date +%s)
 cd "$PROJECT_DIR"
 
-echo "=== [1/8] Versions ==="
+echo "=== [1/9] Versions ==="
 if problems="$(verify_release_versions)"; then
     record VERSIONS "Release version ${PLUGIN_VERSION} (pom and docs)" PASS
 else
@@ -51,7 +56,7 @@ else
 fi
 
 echo ""
-echo "=== [2/8] Jar ==="
+echo "=== [2/9] Jar ==="
 if build_plugin; then
     record JAR "Shaded jar builds and passes the jar check" PASS
 else
@@ -59,7 +64,7 @@ else
 fi
 
 echo ""
-echo "=== [3/8] Playwright @smoke on Firefox and WebKit ==="
+echo "=== [3/9] Playwright @smoke on Firefox and WebKit ==="
 t0=$(date +%s)
 if ensure_playwright_deps \
     && (cd tests/playwright && npx playwright install firefox webkit \
@@ -70,7 +75,7 @@ else
 fi
 
 echo ""
-echo "=== [4/8] Docker gate with JMeter on Java 11 ==="
+echo "=== [4/9] Docker gate with JMeter on Java 11 ==="
 t0=$(date +%s)
 if ! docker info >/dev/null 2>&1; then
     record JAVA11 "Docker E2E (D1-D26) on Java 11" FAIL "docker daemon unavailable"
@@ -82,7 +87,7 @@ else
 fi
 
 echo ""
-echo "=== [5/8] Settings in a real JMeter (LID suite L8) ==="
+echo "=== [5/9] Settings in a real JMeter (LID suite L8) ==="
 # The jar built above, in a copy of JMeter's bin and lib under test-results/l8-settings/jmeter:
 # the JMeter it is copied from is never changed. A case the machine cannot run (no host-only
 # interface, no Windows PowerShell, a port of 7566-7575 in use) is skipped and counted in the note.
@@ -103,7 +108,7 @@ else
 fi
 
 echo ""
-echo "=== [6/8] The life of a run in a real JMeter (LID suite L7) ==="
+echo "=== [6/9] The life of a run in a real JMeter (LID suite L7) ==="
 # The jar built above, in a copy of JMeter's bin and lib under test-results/l7-lifecycle/jmeter,
 # with the page in headless Chromium (tests/playwright's own). Ports from 48600 (L7_BASE_PORT).
 t0=$(date +%s)
@@ -123,7 +128,7 @@ else
 fi
 
 echo ""
-echo "=== [7/8] What the charts draw, in a real JMeter (LID suite L3, charts) ==="
+echo "=== [7/9] What the charts draw, in a real JMeter (LID suite L3, charts) ==="
 # The jar built above, in a copy of JMeter's bin and lib under test-results/l3-charts/data-set-<n>/jmeter,
 # with the page in headless Chromium (tests/playwright's own). Ports from 45000 (L3C_BASE_PORT). The two
 # data sets run one after the other: the checks on when each update arrives need a quiet machine.
@@ -152,7 +157,7 @@ else
 fi
 
 echo ""
-echo "=== [8/8] The exported snapshot is the page, in a real JMeter (LID suite L4) ==="
+echo "=== [8/9] The exported snapshot is the page, in a real JMeter (LID suite L4) ==="
 # The jar built above, in a copy of JMeter's bin and lib under test-results/l4-snapshot/data-set-<n>/jmeter,
 # the page and the exported file in headless Chromium (tests/playwright's own). Ports from 45400
 # (L4S_BASE_PORT). Its known differences (each a candidate or a docs/TODO.md entry) do not fail it; one
@@ -179,6 +184,28 @@ else
     else
         record SNAPSHOT "The exported snapshot against the page (L4)" FAIL "$l4s_note" "$(( $(date +%s) - t0 ))"
     fi
+fi
+
+echo ""
+echo "=== [9/9] Distributed runs, five sample senders, in a real JMeter (LID suite L1, L2, L3, L7) ==="
+# The jar built above, in a copy of JMeter's bin and lib under test-results/distributed-runs/jmeter: two
+# jmeter-server engines and a controller on 127.0.0.1, RMI over TLS with a key pair made for the run. Ports
+# 47201-47275 (DR_BASE_PORT) and the dashboard from 46201 (DR_DASH_PORT). Its known differences (each a candidate
+# or a docs/TODO.md entry) do not fail it; one that is gone does.
+t0=$(date +%s)
+dr_out="$PROJECT_DIR/test-results/distributed-runs"
+mkdir -p "$dr_out"
+if [[ ! -f "$PLUGIN_JAR" ]]; then
+    record DISTRIBUTED "Distributed runs under five sample senders (L1, L2, L3, L7)" FAIL "no jar at $PLUGIN_JAR" "$(( $(date +%s) - t0 ))"
+elif ! dr_home="$(detect_jmeter_home)"; then
+    record DISTRIBUTED "Distributed runs under five sample senders (L1, L2, L3, L7)" FAIL "no JMeter: set JMETER_HOME" "$(( $(date +%s) - t0 ))"
+elif JMETER_HOME="$dr_home" node scripts/suite/distributed-runs.mjs --jar "$PLUGIN_JAR" --out "$dr_out" --version "$PLUGIN_VERSION" \
+        2>&1 | tee "$dr_out/console.log"; then
+    record DISTRIBUTED "Distributed runs under five sample senders (L1, L2, L3, L7)" PASS \
+        "$(grep '^distributed runs ' "$dr_out/console.log" | head -1)" "$(( $(date +%s) - t0 ))"
+else
+    record DISTRIBUTED "Distributed runs under five sample senders (L1, L2, L3, L7)" FAIL \
+        "see test-results/distributed-runs/results.jsonl" "$(( $(date +%s) - t0 ))"
 fi
 
 elapsed=$(( $(date +%s) - started ))
