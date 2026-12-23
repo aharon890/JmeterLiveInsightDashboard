@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="LID suite L12: hard conditions">
+      <stringProp name="TestPlan.comments">The LID suite's family L12 (hard conditions on one JMeter) runs this plan once a case: scripts/suite/l12-hard-conditions.mjs writes the case's schedule (l12.schedule, a JSON file: for each thread the samples it is to make, in order, each with its label, the moment it is to end in ms after the run's start, its response time, its success and its sub-results) and starts JMeter with it. Each thread waits for each sample's end (the timer), makes it with its label and success (the sampler) and sets its exact response time (the post-processor, as family L8's plan does), so the results file, the dashboard and the script agree on every sample. The run's start (l12.t0) is the first timer's moment plus 1.5 s; it is written to jmeter.log as "L12 t0 &lt;ms&gt;". l12.sampling=off keeps the loop from running (a run with no sampler at all), l12.ifTrue=false keeps it behind an If Controller that is never true; l12.tailMs pauses each thread (a Flow Control Action, which makes no sample) after its samples. No network: script samplers only.</stringProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments">
+        <collectionProp name="Arguments.arguments"/>
+      </elementProp>
+      <boolProp name="TestPlan.functional_mode">false</boolProp>
+      <boolProp name="TestPlan.serialize_threadgroups">false</boolProp>
+    </TestPlan>
+    <hashTree>
+      <com.jmeterinsight.livedashboard.plugin.LiveDashboardListener guiclass="com.jmeterinsight.livedashboard.plugin.LiveDashboardListenerGui" testclass="com.jmeterinsight.livedashboard.plugin.LiveDashboardListener" testname="Live Insight Dashboard">
+        <boolProp name="ResultCollector.error_logging">false</boolProp>
+      </com.jmeterinsight.livedashboard.plugin.LiveDashboardListener>
+      <hashTree/>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Hard conditions">
+        <stringProp name="ThreadGroup.num_threads">${__P(l12.threads,1)}</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <IfController guiclass="IfControllerPanel" testclass="IfController" testname="Only when l12.ifTrue">
+          <stringProp name="IfController.condition">${__P(l12.ifTrue,true)}</stringProp>
+          <boolProp name="IfController.evaluateAll">false</boolProp>
+          <boolProp name="IfController.useExpression">true</boolProp>
+        </IfController>
+        <hashTree>
+          <WhileController guiclass="WhileControllerGui" testclass="WhileController" testname="Until the thread's schedule ends">
+            <stringProp name="WhileController.condition">${__groovy(props.getProperty('l12.sampling') != 'off' &amp;&amp; vars.get('l12.more') != 'false')}</stringProp>
+          </WhileController>
+          <hashTree>
+            <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Scheduled sample">
+              <stringProp name="scriptLanguage">groovy</stringProp>
+              <stringProp name="script">// The sample the timer picked: its label, success and response code; its response time goes to the
+// post-processor. The loop goes on only while this thread's schedule has another sample: a script
+// error stops the run instead of repeating it for ever.
+vars.put('l12.more', 'false')
+def row = vars.getObject('l12.row')
+if (row == null) { SampleResult.setIgnore(); return }
+int i = (vars.get('l12.i') ?: '0') as int
+SampleResult.setSampleLabel(row.label as String)
+SampleResult.setSuccessful(row.ok as boolean)
+SampleResult.setResponseCode(row.code != null ? row.code as String : (row.ok ? '200' : '500'))
+SampleResult.setResponseMessage(row.ok ? 'OK' : 'designed failure')
+SampleResult.setResponseData('l12', 'UTF-8')
+SampleResult.setDataType('text')
+vars.put('l12.elapsed', String.valueOf(row.el))
+vars.put('l12.i', String.valueOf(i + 1))
+def rows = props.get('l12.sched').threads[ctx.getThreadNum()]
+vars.put('l12.more', i + 1 &lt; rows.size() ? 'true' : 'false')
+</stringProp>
+              <stringProp name="cacheKey">true</stringProp>
+              <stringProp name="parameters"></stringProp>
+              <stringProp name="filename"></stringProp>
+            </JSR223Sampler>
+            <hashTree>
+              <JSR223Timer guiclass="TestBeanGUI" testclass="JSR223Timer" testname="Until the sample's end">
+                <stringProp name="scriptLanguage">groovy</stringProp>
+                <stringProp name="script">// Reads the schedule once a JVM, sets the run's start, and waits until the moment this thread's
+// next sample is to end (its start is moved back by its response time after it).
+def sched = props.get('l12.sched')
+if (sched == null) {
+    synchronized (props) {
+        sched = props.get('l12.sched')
+        if (sched == null) {
+            sched = new groovy.json.JsonSlurper().parse(new File(props.getProperty('l12.schedule')), 'UTF-8')
+            props.put('l12.t0', System.currentTimeMillis() + 1500L)
+            props.put('l12.sched', sched)
+            log.info('L12 t0 ' + props.get('l12.t0') + ' threads ' + sched.threads.size() + ' rows ' + sched.threads.collect { it.size() }.sum())
+        }
+    }
+}
+def rows = sched.threads[ctx.getThreadNum()]
+int i = (vars.get('l12.i') ?: '0') as int
+if (rows == null || i &gt;= rows.size()) { vars.remove('l12.row'); return 0L }
+def row = rows[i]
+vars.putObject('l12.row', row)
+long wait = (props.get('l12.t0') as long) + (row.end as long) - System.currentTimeMillis()
+return Math.max(0L, wait)
+</stringProp>
+                <stringProp name="cacheKey">true</stringProp>
+                <stringProp name="parameters"></stringProp>
+                <stringProp name="filename"></stringProp>
+              </JSR223Timer>
+              <hashTree/>
+              <JSR223PostProcessor guiclass="TestBeanGUI" testclass="JSR223PostProcessor" testname="Set the response time and the sub-results">
+                <stringProp name="scriptLanguage">groovy</stringProp>
+                <stringProp name="script">// A script sampler measures its own run, a millisecond or two: move the sample's start back from its
+// real end by the response time it is to have, before any listener sees it (family L8's plan does
+// the same). Sub-results, when the schedule gives some, are laid end to end from that start, their
+// labels as given (addRawSubResult: no renaming).
+def e = vars.get('l12.elapsed')
+if (e != null) {
+    vars.remove('l12.elapsed')
+    long end = prev.getEndTime()
+    long start = end - (e as long)
+    prev.setStartTime(start)
+    prev.setEndTime(end)
+    def row = vars.getObject('l12.row')
+    if (row != null &amp;&amp; row.sub) {
+        long at = start
+        for (s in row.sub) {
+            def c = new org.apache.jmeter.samplers.SampleResult()
+            c.setSampleLabel(s.label as String)
+            c.setStampAndTime(at, s.el as long)
+            c.setSuccessful(s.ok as boolean)
+            c.setResponseCode(s.ok ? '200' : '500')
+            c.setResponseMessage(s.ok ? 'OK' : 'designed failure')
+            c.setResponseData('l12', 'UTF-8')
+            c.setDataType('text')
+            c.setThreadName(prev.getThreadName())
+            c.setAllThreads(prev.getAllThreads())
+            c.setGroupThreads(prev.getGroupThreads())
+            prev.addRawSubResult(c)
+            at += (s.el as long)
+        }
+    }
+}
+</stringProp>
+                <stringProp name="cacheKey">true</stringProp>
+                <stringProp name="parameters"></stringProp>
+                <stringProp name="filename"></stringProp>
+              </JSR223PostProcessor>
+              <hashTree/>
+            </hashTree>
+          </hashTree>
+        </hashTree>
+        <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Tail pause">
+          <intProp name="ActionProcessor.action">1</intProp>
+          <intProp name="ActionProcessor.target">0</intProp>
+          <stringProp name="ActionProcessor.duration">${__P(l12.tailMs,0)}</stringProp>
+        </TestAction>
+        <hashTree/>
+      </hashTree>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>
+<!-- made with love for performance testing -->

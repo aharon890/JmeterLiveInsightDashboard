@@ -17,7 +17,7 @@ when anything skipped.
 | **Smoke** | while developing, on demand | The page's functions in Node, Java fast tier + shaded jar, Playwright `@smoke` | ~40s |
 | **Regression** | a feature is finished or a bug is fixed | The page's functions in Node, full Java, full Playwright, Docker E2E | ~3.5 min |
 | **Merge gate** | before merging a PR to `master` | Reuses the green regression recorded for the same content; runs it only if there is none | seconds, or ~3.5 min |
-| **Release check** | once per release, by the `_perf_release` skill, or on demand | Release version in pom and docs, the jar check, `@smoke` on Firefox and WebKit, Docker E2E with JMeter on Java 11, every `live.dashboard.*` setting in a real JMeter run of the jar (the LID suite's family L8), the life of a run in a real JMeter with the real page (family L7), what the six charts draw in a real JMeter run (family L3, charts), the exported snapshot held to the page in a real JMeter run (family L4), distributed runs on two engines under five sample senders (families L1, L2, L3, L7), what a stranger's request, page or text can do to a run (family L10) | ~43 min |
+| **Release check** | once per release, by the `_perf_release` skill, or on demand | Release version in pom and docs, the jar check, `@smoke` on Firefox and WebKit, Docker E2E with JMeter on Java 11, every `live.dashboard.*` setting in a real JMeter run of the jar (the LID suite's family L8), the life of a run in a real JMeter with the real page (family L7), what the six charts draw in a real JMeter run (family L3, charts), the exported snapshot held to the page in a real JMeter run (family L4), distributed runs on two engines under five sample senders (families L1, L2, L3, L7), what a stranger's request, page or text can do to a run (family L10), hard conditions on one JMeter: no sample, 500 sampler names, a run past the live window, a long pause, a browser clock 5 minutes off, readers that stop reading (family L12) | ~65 min |
 | **Load plans** | on demand only, by hand | one long `.jmx` at a time | 20 min+ |
 
 ## The flow
@@ -107,13 +107,14 @@ cd tests/playwright && npm run test:smoke          # ~7s
 cd tests/playwright && npm test                    # ~27s
 cd tests/playwright && npx playwright test live-updates.spec.js
 bash scripts/run-docker-tests.sh                   # D1-D26, ~5.5m
-./scripts/test-release.sh                          # the release check, ~43m
+./scripts/test-release.sh                          # the release check, ~65m
 node scripts/suite/l8-settings.mjs                 # the settings (suite L8) in the local JMeter, ~8m
 node scripts/suite/l7-lifecycle.mjs                # the life of a run (suite L7) in the local JMeter, ~4m
 node scripts/suite/l3-charts.mjs                   # what the charts draw (suite L3, charts) in the local JMeter, ~4-5m a data set
 node scripts/suite/l4-snapshot.mjs                 # the exported snapshot against the page (suite L4) in the local JMeter, ~3-4m a data set
 node scripts/suite/distributed-runs.mjs            # distributed runs under five sample senders (suite L1, L2, L3, L7) in the local JMeter, ~5m
 node scripts/suite/l10-security.mjs                # what a stranger can do to a run (suite L10) in the local JMeter, ~2m a data set
+node scripts/suite/l12-hard-conditions.mjs         # hard conditions on one JMeter (suite L12) in the local JMeter, ~10-12m a data set
 cd tests/playwright && PW_BROWSERS=firefox,webkit npx playwright test --grep @smoke
 ```
 
@@ -160,6 +161,7 @@ drift had three different totals in three files. Everything else links here.
 | The exported snapshot, LID suite L4 (release check) | 37 checks (LID-L4-001 to -037) over every card, cell, CSV line, error row, chart line, tooltip and label of the exported file against the page, about 1,400 result lines a run (one real JMeter run; the page and the file in headless Chromium; five exports: paused mid-run and four page states after the end); 2 data sets (`--data-set 2`); 33 planted page faults and 2 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l4-snapshot.mjs` |
 | Distributed runs, LID suite L1, L2, L3 and L7 (release check) | 9 checks (LID-L1-034 to -036, LID-L2-053 to -056, LID-L3-091, LID-L7-053) with the suite's own L1, L2 and L3, about 7,500 result lines over five real JMeter runs (two `jmeter-server` engines and a controller each, one a sample sender mode; the page in headless Chromium); 7 planted faults of the judge; added 2026-12-22 | `node scripts/suite/distributed-runs.mjs` |
 | What a stranger can do to a run, LID suite L10 (release check) | 24 checks (LID-L10-001 to -024) in 3 cases (3 real JMeter runs on the default bind; the page, the exported file and another site's frame in headless Chromium), 17 judged again on a control (the same call with the right token or Host, a local server that allows CORS, the page with its tooltips and table cells unescaped), 7 known differences (C-0378 framing, C-0379 CSV formulas) each judged on the state its fix would bring; 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l10-security.mjs` |
+| Hard conditions on one JMeter, LID suite L12 (release check) | 36 checks (LID-L12-001 to -056, numbered by case) in 4 cases (4 real JMeter runs; up to six pages in headless Chromium and five raw readers at once), each judged again on a control (another case, or a page or moment where the condition was not reached), 5 known differences (C-0400 the browser's clock, C-0401 a minute left out of Full, C-0404 the catch-up turns) each judged on the state a fix would bring; with the suite's own L1 and L2 over three of the runs, about 150,000 result lines a data set (most of them L2 over 500 samplers); 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l12-hard-conditions.mjs` |
 | **Total automated** | **630** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
@@ -653,6 +655,34 @@ If you add tests, update this table and nothing else.
     the case `link`'s jmeter.log holds the link as JMeter writes it. `--judge <dir>` judges saved
     runs again. Ports from 49100 (`L10_BASE_PORT`); a bind beyond loopback is family L8's
     (`bind-host-only`), never a LAN address.
+  - **Hard conditions on one JMeter, family L12** (`scripts/suite/l12-hard-conditions.mjs`, layer 11
+    of the release check; mission M-LID-ROBUSTNESS-01). One real JMeter at a time runs
+    `test-plans/suite-l12-hard-conditions.jmx` with a schedule the script writes (every sample's
+    label, end, response time, success and sub-results), so the results file, the dashboard and the
+    script agree on every sample. Case `empty`: a run with no sample (no sampler runs; data set 2: a
+    sampler in an If Controller that is never true): the stream, `/api/history`, `/api/status` and the
+    page while it runs and after the end (no point, no NaN, no Apdex, `0 ms` as the TOTAL row of
+    JMeter's Aggregate Report reads before its first sample). Case `names`: 500 names from a
+    generator (paths, other scripts, markup that marks itself, 300-character names, lookalike pairs,
+    the page's own words, the default hide patterns): the names the server sends, byte for byte, the
+    Samplers table and the filter bar. Case `history`: `window.max=60` on a run of about 210 s with
+    samplers that first appear late, a transaction and a hidden sampler: `/api/history`, the minute
+    slots against the results file, a page that watched the whole run and one opened at the end; on
+    the same run a page paused longer than its buffer against one never paused, and pages whose
+    browser clock is 5 minutes ahead and behind (Playwright's clock, never the PC's) against one on
+    the true clock. Case `slow`: 500 samplers with 1,000-character names at about 25 samples a second
+    beside readers that stop reading (after the catch-up, before it, `/api/history` never read) and
+    pages whose script is held busy 40 s and 150 s: the reader that reads everything and JMeter's
+    pace, the readers dropped, the frozen pages, new readers and pages while the others stall. Cases
+    `names`, `history` and `slow` are judged by the suite's own L1 and L2 too (`lid-suite.mjs` over
+    the case's folder; its lines are added, with their families). Each check is judged again on its
+    control and must fail there; `--fault no-effect` judges every check on its control. The known
+    differences (C-0400, C-0401, C-0404) fail and leave the exit code alone; `--fault known-gone` judges them on
+    the state a fix would bring and each must fail. `--judge <dir>` judges saved runs again; `--jar`
+    works as in L8. Every bind is 127.0.0.1, checked with netstat; ports from 48000
+    (`L12_BASE_PORT`); every JVM in UTC with 512 MB of heap or less; no token is written. A page
+    step that gets no answer in 15 s is recorded with the page, and a page whose script no longer
+    answers is left out of the steps after it.
 
 ## Design notes
 
