@@ -7,6 +7,7 @@
 //        [--states <dir>] [--page-fault <name>[,<name>...]]
 //        [--sla-p95 <ms>] [--sla-error-rate <percent>] [--report <dir>] [--l5-require]
 //        [--error-limit <n>] [--l6-require] [--recording-fault <name>[,<name>...] | all]
+//        [--engines <host:port>[,<host:port>...]]
 //   node scripts/suite/lid-suite.mjs --families L3 --states scripts/suite/l3-states --out <dir>
 //
 // <run-dir> holds what one run left:
@@ -61,6 +62,13 @@
 // live.dashboard.error.samples.max the run was started with (default 100); --l6-require makes a run
 // that lacks a kind of error the family needs a checker error.
 //
+// --engines names the remote engines of a distributed run (-R), as JMeter names them: a remote thread's name is
+// "<engine>-<thread group> <n>-<m>", and a row's allThreads counts that engine's threads only. LID sums each engine's
+// latest count, and drops an engine's once it has finished (CLAUDE.md "Thread counts are per engine too";
+// LiveAggregator's threadsByEngine, engineFinished). So with --engines the thread oracle (L2's mean threads of a
+// slot, L3's Max Threads and header) sums, at each row in the results file's order, every engine's latest count,
+// an engine's left out after its last row. scripts/suite/distributed-runs.mjs passes it.
+//
 // --families picks the families (default L1,L2; L3 adds the browser, so it runs when asked). With
 // L3 alone the run folder is optional.
 //
@@ -95,7 +103,7 @@ const opt = (name, dflt) => { const i = argv.indexOf(name); return i >= 0 ? argv
 const families = new Set(opt('--families', 'L1,L2').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean));
 const runDir = argv[0] && !argv[0].startsWith('--') ? argv[0] : null;
 const statesDir = opt('--states', null);
-const usage = 'usage: node lid-suite.mjs <run-dir> [--children <regex>] [--out <dir>] [--scope <text>] [--mission <id>] [--version <text>] [--mutant] [--families L1,L2,L3,L5,L6] [--states <dir>] [--page-fault <name>[,<name>...]] [--sla-p95 <ms>] [--sla-error-rate <percent>] [--report <dir>] [--l5-require] [--error-limit <n>] [--l6-require] [--recording-fault <name>[,<name>...] | all]';
+const usage = 'usage: node lid-suite.mjs <run-dir> [--engines <host:port>[,...]] [--children <regex>] [--out <dir>] [--scope <text>] [--mission <id>] [--version <text>] [--mutant] [--families L1,L2,L3,L5,L6] [--states <dir>] [--page-fault <name>[,<name>...]] [--sla-p95 <ms>] [--sla-error-rate <percent>] [--report <dir>] [--l5-require] [--error-limit <n>] [--l6-require] [--recording-fault <name>[,<name>...] | all]';
 if ([...families].some((x) => !['L1', 'L2', 'L3', 'L5', 'L6'].includes(x)) || (!runDir && (families.has('L1') || families.has('L2') || families.has('L5') || families.has('L6') || !statesDir))) {
   console.error(usage);
   process.exit(2);
@@ -115,6 +123,7 @@ const pageFaults = opt('--page-fault', null) ? opt('--page-fault').split(',').ma
   : (mutant && families.has('L3') ? GATE_FAULTS : []);
 for (const pf of pageFaults) if (!PAGE_FAULTS[pf]) { console.error(`lid suite: no planted fault named ${pf}; known: ${Object.keys(PAGE_FAULTS).join(', ')}`); process.exit(2); }
 const childArg = opt('--children', process.env.LID_SUITE_CHILDREN || '');
+const engines = opt('--engines', null) ? opt('--engines').split(',').map((x) => x.trim()).filter(Boolean) : null;
 const child = childArg ? new RegExp(childArg) : null;
 const outDir = opt('--out', path.join(runDir || '.', mutant ? 'lid-suite-mutant' : pageFaults.length || recordingFaultArg ? 'lid-suite-fault' : 'lid-suite'));
 const scope = opt('--scope', runDir ? path.basename(path.resolve(runDir)) : 'the hand-made states')
@@ -335,6 +344,21 @@ for (const r of csv) {
   rows.push(row);
 }
 if (runDir && !rows.length) unusable('results.jtl holds no samples');
+// A distributed run: each row's thread count becomes the sum of every engine's latest, in the file's order (--engines).
+if (engines) {
+  const engineOf = (r) => engines.find((e) => r.thread.startsWith(e + '-')) ?? null;
+  const last = new Map();
+  rows.forEach((r, i) => { r.engine = engineOf(r); if (r.engine) last.set(r.engine, i); });
+  const strays = rows.filter((r) => !r.engine).length;
+  if (strays) unusable(`--engines: ${strays} rows of results.jtl name none of the engines ${engines.join(', ')} in their thread names`);
+  const latest = new Map();
+  rows.forEach((r, i) => {
+    if (r.threads > 0) latest.set(r.engine, r.threads);
+    r.ownThreads = r.threads;
+    r.threads = [...latest.values()].reduce((n, t) => n + t, 0);
+    if (last.get(r.engine) === i) latest.delete(r.engine);
+  });
+}
 const top = rows.filter((r) => r.top);
 const orphans = rows.filter((r) => r.orphan).length;
 
@@ -587,7 +611,8 @@ for (const [src, cum, rowsGot] of l1Sources) {
 {
   const want = new Map();   // sub-result label -> the parents the JTL nests it under
   for (const r of rows) if (!r.top && r.nestParent && r.nestParent !== r.label) { if (!want.has(r.label)) want.set(r.label, new Set()); want.get(r.label).add(r.nestParent); }
-  const got = dashFinal?.hierarchy;
+  // LID leaves the key out when no row has a parent (LiveAggregator: "if (!parentMap.isEmpty())"): an empty hierarchy.
+  const got = dashFinal && dashFinal.hierarchy === undefined ? {} : dashFinal?.hierarchy;
   if (!got || typeof got !== 'object') {
     add({ checkId: 'LID-L1-033', where: 'final catch-up: hierarchy', expected: want.size ? `${want.size} sub-result labels with their parents` : 'none', actual: dashFinal ? 'no hierarchy' : 'no dashboard-final.json',
       status: dashFinal ? 'fail' : 'skip', oracle: ORACLE.nest, evidence: dashFinal ? rel(dashFinalFile) : null, note: dashFinal ? '' : 'take the catch-up after the run (scripts/suite/run-local.sh does)' });

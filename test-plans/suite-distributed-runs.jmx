@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="Distributed runs">
+      <stringProp name="TestPlan.comments">The LID suite on a distributed run (scripts/suite/distributed-runs.mjs, M-LID-ROBUSTNESS-02). Two jmeter-server engines and a controller with -R. JSR223 samplers with fixed sleeps: each engine runs dr.threads threads x dr.loops iterations of three samplers (POST /orders fails on every 4th iteration of each thread), and engine a (dr.engine=a) a fourth inside an If Controller, so a label lives on one engine only. "The engine's own samples" is a JSR223 Listener, which JMeter leaves on the engine (it is not Remoteable): it writes every sample the engine made with JMeter's own CSVSaveService to dr.engine.file, before anything crosses RMI. The dashboard runs on the controller. The schedule is each engine's own property (-J on the engine).</stringProp>
+      <boolProp name="TestPlan.functional_mode">false</boolProp>
+      <boolProp name="TestPlan.serialize_threadgroups">false</boolProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments">
+        <collectionProp name="Arguments.arguments"/>
+      </elementProp>
+    </TestPlan>
+    <hashTree>
+      <com.jmeterinsight.livedashboard.plugin.LiveDashboardListener guiclass="com.jmeterinsight.livedashboard.plugin.LiveDashboardListenerGui" testclass="com.jmeterinsight.livedashboard.plugin.LiveDashboardListener" testname="Live Insight Dashboard">
+        <boolProp name="ResultCollector.error_logging">false</boolProp>
+        <stringProp name="live.dashboard.port"></stringProp>
+        <stringProp name="live.dashboard.bind"></stringProp>
+        <stringProp name="live.dashboard.open.browser"></stringProp>
+        <stringProp name="live.dashboard.update.interval">2</stringProp>
+        <stringProp name="live.dashboard.window.max">3600</stringProp>
+        <stringProp name="live.dashboard.hide.patterns"></stringProp>
+        <stringProp name="live.dashboard.sla.default.p95"></stringProp>
+        <stringProp name="live.dashboard.sla.default.errorRate"></stringProp>
+      </com.jmeterinsight.livedashboard.plugin.LiveDashboardListener>
+      <hashTree/>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Engines">
+        <stringProp name="ThreadGroup.num_threads">${__P(dr.threads,2)}</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">${__P(dr.loops,40)}</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="GET /catalog" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">Thread.sleep(100)
+SampleResult.setResponseCode('200')
+SampleResult.setResponseMessage('OK')
+SampleResult.setResponseData('catalog page', 'UTF-8')
+SampleResult.setSentBytes(120)
+SampleResult.setLatency(40)
+SampleResult.setConnectTime(3)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="POST /orders" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">Thread.sleep(150)
+def failed = vars.getIteration() % 4 == 0
+SampleResult.setSuccessful(!failed)
+SampleResult.setResponseCode(failed ? '500' : '201')
+SampleResult.setResponseMessage(failed ? 'Internal Server Error' : 'Created')
+SampleResult.setResponseData(failed ? 'order failed' : 'order created', 'UTF-8')
+SampleResult.setSentBytes(300)
+SampleResult.setLatency(60)
+SampleResult.setConnectTime(4)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="GET /status" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">Thread.sleep(50)
+SampleResult.setResponseCode('200')
+SampleResult.setResponseMessage('OK')
+SampleResult.setResponseData('up', 'UTF-8')
+SampleResult.setSentBytes(80)
+SampleResult.setLatency(20)
+SampleResult.setConnectTime(1)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <IfController guiclass="IfControllerPanel" testclass="IfController" testname="On engine a only" enabled="true">
+          <stringProp name="IfController.condition">${__groovy(props.get('dr.engine') == 'a',)}</stringProp>
+          <boolProp name="IfController.evaluateAll">false</boolProp>
+          <boolProp name="IfController.useExpression">true</boolProp>
+        </IfController>
+        <hashTree>
+          <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="GET /only-on-engine-a" enabled="true">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="script">Thread.sleep(30)
+SampleResult.setResponseCode('200')
+SampleResult.setResponseMessage('OK')
+SampleResult.setResponseData('engine a', 'UTF-8')
+SampleResult.setSentBytes(90)
+SampleResult.setLatency(12)
+SampleResult.setConnectTime(2)
+</stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+          </JSR223Sampler>
+          <hashTree/>
+        </hashTree>
+        <ConstantTimer guiclass="ConstantTimerGui" testclass="ConstantTimer" testname="Think time" enabled="true">
+          <stringProp name="ConstantTimer.delay">${__P(dr.think,100)}</stringProp>
+        </ConstantTimer>
+        <hashTree/>
+      </hashTree>
+      <JSR223Listener guiclass="TestBeanGUI" testclass="JSR223Listener" testname="The engine's own samples" enabled="true">
+        <stringProp name="TestPlan.comments">Runs on each engine (a JSR223 Listener is not Remoteable, so JMeter leaves it there). Writes every sample this engine made, with JMeter's own CSVSaveService and the default save settings, to dr.engine.file; nothing when the property is not set (on the controller).</stringProp>
+        <stringProp name="scriptLanguage">groovy</stringProp>
+        <stringProp name="script">import org.apache.jmeter.samplers.SampleSaveConfiguration
+import org.apache.jmeter.save.CSVSaveService
+def path = props.getProperty('dr.engine.file')
+if (!path) return
+def cfg = SampleSaveConfiguration.staticConfig()
+def line = CSVSaveService.resultToDelimitedString(sampleEvent, sampleResult, cfg, cfg.getDelimiter())
+// one lock for every thread of this engine: the properties object is one per JVM
+synchronized (props) {
+    def file = new File(path)
+    if (!file.exists()) {
+        file.parentFile?.mkdirs()
+        file.write(CSVSaveService.printableFieldNamesToString(cfg) + '\n', 'UTF-8')
+    }
+    file.append(line + '\n', 'UTF-8')
+}
+</stringProp>
+        <stringProp name="cacheKey">true</stringProp>
+        <stringProp name="parameters"></stringProp>
+        <stringProp name="filename"></stringProp>
+      </JSR223Listener>
+      <hashTree/>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>
