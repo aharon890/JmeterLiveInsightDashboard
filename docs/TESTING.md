@@ -154,7 +154,7 @@ drift had three different totals in three files. Everything else links here.
 | Java, fast tier (smoke) | 255 | `mvn test -DexcludedGroups=slow` |
 | Java, full (regression) | 261 across 12 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
-| Playwright full | 298 across 27 specs | `npm test` |
+| Playwright full | 302 across 28 specs | `npm test` |
 | Docker E2E | 33 checks, D1–D26 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
 | The life of a run, LID suite L7 (release check) | 52 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
@@ -173,7 +173,8 @@ Playwright were counted again (unchanged); `StartLineContractTest` (4) added
 (the controls with no direct check before: the colour picker, Save PNG, dragging a card,
 the errors CSV, Copy Summary's values, the SLA notification's text, the connection states,
 the saved preferences after a reload and the steps of Auto); Playwright 235 to 298 on 2026-12-21
-(`accessibility.spec.js` and `keyboard.spec.js`, M-LID-USABILITY-01). Rather than trusting the table,
+(`accessibility.spec.js` and `keyboard.spec.js`, M-LID-USABILITY-01); 298 to 302 on 2026-12-23 (`exploring.spec.js`,
+family L13, M-LID-EXPLORING-01). Rather than trusting the table,
 regenerate it — the breakdown per class and per spec is one command each, which is why neither is
 written down:
 
@@ -685,6 +686,16 @@ If you add tests, update this table and nothing else.
     (`L12_BASE_PORT`); every JVM in UTC with 512 MB of heap or less; no token is written. A page
     step that gets no answer in 15 s is recorded with the page, and a page whose script no longer
     answers is left out of the steps after it.
+  - **Found right by exploring, family L13** (`tests/playwright/exploring.spec.js`, part of the full
+    Playwright run; mission M-LID-EXPLORING-01). What two exploring sessions on a real 5-minute run
+    found right and no check held, each check on the mock server and each shown failing on a planted
+    fault of the page first: LID-L13-001, what is left after a preset is deleted (the others, in the
+    list and in localStorage, after a reload too; Del with "--" deletes nothing); LID-L13-002, the
+    Samplers search takes its term as text (brackets, parentheses and dots match themselves, `.*`
+    matches no name) beside a Σ Total row that keeps the run's numbers; LID-L13-003, the Recent
+    Errors Time is the browser's clock at UTC, 13 hours ahead and 12 behind, worked out in the test
+    from the record, while the Errors CSV keeps UTC; LID-L13-004, the Samplers CSV keeps samplers
+    named "Σ Total", "TOTAL" and "" with their own numbers and leaves out only the run's own row.
   - **What LID costs JMeter, family L14** (`scripts/suite/l14-cost.mjs` and
     `l14-cost-probe.groovy`; mission M-LID-COST-01). On demand only, like the perf harness whose plan
     it runs: `test-plans/perf/perf-harness.jmx`, its Groovy inlined as `scripts/perf/run-scenario.sh`
@@ -706,8 +717,9 @@ If you add tests, update this table and nothing else.
     as tables; `docs/TODO.md` (Current Limitations) holds the measured ones. A count that a candidate
     explains exactly fails with `known` and leaves the exit code alone (LID-L14-013 after the reload:
     C-0444, an open connection keeps the slots of its catch-up); `--recording-fault known-gone` shows
-    the line failing once the difference is gone. `--judge <dir>` judges saved runs again; ports from 48400 (`L14_BASE_PORT`), every bind 127.0.0.1, checked with netstat;
-    every JVM in UTC; no token is written.
+    the line failing once the difference is gone. `--judge <dir>` judges saved runs again; ports from
+    48400 (`L14_BASE_PORT`), every bind 127.0.0.1, checked with netstat; every JVM in UTC; no token is
+    written.
 
 ## Design notes
 
