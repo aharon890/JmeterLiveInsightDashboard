@@ -340,6 +340,19 @@ async function step(p, what, fn) {
 }
 const ev = (p, what, fn, arg) => step(p, what, () => p.page.evaluate(fn, arg));
 const tap = (p, sel) => step(p, `click ${sel}`, () => p.page.click(sel, { timeout: 14000 }));
+// The X axis's time labels as the page's own formatter writes them for each point drawn, in the mode the page is in.
+function labelsInPage() {
+  const c = window.S && S.charts && S.charts.summaryRTChart; if (!c) return null;
+  const o = c.getOption(); const f = o.xAxis && o.xAxis[0] && o.xAxis[0].axisLabel ? o.xAxis[0].axisLabel.formatter : null;
+  const xs = [...new Set((o.series || []).flatMap((q) => (q.data || []).map((p) => p[0])))].sort((a, b) => a - b);
+  return { mode: S.timeDisplay, labels: typeof f === 'function' ? xs.map((x) => [x, f(x)]) : null };
+}
+// Both modes' labels: the page's own Clock/Elapsed button pressed, read, and pressed back.
+async function readLabels(p, key) {
+  const one = await ev(p, `labels ${key}`, labelsInPage); await tap(p, '#timeDisplayBtn'); await sleep(500);
+  const two = await ev(p, `labels ${key}`, labelsInPage); await tap(p, '#timeDisplayBtn'); await sleep(300);
+  p.reads[key].labels = [one, two];
+}
 // A read: the Summary tab's view (and the filter bar); with full, then the Samplers and Errors tabs too.
 async function readPage(p, key, { full = false } = {}) {
   const v = (await ev(p, `read ${key}`, viewInPage, { pills: true })) || { missing: true };
@@ -519,6 +532,7 @@ async function caseHistory(o, x, pages, jm, dir, c) {
   for (const p of all) await readPage(p, 'ended');
   for (const p of [control, late]) await shot(p, dir, `${p.name}-ended`);
   await readTabs(all, 'ended');
+  for (const p of [clockControl, ahead, behind]) await readLabels(p, 'ended');
   o.api.history = await getJson(x.P, '/api/history', 20000);
   if (o.api.history.json) o.api.history.json = decode(o.api.history.json);
   o.api.lateCatchup = await catchupOf(x.P);
@@ -782,6 +796,13 @@ const CHECKS = [
       const sk = [skew(a), skew(b)]; const okSkew = Math.abs(sk[0] - 300) <= 3 && Math.abs(sk[1] + 300) <= 3;
       return r({ lines: true, elapsed: true, clocks: [300, -300] }, { lines: !!c && pointsOf(c) > 0 && eq(seriesOf(a), seriesOf(c)) && eq(seriesOf(b), seriesOf(c)), elapsed: !!c && !!a && !!b && a.elapsed === c.elapsed && b.elapsed === c.elapsed, clocks: sk, values: [c && c.elapsed, a && a.elapsed, b && b.elapsed] },
         okSkew && !!c && pointsOf(c) > 0 && eq(seriesOf(a), seriesOf(c)) && eq(seriesOf(b), seriesOf(c)) && a.elapsed === c.elapsed && b.elapsed === c.elapsed); } },
+  { n: 45, case: 'history:skewed', control: 'history:true-clock', row: 'LID-S-027', what: 'after the end the X axis time labels, in Clock and in Elapsed mode, read the same on the three pages, whatever the browser clock', rule: 'docs/FEATURES.md "Time Display" (Clock: the time in the browser\'s zone; Elapsed: since the test start)',
+    f: (o, x, who) => { const [ah, be] = who === 'true' ? ['clock-control', 'clock-control'] : ['ahead', 'behind']; const c = read(o, 'clock-control', 'ended'); const a = read(o, ah, 'ended'); const b = read(o, be, 'ended');
+      const sk = [skew(a), skew(b)]; const okSkew = Math.abs(sk[0] - 300) <= 3 && Math.abs(sk[1] + 300) <= 3;
+      const mode = (v, m) => (v && v.labels ? (v.labels.find((q) => q && q.mode === m) || {}).labels || null : null);
+      const same = (m) => { const l = mode(c, m); return !!l && l.length > 0 && eq(mode(a, m), l) && eq(mode(b, m), l); };
+      return r({ clock: true, elapsed: true, clocks: [300, -300] }, { clock: same('clock'), elapsed: same('elapsed'), clocks: sk, labels: (mode(c, 'elapsed') || []).length, first: [mode(c, 'clock'), mode(c, 'elapsed')].map((l) => (l && l[0] ? l[0][1] : null)) },
+        okSkew && same('clock') && same('elapsed')); } },
   // the slow reader
   { n: 50, case: 'slow', control: 'names', row: 'LID-R-031', what: 'the reader that reads everything gets every slot once, in order, none more than 1 s later than its usual delay after the slot (its median), while the others stall; so does the page never frozen (one catch-up, no reconnect)', rule: 'DashboardServer.SseClient: a reader that stops reading blocks that thread and no other; inventory LID-R-031',
     f: (o) => { const b = buckets(o).filter((q) => q.ts != null); const iv = (DATA_SETS[o.dataSet].slow || {}).interval * 1000; const ts = b.map((q) => q.ts);
