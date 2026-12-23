@@ -39,8 +39,13 @@
 #               check, CORS, the access link, markup in the Errors tab live and in the
 #               snapshot, formulas in the four CSV files, the page in another site's frame
 #               (scripts/suite/l10-security.mjs, its two data sets, ~2 min each)
+#    Hard conditions  the LID suite's family L12: one real JMeter of the jar built here under
+#               hard conditions: a run with no sample, 500 sampler names, a run past a 60 s
+#               live window, a page paused longer than its buffer, browser clocks 5 min ahead
+#               and behind, readers that stop reading, with the suite's own L1 and L2 on each
+#               (scripts/suite/l12-hard-conditions.mjs, its two data sets, ~10-12 min each)
 #
-#  ~43 min. Nothing here is skipped quietly: an unavailable layer is a FAIL,
+#  ~65 min. Nothing here is skipped quietly: an unavailable layer is a FAIL,
 #  because a release is the one run where a gap ships.
 # =============================================================================
 set -uo pipefail
@@ -52,7 +57,7 @@ print_banner "Release Check — Live Insight Dashboard"
 started=$(date +%s)
 cd "$PROJECT_DIR"
 
-echo "=== [1/10] Versions ==="
+echo "=== [1/11] Versions ==="
 if problems="$(verify_release_versions)"; then
     record VERSIONS "Release version ${PLUGIN_VERSION} (pom and docs)" PASS
 else
@@ -61,7 +66,7 @@ else
 fi
 
 echo ""
-echo "=== [2/10] Jar ==="
+echo "=== [2/11] Jar ==="
 if build_plugin; then
     record JAR "Shaded jar builds and passes the jar check" PASS
 else
@@ -69,7 +74,7 @@ else
 fi
 
 echo ""
-echo "=== [3/10] Playwright @smoke on Firefox and WebKit ==="
+echo "=== [3/11] Playwright @smoke on Firefox and WebKit ==="
 t0=$(date +%s)
 if ensure_playwright_deps \
     && (cd tests/playwright && npx playwright install firefox webkit \
@@ -80,7 +85,7 @@ else
 fi
 
 echo ""
-echo "=== [4/10] Docker gate with JMeter on Java 11 ==="
+echo "=== [4/11] Docker gate with JMeter on Java 11 ==="
 t0=$(date +%s)
 if ! docker info >/dev/null 2>&1; then
     record JAVA11 "Docker E2E (D1-D26) on Java 11" FAIL "docker daemon unavailable"
@@ -92,7 +97,7 @@ else
 fi
 
 echo ""
-echo "=== [5/10] Settings in a real JMeter (LID suite L8) ==="
+echo "=== [5/11] Settings in a real JMeter (LID suite L8) ==="
 # The jar built above, in a copy of JMeter's bin and lib under test-results/l8-settings/jmeter:
 # the JMeter it is copied from is never changed. A case the machine cannot run (no host-only
 # interface, no Windows PowerShell, a port of 7566-7575 in use) is skipped and counted in the note.
@@ -113,7 +118,7 @@ else
 fi
 
 echo ""
-echo "=== [6/10] The life of a run in a real JMeter (LID suite L7) ==="
+echo "=== [6/11] The life of a run in a real JMeter (LID suite L7) ==="
 # The jar built above, in a copy of JMeter's bin and lib under test-results/l7-lifecycle/jmeter,
 # with the page in headless Chromium (tests/playwright's own). Ports from 48600 (L7_BASE_PORT).
 t0=$(date +%s)
@@ -133,7 +138,7 @@ else
 fi
 
 echo ""
-echo "=== [7/10] What the charts draw, in a real JMeter (LID suite L3, charts) ==="
+echo "=== [7/11] What the charts draw, in a real JMeter (LID suite L3, charts) ==="
 # The jar built above, in a copy of JMeter's bin and lib under test-results/l3-charts/data-set-<n>/jmeter,
 # with the page in headless Chromium (tests/playwright's own). Ports from 45000 (L3C_BASE_PORT). The two
 # data sets run one after the other: the checks on when each update arrives need a quiet machine.
@@ -162,7 +167,7 @@ else
 fi
 
 echo ""
-echo "=== [8/10] The exported snapshot is the page, in a real JMeter (LID suite L4) ==="
+echo "=== [8/11] The exported snapshot is the page, in a real JMeter (LID suite L4) ==="
 # The jar built above, in a copy of JMeter's bin and lib under test-results/l4-snapshot/data-set-<n>/jmeter,
 # the page and the exported file in headless Chromium (tests/playwright's own). Ports from 45400
 # (L4S_BASE_PORT). Its known differences (each a candidate or a docs/TODO.md entry) do not fail it; one
@@ -192,7 +197,7 @@ else
 fi
 
 echo ""
-echo "=== [9/10] Distributed runs, five sample senders, in a real JMeter (LID suite L1, L2, L3, L7) ==="
+echo "=== [9/11] Distributed runs, five sample senders, in a real JMeter (LID suite L1, L2, L3, L7) ==="
 # The jar built above, in a copy of JMeter's bin and lib under test-results/distributed-runs/jmeter: two
 # jmeter-server engines and a controller on 127.0.0.1, RMI over TLS with a key pair made for the run. Ports
 # 47201-47275 (DR_BASE_PORT) and the dashboard from 46201 (DR_DASH_PORT). Its known differences (each a candidate
@@ -214,7 +219,7 @@ else
 fi
 
 echo ""
-echo "=== [10/10] What a stranger can do to a run, in a real JMeter (LID suite L10) ==="
+echo "=== [10/11] What a stranger can do to a run, in a real JMeter (LID suite L10) ==="
 # The jar built above, in a copy of JMeter's bin and lib under test-results/l10-security/data-set-<n>/jmeter,
 # the page in headless Chromium (tests/playwright's own). Ports from 49100 (L10_BASE_PORT), every bind a loopback
 # address. Its known differences (each a candidate) do not fail it; one that is gone does.
@@ -239,6 +244,35 @@ else
         record SECURITY "What a stranger can do to a run (L10)" PASS "$l10_note" "$(( $(date +%s) - t0 ))"
     else
         record SECURITY "What a stranger can do to a run (L10)" FAIL "$l10_note" "$(( $(date +%s) - t0 ))"
+    fi
+fi
+
+echo ""
+echo "=== [11/11] Hard conditions on one JMeter (LID suite L12) ==="
+# The jar built above, in a copy of JMeter's bin and lib under test-results/l12-hard-conditions/data-set-<n>/jmeter,
+# the pages in headless Chromium (tests/playwright's own), every bind 127.0.0.1. Ports from 48000 (L12_BASE_PORT).
+# Its known differences (each a candidate) do not fail it; one that is gone does.
+t0=$(date +%s)
+l12_out="$PROJECT_DIR/test-results/l12-hard-conditions"
+mkdir -p "$l12_out"
+if [[ ! -f "$PLUGIN_JAR" ]]; then
+    record HARD_CONDITIONS "Hard conditions on one JMeter (L12)" FAIL "no jar at $PLUGIN_JAR" "$(( $(date +%s) - t0 ))"
+elif ! l12_home="$(detect_jmeter_home)"; then
+    record HARD_CONDITIONS "Hard conditions on one JMeter (L12)" FAIL "no JMeter: set JMETER_HOME" "$(( $(date +%s) - t0 ))"
+else
+    l12_ok=1; l12_note=""
+    for ds in 1 2; do
+        if JMETER_HOME="$l12_home" node scripts/suite/l12-hard-conditions.mjs --jar "$PLUGIN_JAR" --data-set "$ds" \
+                --out "$l12_out/data-set-$ds" --version "$PLUGIN_VERSION" 2>&1 | tee "$l12_out/console-$ds.log"; then
+            l12_note="$l12_note$(grep '^l12 ' "$l12_out/console-$ds.log" | head -1); "
+        else
+            l12_ok=0; l12_note="${l12_note}data set $ds: see test-results/l12-hard-conditions/data-set-$ds/results.jsonl; "
+        fi
+    done
+    if [[ $l12_ok -eq 1 ]]; then
+        record HARD_CONDITIONS "Hard conditions on one JMeter (L12)" PASS "$l12_note" "$(( $(date +%s) - t0 ))"
+    else
+        record HARD_CONDITIONS "Hard conditions on one JMeter (L12)" FAIL "$l12_note" "$(( $(date +%s) - t0 ))"
     fi
 fi
 
