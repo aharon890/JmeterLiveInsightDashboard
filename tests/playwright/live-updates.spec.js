@@ -56,11 +56,30 @@ test.describe('Live Data Updates', () => {
     expect(text).toContain('240');
   });
 
+  // An update's recentErrors is the list of error records the server keeps, newest first: it replaces the table's
+  // rows, each cell as docs/Tutorial/05-Errors-Tab.md's table of columns gives it. The test this replaces looked for a 500 that the opening
+  // data already holds, so it passed on a page that ignored the update's list (docs/TODO.md, "Playwright checks
+  // that pass when the page is broken"; repaired and shown red on that page by M-LID-SELFTEST-02).
   test('error shows in error table @smoke', async ({ page }) => {
     await page.click('.tab-btn[data-tab="errors"]');
-    await sendBucket(page, makeBucket());
-    const text = await page.locator('#errorTableBody').textContent();
-    expect(text).toContain('500');
+    const ts = Date.now();
+    const sent = [
+      { timestamp: ts, sampler: 'GET /api/checkout', responseCode: '429', responseMessage: 'Too Many Requests', requestUrl: 'http://example.com/api/checkout?step=2' },
+      { timestamp: ts - 1500, sampler: 'POST /api/cart', responseCode: '502', responseMessage: 'Bad Gateway', requestUrl: 'http://example.com/api/cart' },
+      { timestamp: ts - 3000, sampler: 'GET /api/products', responseCode: 'Non HTTP response code: java.net.SocketTimeoutException', responseMessage: 'Read timed out', requestUrl: 'http://example.com/api/products' },
+    ];
+    await sendBucket(page, makeBucket({ recentErrors: sent }));
+    const rows = page.locator('#errorTableBody tr');
+    await expect(rows).toHaveCount(sent.length);
+    for (let i = 0; i < sent.length; i++) {
+      const cells = rows.nth(i).locator('td');
+      await expect(cells.nth(0), `row ${i + 1}: a time`).toHaveText(/\d/);
+      await expect(cells.nth(1)).toHaveText(sent[i].sampler);
+      await expect(cells.nth(2)).toHaveText(sent[i].responseCode);
+      await expect(cells.nth(3)).toHaveText(sent[i].responseMessage);
+      await expect(cells.nth(4)).toHaveText(sent[i].requestUrl);
+    }
+    await expect(page.locator('#errorTableBody'), 'the opening data\'s rows are gone').not.toContainText('Internal Server Error');
   });
 
   test('error count badge updates', async ({ page }) => {
@@ -78,14 +97,25 @@ test.describe('Live Data Updates', () => {
     expect(after).toBe(before);
   });
 
+  // Pause buffers the updates and Resume replays them: "Data is buffered and replayed when you resume — no data is
+  // lost" (the button's title; docs/Tutorial/08-Live-Features.md). The test this replaces sent the data again after
+  // Resume and looked for a "7", so it passed on a page that dropped the buffer (docs/TODO.md; repaired and shown red
+  // on that page by M-LID-SELFTEST-02). Nothing is sent after Resume here.
   test('resume applies pending data', async ({ page }) => {
+    const before = await page.locator('#valSamples').textContent();
+    const slots = await page.evaluate(() => S.timestamps.length);
     await page.click('#btnPause');
+    await expect(page.locator('#btnPause')).toHaveText('Resume Updates');
     const b = makeBucket();
     b.cumulative.totalSamples = 7777;
     await sendBucket(page, b);
-    await page.click('#btnPause'); // resume
-    await sendBucket(page, b);
-    await expect(page.locator('#valSamples')).toContainText('7');
+    await expect(page.locator('#valSamples'), 'held while paused').toHaveText(before);
+    expect(await page.evaluate(() => S.timestamps.length), 'no slot added while paused').toBe(slots);
+    await page.click('#btnPause'); // Resume: the buffered update is replayed
+    await expect(page.locator('#btnPause')).toHaveText('Pause Updates');
+    await expect(page.locator('#valSamples')).toHaveText('7,777');
+    expect(await page.evaluate(() => S.timestamps.length), 'the buffered slot is in the charts\' data').toBe(slots + 1);
+    expect(await page.evaluate((ts) => S.timestamps[S.timestamps.length - 1] === ts, b.timestamp), 'the slot is the buffered one').toBe(true);
   });
 
   test('test ended shows ENDED badge @smoke', async ({ page }) => {

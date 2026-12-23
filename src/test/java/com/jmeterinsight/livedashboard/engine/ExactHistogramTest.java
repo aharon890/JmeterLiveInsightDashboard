@@ -144,4 +144,31 @@ class ExactHistogramTest {
         assertArrayEquals(new double[]{50, high, high, high}, p, 0.0,
                 "n = 2: the median is the first value, p90/p95/p99 the second");
     }
+
+    // M-LID-SELFTEST-02 (mutation testing): the last cells and a percent whose rank rounds to 0 had no test.
+
+    @Test
+    void aResponseTimeOfWeeksIsCountedInTheLastCells() {
+        ExactHistogram h = new ExactHistogram();
+        h.add(2_000_000_000L);         // 23 days: the second-last chunk of cells
+        h.add(Integer.MAX_VALUE);
+        h.add(Long.MAX_VALUE);         // capped at Integer.MAX_VALUE
+        assertEquals(3, h.count());
+        double[] p = h.percentiles(new double[]{0.5, 1.0}, Integer.MAX_VALUE);
+        assertTrue(p[0] > 1_990_000_000L && p[0] <= Integer.MAX_VALUE, "the median is a value of weeks: " + p[0]);
+        assertEquals(Integer.MAX_VALUE, p[1], 0.0, "a percent of 1 gives the exact maximum");
+    }
+
+    @Test
+    void aPercentWhoseRankRoundsToZeroGivesTheMinimum() {
+        ExactHistogram h = new ExactHistogram();
+        h.add(500);
+        h.add(700);
+        // StatCalculator: target = round(2 x 0.1) = 0, and a target of 0 gives the minimum, not the empty cell 0 ms
+        assertArrayEquals(new double[]{500}, h.percentiles(new double[]{0.1}, 700), 0.0);
+        StatCalculatorLong jm = new StatCalculatorLong();
+        jm.addValue(500L);
+        jm.addValue(700L);
+        assertEquals(jm.getPercentPoint(0.1).doubleValue(), 500.0, 0.0, "JMeter's own calculator agrees");
+    }
 }

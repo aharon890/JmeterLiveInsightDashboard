@@ -279,9 +279,17 @@ const failedRows = (o) => (o.jtl || []).filter((x) => !x.success);
 const browserAttempt = (o) => logHas(o, /Could not auto-open browser/);
 const tokenOf = (o) => { const u = startUrl(o); const m = u && /[?&]token=([^&\s]+)/.exec(u); return m ? m[1] : null; };
 const secondsBetween = (o, a, b) => { const ta = logTime(logLine(o, a)); const tb = logTime(logLine(o, b)); return ta != null && tb != null ? (tb - ta) / 1000 : null; };
+// JMeter writes jmeter.log in its JVM's time zone. L7 and L8 give their JVMs none, so it is the host's, unless
+// JAVA_TOOL_OPTIONS (or _JAVA_OPTIONS, or JVM_ARGS for jmeter.bat) sets -Duser.timezone=UTC, as the test system runs
+// every JVM: then the log is in UTC, and reading it as the host's time put every log time off by the host's offset
+// (M-LID-SELFTEST-02: LID-L7-019 read "exit 0, 7207 s" on a correct run, on a host two hours ahead of UTC).
+const LOG_IN_UTC = /(^|\s)-Duser\.timezone=(UTC|GMT|Z|Etc\/UTC|Etc\/GMT)(\s|$)/
+  .test([process.env.JAVA_TOOL_OPTIONS, process.env._JAVA_OPTIONS, process.env.JVM_ARGS].filter(Boolean).join(' '));
 function logTime(line) {
   const m = line && /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d),(\d{3})/.exec(line);
-  return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], +m[7]).getTime() : null;
+  if (!m) return null;
+  const p = [+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], +m[7]];
+  return LOG_IN_UTC ? Date.UTC(...p) : new Date(...p).getTime();
 }
 // Apdex worked out from the results file: every row, successes up to T satisfied, up to F tolerating.
 function apdexFromJtl(o, T, F) {

@@ -2,6 +2,7 @@
 const { test, expect } = require('./fixtures');
 const { openDashboard, dashboardReady, sendToPage, settled } = require('./setup/dashboard');
 const { lineStyles, rgb } = require('./setup/charts');
+const { runCatchup, loadRun } = require('./setup/run-data');
 
 const pill = (page, name) => page.locator(`#samplerFilterList .sampler-pill:has(.sampler-name[title="${name}"])`);
 
@@ -130,15 +131,24 @@ test.describe('User Interactions', () => {
     await expect(page.locator('.detail-row')).toHaveCount(0);
   });
 
-  test('max 3 expanded enforced', async ({ page }) => {
+  // docs/Tutorial/04-Samplers-Tab.md "Behavior": any number of samplers can be expanded at once, each detail row below
+  // its own sampler's row with its 3 mini-charts. The test this replaced ("max 3 expanded enforced") clicked three rows
+  // of a three-sampler fixture, so it tested a limit removed in LID's PR #56 and passed with one put back
+  // (docs/TODO.md; repaired and shown red by M-LID-SELFTEST-02). Five samplers here, all five expanded.
+  test('any number of rows expand at once, each with its own charts', async ({ page }) => {
+    const names = ['GET /a', 'GET /b', 'GET /c', 'GET /d', 'GET /e'];
+    await loadRun(page, runCatchup({ names }));
     await page.click('.tab-btn[data-tab="samplers"]');
     const rows = page.locator('#samplerTableBody tr.expandable');
-    for (let i = 0; i < 3; i++) {
-      await rows.nth(i).click();
-    }
-    await expect(page.locator('.detail-row')).toHaveCount(3);
-    page.on('dialog', async dialog => { await dialog.accept(); });
-    // 4th click - only 3 samplers in fixture so this just validates the limit
+    await expect(rows).toHaveCount(names.length);
+    for (let i = 0; i < names.length; i++) await rows.nth(i).click();
+    await settled(page);
+    await expect(page.locator('.detail-row')).toHaveCount(names.length);
+    const layout = await page.locator('#samplerTableBody tr').evaluateAll((trs) => trs.map((tr) =>
+      (tr.classList.contains('detail-row') ? `detail:${tr.dataset.detailFor}:${tr.querySelectorAll('.detail-chart canvas').length > 0 ? 'drawn' : 'empty'}`
+        : tr.dataset.sampler ? `row:${tr.dataset.sampler}` : 'total')));
+    expect(layout).toEqual(['total', ...names.flatMap((n) => [`row:${n}`, `detail:${n}:drawn`])]);
+    expect(await page.evaluate(() => Object.keys(S.detailCharts).length), 'three charts a row').toBe(3 * names.length);
   });
 
   // --- Time Display Toggle ---
@@ -294,11 +304,21 @@ test.describe('User Interactions', () => {
   });
 
   // --- All/None after test ends ---
+  // After the end the charts are final and live updates no longer redraw them, but the filter bar still does:
+  // docs/Tutorial/06-Filter-Bar.md "All / None" checks or unchecks every sampler and Σ Total, and an unchecked
+  // sampler's line leaves the charts. The test this replaces only saw a canvas, so it passed without a redraw
+  // (docs/TODO.md; repaired and shown red by M-LID-SELFTEST-02). The lines are read from the charts' own options.
   test('All/None updates charts after test ends', async ({ page }) => {
     await sendToPage(page, 'event', { type: 'event', event: 'testEnded', data: { endTime: Date.now() } });
+    await expect(page.locator('#liveLabel')).toHaveText('ENDED');
+    const lines = async () => Object.keys((await lineStyles(page)).summaryRTChart || {}).sort();
+    const samplers = ['GET /api/checkout', 'GET /api/products', 'POST /api/cart'];
+    expect(await lines(), 'before: every sampler, Σ Total off').toEqual(samplers);
     await page.click('button:has-text("None")');
     await settled(page); // None's redraw runs, instead of being cancelled by All's
+    expect(await lines(), 'None: no line').toEqual([]);
     await page.click('button:has-text("All")');
-    await expect(page.locator('#summaryRTChart canvas').first()).toBeVisible();
+    await settled(page);
+    expect(await lines(), 'All: every sampler and Σ Total').toEqual([...samplers, '\u03A3 Total'].sort());
   });
 });

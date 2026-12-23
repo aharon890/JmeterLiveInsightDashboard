@@ -239,18 +239,26 @@ test.describe('Snapshot Export', () => {
   });
 
   // --- Table Sorting ---
+  // A header click sorts the snapshot's rows by that column, and a second click reverses them (docs/FEATURES.md
+  // "Sortable Columns"). The test this replaces only counted the rows, so it passed on a snapshot whose sort did
+  // nothing (docs/TODO.md; repaired and shown red by M-LID-SELFTEST-02). Which way the first click on a number column
+  // goes is F-220 (largest first in the snapshot, smallest first on the page), held by the LID suite's L4 as a known
+  // difference; here either way passes, the order and its reversal must be exact.
   test('clicking table header sorts rows', async () => {
     await snapshotPage.click('.tab-btn[data-tab="samplers"]');
-
-    // Click "Samples" header to sort
-    await snapshotPage.click('th:has-text("Samples")');
-
-    // Click again to reverse sort
-    await snapshotPage.click('th:has-text("Samples")');
-
-    // Just verify rows still exist (sorting didn't break)
-    const rows = snapshotPage.locator('#samplerTableBody tr');
-    await expect(rows).toHaveCount(4);
+    const names = () => snapshotPage.locator('#samplerTableBody tr:not(.total-sampler-row) .sampler-name-text').allTextContents();
+    const mean = { 'GET /api/products': 180, 'GET /api/checkout': 210, 'POST /api/cart': 320 }; // the fixture's samplerStats
+    const byMean = Object.keys(mean).sort((a, b) => mean[a] - mean[b]);
+    expect(await names(), 'by name on load').toEqual(['GET /api/checkout', 'GET /api/products', 'POST /api/cart']);
+    const header = snapshotPage.locator('#samplerTable thead th', { hasText: 'Mean (ms)' });
+    await header.click();
+    const first = await names();
+    expect([byMean, [...byMean].reverse()], 'sorted by Mean, one way or the other').toContainEqual(first);
+    await header.click();
+    expect(await names(), 'the second click reverses it').toEqual([...first].reverse());
+    await snapshotPage.locator('#samplerTable thead th', { hasText: 'Sampler' }).click();
+    expect(await names(), 'by name again').toEqual(['GET /api/checkout', 'GET /api/products', 'POST /api/cart']);
+    await expect(snapshotPage.locator('#samplerTableBody tr'), 'Σ Total and the three rows').toHaveCount(4);
   });
 
   // --- Clock/Elapsed Toggle ---

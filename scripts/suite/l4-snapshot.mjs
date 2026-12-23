@@ -484,7 +484,8 @@ function watch(child) {
   return rec;
 }
 async function freePorts(from) {
-  for (let p = from; p < 46990; p += 11) {
+  // the same span above any base: a fixed ceiling of 46990 left no port to try from a base above it (L4S_BASE_PORT=48670)
+  for (let p = from; p < from + 1590; p += 11) {
     let ok = true;
     for (let q = p; q <= p + 10 && ok; q++) ok = (await canBind('127.0.0.1', q)) && !(await tcpOpen('127.0.0.1', q, 150));
     if (ok) return p;

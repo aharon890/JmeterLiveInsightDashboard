@@ -36,10 +36,14 @@ test.describe('Filter Controls', () => {
     await expect(full).toHaveClass(/active/);
   });
 
+  // docs/Tutorial/06-Filter-Bar.md: the Σ Total pill first and off by default, then one pill a sampler (in the order
+  // of the catch-up's knownSamplers), each checked unless a hide pattern matches it. The test this replaces expected
+  // 3 or more pills where there are 4, so it passed with a pill missing (docs/TODO.md; repaired and shown red by
+  // M-LID-SELFTEST-02).
   test('sampler filter pills rendered @smoke', async ({ page }) => {
     const pills = page.locator('.filter-sampler-list .sampler-pill');
-    const count = await pills.count();
-    expect(count).toBeGreaterThanOrEqual(3); // 3 samplers + sigma total
+    await expect(pills.locator('.sampler-name')).toHaveText(['\u03A3 Total', 'GET /api/products', 'POST /api/cart', 'GET /api/checkout']);
+    expect(await pills.evaluateAll((ps) => ps.map((p) => p.classList.contains('checked'))), 'checked').toEqual([false, true, true, true]);
   });
 
   test('Select All checks all samplers', async ({ page }) => {

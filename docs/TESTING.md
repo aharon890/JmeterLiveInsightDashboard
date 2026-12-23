@@ -151,8 +151,8 @@ drift had three different totals in three files. Everything else links here.
 | Layer | Count | Command |
 |---|---|---|
 | The page's functions in Node (smoke and regression) | 71 tests in 6 files: 35 laws, 17 planted faults, 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
-| Java, fast tier (smoke) | 255 | `mvn test -DexcludedGroups=slow` |
-| Java, full (regression) | 261 across 12 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
+| Java, fast tier (smoke) | 281 | `mvn test -DexcludedGroups=slow` |
+| Java, full (regression) | 287 across 13 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
 | Playwright full | 302 across 28 specs | `npm test` |
 | Docker E2E | 33 checks, D1–D26 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
@@ -164,7 +164,8 @@ drift had three different totals in three files. Everything else links here.
 | What a stranger can do to a run, LID suite L10 (release check) | 24 checks (LID-L10-001 to -024) in 3 cases (3 real JMeter runs on the default bind; the page, the exported file and another site's frame in headless Chromium), 17 judged again on a control (the same call with the right token or Host, a local server that allows CORS, the page with its tooltips and table cells unescaped), 7 known differences (C-0378 framing, C-0379 CSV formulas) each judged on the state its fix would bring; 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l10-security.mjs` |
 | Hard conditions on one JMeter, LID suite L12 (release check) | 36 checks (LID-L12-001 to -056, numbered by case) in 4 cases (4 real JMeter runs; up to six pages in headless Chromium and five raw readers at once), each judged again on a control (another case, or a page or moment where the condition was not reached), 5 known differences (C-0400 the browser's clock, C-0401 a minute left out of Full, C-0404 the catch-up turns) each judged on the state a fix would bring; with the suite's own L1 and L2 over three of the runs, about 150,000 result lines a data set (most of them L2 over 500 samplers); 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l12-hard-conditions.mjs` |
 | What LID costs JMeter, LID suite L14 (on demand only, like the perf harness) | 11 checks (LID-L14-001 to -007, -011 to -014): case `fixed`, 8 result lines a pair over 3 pairs of real JMeter runs with and without LID (300 s, 200 samples a second, 34 sampler names); case `long`, 12 result lines over one pair at the same time (4,200 s, 104 names, a page reload at 4,080 s); each check shown failing on a planted fault: two real ones (`--plant leak`, `--plant burn`) and 11 recording faults (`--judge <dir> --recording-fault all`); LID-L14-013 fails as a known difference (C-0444) after the reload; added 2026-12-23 | `node scripts/suite/l14-cost.mjs` |
-| **Total automated** | **630** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| Coverage and mutation testing of `engine` and `server` (on demand only, like the perf harness) | JaCoCo's lines and branches per class, and PIT's mutants: killed, survived and not covered, per class; every engine mutant that survives has its reading in the design notes ("Coverage and mutation testing"); added 2026-12-23 | `node scripts/mutation-test.mjs` |
+| **Total automated** | **656** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged); `StartLineContractTest` (4) added
@@ -174,7 +175,10 @@ Playwright were counted again (unchanged); `StartLineContractTest` (4) added
 the errors CSV, Copy Summary's values, the SLA notification's text, the connection states,
 the saved preferences after a reload and the steps of Auto); Playwright 235 to 298 on 2026-12-21
 (`accessibility.spec.js` and `keyboard.spec.js`, M-LID-USABILITY-01); 298 to 302 on 2026-12-23 (`exploring.spec.js`,
-family L13, M-LID-EXPLORING-01). Rather than trusting the table,
+family L13, M-LID-EXPLORING-01); Java 261 to 287 the same day (`FrozenBucketTest`, 20 more tests of the
+engine and one of the access link's generated token, M-LID-SELFTEST-02: what mutation testing showed no test
+held), and the ten Playwright checks of
+`docs/TODO.md` that passed on a broken page repaired (the count unchanged). Rather than trusting the table,
 regenerate it — the breakdown per class and per spec is one command each, which is why neither is
 written down:
 
@@ -553,7 +557,12 @@ If you add tests, update this table and nothing else.
     the page records every change of the badge, the status, the buttons, the notices
     and Total Samples, with its time; the checks hold them, jmeter.log, the results files
     and when each process ended to the docs and to predictions written before the first
-    run. Every check is judged again on a control case where the state was not reached,
+    run. jmeter.log's times are read in the zone its JVM wrote: the host's, or UTC when
+    `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` or `JVM_ARGS` sets `-Duser.timezone=UTC` (read as
+    the host's time, a UTC log put L7-019 two hours off on a correct run, 2026-12-23). A stop
+    whose run ends before its answer reaches the page goes from Running to Ended with no
+    Stopping between, and L7-027 takes that Ended in Stopping's place (seen in a whole L7 run
+    the same day: Ended 21 ms after the accept, the answer at 23 ms). Every check is judged again on a control case where the state was not reached,
     which must fail it. `--fault no-effect`, `--fault known-gone`, `--data-set 2` (another
     pace, size, and moment for Stop, Shutdown and the kill), `--cases`, `--judge` and
     `--jar` work as in L8; a known difference that is a race passes, with a note, on a
@@ -611,7 +620,7 @@ If you add tests, update this table and nothing else.
     code (or the page's), on the mock server with the run's own final catch-up (`none` is the
     control); `--plant known-gone` and `page-tampered` change what is judged and must turn
     their checks red. `--judge <dir>` and `--jar` as in L3 charts. Ports from 45400
-    (`L4S_BASE_PORT`), loopback only; no window opens.
+    (`L4S_BASE_PORT`; the first eleven free ones within 1,590 of it), loopback only; no window opens.
   - **Distributed runs, families L1, L2, L3 and L7** (`scripts/suite/distributed-runs.mjs`, layer 9
     of the release check). Five runs of `test-plans/suite-distributed-runs.jmx`, each on two
     `jmeter-server` engines and a non-GUI controller with `-R`, all on 127.0.0.1, RMI over JMeter's
@@ -783,6 +792,101 @@ whether a headless JMeter run ever exits, so don't delete them to save time.
 **Long `.jmx` plans are out of automation** because they are load scenarios,
 not pass/fail tests. Note that `full-load-test.jmx` and `report-stress-test.jmx`
 contain no `LiveDashboardListener` at all — they never exercised this plugin.
+
+**Coverage and mutation testing** (`scripts/mutation-test.mjs`, on demand only, like the perf harness; added
+2026-12-23, M-LID-SELFTEST-02). Which lines and branches the Java tests reach (JaCoCo), and how many small changes
+of the code they notice (PIT): a change no test notices is a hole, unless reading it shows it cannot change what
+LID does. Both run from the command line, so `pom.xml` and the jar are untouched:
+
+```bash
+node scripts/mutation-test.mjs --packages engine --threads 6 --skip-slow   # about 8 minutes
+node scripts/mutation-test.mjs --packages server --threads 6               # about 16 minutes
+```
+
+It writes `test-results/mutation/`: `coverage.json` and `mutation.json` per class, `survivors.md` (every mutant
+that survived or was not covered), and the tools' own reports. `--skip-slow` leaves the six `@Tag("slow")` waits
+out of the mutation run: they test the idle timeout, and they cost about 28 s for every engine mutant they reach. For
+`server` keep them: they are its only tests of the idle timeout. PIT runs six test JVMs at once, and
+`DashboardServerTest` binds ports that `findFreePort` found free a moment before, so another of those JVMs can take one
+first: a test then fails for that reason, and PIT counts its mutant killed. A survivor is always real; a kill by a
+server test is checked before it is believed.
+
+Measured 2026-12-23 on master b01d9f7 (Java 21, PIT 1.31.0, JaCoCo 0.8.12):
+
+| Package | Lines covered | Branches covered | Mutants | Killed (score) | Survived | Not covered |
+|---|---|---|---|---|---|---|
+| engine, before the tests of 2026-12-23 | 99.2 % | 91.1 % | 562 | 407 (72.4 %) | 149 | 6 |
+| engine, after them | 99.3 % | 92.9 % | 562 | 512 (91.1 %) | 44 | 6 |
+| server | 91.9 % | 83.9 % | 387 | 230 (59.4 %) | 130 | 27 |
+| plugin (coverage only) | 87.3 % | 71.6 % | | | | |
+
+PIT's engine reruns killed 513: one of those kills was the port race above (TimeBucket.SamplerBucket line 175,
+read below), so it is counted as a survivor here.
+
+The first engine run left 155 mutants alive. 105 were holes: no Java test held what they
+changed (most of it the LID suite's L1 and L2 hold on a real run). The tests added that day kill them:
+`FrozenBucketTest.theStreamedWritersWriteWhatTheMapHolds` (26), `FrozenBucketTest.theSlotKeepsTheOpenSlotsOverallNumbers` (15), `LiveAggregatorTest.theNumbersOfARunInTotalAndPerSamplerEachOverItsOwnWindow` (13), `LiveAggregatorTest.theTotalsBeforeTheFirstSampleAreZerosAndCarryNoApdex` (8), `ColumnarTest.aLiveMessageHasItsPerSamplerMapsEncodedAndNothingElse` (6), `LiveAggregatorTest.aSamplerReadInTheRunsFirstMillisecondHasRatesOfZeroNotInfinity` (5), `FrozenBucketTest.eachSamplersRowKeepsItsOwnNumbers` (4), `LiveAggregatorTest.theTimerLooksAgainAtTheNextSlotBoundary` (4), `LiveAggregatorTest.theRateWindowFallsBackToTheClockWhenNoSampleHasALength` (4), `LiveAggregatorTest.blankHidePatternsAreDroppedAndNoneMeansNothingIsHidden` (2), `LiveAggregatorTest.aTransactionsStepsAreInTheirParentsSlotAndMinute` (2), `LiveAggregatorTest.aResultWithOnlyATimestampIsSlottedByItsTimestampPlusElapsed` (2), `LiveAggregatorTest.theSlaConfigLeavesOutAThresholdOfZero` (2), `LiveAggregatorTest.aLateTimerSendsEveryDueSlotAndAClockJumpOnlyTheRetainedOnes` (2), `ColumnarTest.aComputedMeanGoesOutWithSevenSignificantDigits` (1), `ExactHistogramTest.aResponseTimeOfWeeksIsCountedInTheLastCells` (1), `ExactHistogramTest.aPercentWhoseRankRoundsToZeroGivesTheMinimum` (1), `FrozenBucketTest.theHistoryStreamHoldsEverySlotAsItsMapFormDoes` (1), `LiveAggregatorTest.aResultWithNoThreadCountKeepsTheThreadsGauge` (1), `LiveAggregatorTest.apdexCountsASuccessAtExactlyTSatisfiedAndAtExactlyFTolerating` (1), `LiveAggregatorTest.theElapsedTimeRunsWithTheClockAndStopsAtTheLastSamplesEnd` (1), `LiveAggregatorTest.aSlotAheadOfTheClockIsClosedAndKeptAtTheEnd` (1), `LiveAggregatorTest.aSlotClosedOnTheTimersThreadDoesNotBlockTheNextSample` (1), `LiveAggregatorTest.closingTheEmptyFirstSlotWhenTheFirstSampleCameLaterSendsNothingAndKeepsTheSample` (1).
+The other 50 are read below: equivalent (no input can tell the change apart), not observable (nothing the
+product sends or shows changes), or code with no caller in the product. Three methods have no caller at all
+(`TimeBucket.getDurationMs`, `TimeBucket.SamplerBucket.getPercentile`, `FrozenBucket.getSampleCount`): noted, not
+changed. A mutant that survives a later run and is not in this table is new: read it, then kill it or add it here.
+
+| Class | Line | Mutator | What changed | Reading | Why |
+|---|---|---|---|---|---|
+| CatchupSnapshot | 68 | VoidMethodCallMutator | removed call to JsonGenerator::writeEndObject | equivalent | both callers close the generator at once, and Jackson's generator closes an open object when it is closed (AUTO_CLOSE_JSON_CONTENT, on by default): the same text |
+| Columnar | 65 | RemoveConditionalMutator_EQUAL_ELSE | removed conditional - replaced equality check with false | equivalent | 0 is a whole number: the v == rint(v) test returns it unchanged |
+| ExactHistogram | 58 | MathMutator | Replaced integer subtraction with addition | equivalent | (CELLS + CHUNK + 1) divided by 64 is 349 chunks, as (CELLS + CHUNK - 1) divided by 64 is |
+| ExactHistogram | 80 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | 10,000 ms lands in cell 10,000 either way: the log formula gives index 0 at the bound |
+| ExactHistogram | 83 | MathMutator | Replaced integer subtraction with addition | equivalent | values are capped at Integer.MAX_VALUE first, whose cell (22,283) is below CELLS - 1 (22,284): the cap never binds, at CELLS + 1 neither |
+| ExactHistogram | 88 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | valueOf(10,000) is 10,000 either way: ceil(10,000 x e^0) |
+| ExactHistogram | 108 | RemoveConditionalMutator_EQUAL_ELSE | removed conditional - replaced equality check with false | equivalent | with no values every target is 0 and the scan meets no counted cell, so the zeros stay: the early return is a shortcut |
+| ExactHistogram | 134 | RemoveConditionalMutator_EQUAL_ELSE | removed conditional - replaced equality check with false | equivalent | the scan only goes on once every target is answered, and the while loop then does nothing: time only |
+| FrozenBucket | 102 | RemoveConditionalMutator_EQUAL_ELSE | removed conditional - replaced equality check with false | equivalent | the slot is closed under the write lock before it is frozen, so its map cannot grow and i never reaches n inside the loop (the comment calls the guard belt and braces) |
+| FrozenBucket | 123 | PrimitiveReturnsMutator | replaced long return with 0 | no caller | FrozenBucket.getSampleCount has no caller in the product |
+| FrozenBucket | 169 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | a sampler has a row in a slot only from its first sample there: count is at least 1 |
+| FrozenBucket | 206 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | a sampler has a row in a slot only from its first sample there: count is at least 1 |
+| FrozenBucket | 237 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | a sampler has a row in a slot only from its first sample there: count is at least 1 |
+| LiveAggregator | 205 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | an empty literal appends Pattern.quote(""), \Q\E, which matches nothing more |
+| LiveAggregator | 211 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | an empty literal appends Pattern.quote(""), \Q\E, which matches nothing more |
+| LiveAggregator | 320 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | with T = 0 (Apdex off) the results are counted, but the cumulative Apdex is written only when T above 0 (line 860), and nothing else reads the counts |
+| LiveAggregator | 376 | RemoveConditionalMutator_EQUAL_ELSE | removed conditional - replaced equality check with false | equivalent | JMeter's SampleResult.getUrlAsString() returns "" for a result with no URL, never null; only a mock gives null |
+| LiveAggregator | 380 | RemoveConditionalMutator_EQUAL_ELSE | removed conditional - replaced equality check with false | equivalent | pollLast still runs in the condition, so the oldest record still goes; only the counter drifts above the limit, and it is read by this loop alone, which then removes one record for each new one: the list stays at the limit |
+| LiveAggregator | 396 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | an empty array runs the loop zero times |
+| LiveAggregator | 528 | EmptyObjectReturnValsMutator | replaced return value with Collections.emptyList | equivalent | the list returned is empty either way, and its callers only read it |
+| LiveAggregator | 738 | ConditionalsBoundaryMutator | changed conditional boundary | not observable | differs only in a race two writes wide: testEnded sets testRunning false before testEndTime, and a status read between them reads an end of 0; no test can place a read there without changing the code |
+| LiveAggregator | 766 | VoidMethodCallMutator | removed call to ConcurrentHashMap::clear | not observable | the gauge is set to 0 beside it; the map matters only for a result arriving after the end, which JMeter does not deliver (the listener ends the aggregator after the last engine finished) |
+| LiveAggregator | 775 | RemoveConditionalMutator_EQUAL_ELSE | removed conditional - replaced equality check with false | equivalent | an empty final list makes the next flush return empty instead of closing slots, and after the end nothing flushes: DashboardServer.onTestEnded stops the server's timer |
+| LiveAggregator | 804 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | a sampler's own window is -1 or more than 0 ms, never 0 (SamplerAggregator.getActiveWindowMs) |
+| LiveAggregator | 860 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | with T at 0 or below no result is scored, so the count is 0 and the second condition still fails |
+| LiveAggregator | 881 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | the window's end is above 0 only once a timestamp was recorded, and then its start is too: first at least 0 and first above 0 agree wherever last above first |
+| LiveAggregator | 889 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | with both thresholds at 0 or below the loop adds nothing (each threshold is tested above 0 again inside it): the same empty map |
+| LiveAggregator | 889 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | with both thresholds at 0 or below the loop adds nothing (each threshold is tested above 0 again inside it): the same empty map |
+| LiveAggregator | 889 | EmptyObjectReturnValsMutator | replaced return value with Collections.emptyMap | equivalent | an empty map of another class: the JSON is the same {} |
+| LiveAggregator | 889 | RemoveConditionalMutator_ORDER_ELSE | removed conditional - replaced comparison check with false | equivalent | with both thresholds at 0 or below the loop adds nothing (each threshold is tested above 0 again inside it): the same empty map |
+| LiveAggregator | 889 | RemoveConditionalMutator_ORDER_ELSE | removed conditional - replaced comparison check with false | equivalent | with both thresholds at 0 or below the loop adds nothing (each threshold is tested above 0 again inside it): the same empty map |
+| LiveAggregator$Tier | 638 | RemoveConditionalMutator_EQUAL_ELSE | removed conditional - replaced equality check with false | equivalent | before the first result no slot holds data, so the next test (nothing stored yet and no data) returns the same empty list |
+| SamplerAggregator | 59 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | a timestamp of 0 only feeds the window's end with the elapsed time, below any real end, and leaves the start at 0 (no window) |
+| SamplerAggregator | 67 | ConditionalsBoundaryMutator | changed conditional boundary | not observable | a sampler's own Apdex is built and then removed before anything is sent (LiveAggregator.buildSamplerCumulative removes "apdex"): nothing reads it |
+| SamplerAggregator | 119 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | a sampler's aggregator records its first sample right after it is created: count is at least 1 wherever toMap is read (but for the instants in between) |
+| SamplerAggregator | 120 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | a sampler's aggregator records its first sample right after it is created: count is at least 1 wherever toMap is read (but for the instants in between) |
+| SamplerAggregator | 144 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | the start is 0 only when no timestamp was recorded, and then the end is 0 too; the end equals the start only for one zero-length sample, and 0 and -1 both make the caller fall back to the run's window |
+| SamplerAggregator | 144 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | the start is 0 only when no timestamp was recorded, and then the end is 0 too; the end equals the start only for one zero-length sample, and 0 and -1 both make the caller fall back to the run's window |
+| SamplerAggregator | 144 | RemoveConditionalMutator_ORDER_ELSE | removed conditional - replaced comparison check with false | equivalent | the start is 0 only when no timestamp was recorded, and then the end is 0 too; the end equals the start only for one zero-length sample, and 0 and -1 both make the caller fall back to the run's window |
+| TimeBucket | 34 | ConditionalsBoundaryMutator | changed conditional boundary | no caller | TimeBucket.getDurationMs has no caller in the product (a slot's width is the nominal one, FrozenBucket) |
+| TimeBucket | 34 | RemoveConditionalMutator_ORDER_ELSE | removed conditional - replaced comparison check with false | no caller | TimeBucket.getDurationMs has no caller in the product |
+| TimeBucket | 35 | MathMutator | Replaced long subtraction with addition | no caller | TimeBucket.getDurationMs has no caller in the product |
+| TimeBucket | 35 | PrimitiveReturnsMutator | replaced long return with 0 | no caller | TimeBucket.getDurationMs has no caller in the product |
+| TimeBucket | 114 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | a slot holding only steps has a count of 0 and NaN means, and FrozenBucket writes a slot's means only when it has samples (null otherwise) |
+| TimeBucket | 119 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | a slot holding only steps has a count of 0 and NaN means, and FrozenBucket writes a slot's means only when it has samples (null otherwise) |
+| TimeBucket$SamplerBucket | 170 | RemoveConditionalMutator_EQUAL_ELSE | removed conditional - replaced equality check with false | equivalent | a sampler's slot row exists only from its first sample, so its minimum is always set |
+| TimeBucket$SamplerBucket | 175 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | a sampler's slot row exists only from its first sample: count is at least 1. The rerun's kill was DashboardServerTest.testServeHistoryJson failing for another reason: on this change it passed three times run alone (2026-12-23). It binds a port that findFreePort found free a moment before, and with six test JVMs of PIT at once another can take it first (the project's own tiers run one JVM) |
+| TimeBucket$SamplerBucket | 179 | PrimitiveReturnsMutator | replaced double return with 0.0d | no caller | SamplerBucket.getPercentile has no caller in the product (FrozenBucket reads getReportedPercentiles) |
+| TimeBucket$SamplerBucket | 194 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | a sampler's slot row exists only from its first sample: count is at least 1 |
+| TimeBucket$SamplerBucket | 199 | ConditionalsBoundaryMutator | changed conditional boundary | equivalent | a sampler's slot row exists only from its first sample: count is at least 1 |
+
+The server's 157 surviving or uncovered mutants, by method (`survivors.md` of a server run lists each):
+`DashboardServer.isLoopbackIpv6Literal` 15, `DashboardServer.handleSseEvents` 11, `DashboardServer$SseClient.send` 11, `DashboardServer.handleHistory` 8, `DashboardServer.start` 7, `AccessLink.newToken` 6, `DashboardServer.accessChecked (a lambda)` 6, `DashboardServer.sendToAll` 6, `DashboardServer.stop` 5, `DashboardServer.isHostAllowed` 5, `DashboardServer.notOnThisMachineHint` 4, `DashboardServer.isLoopbackIpv4Literal` 4, `DashboardServer.getDashboardHtml` 4, `DashboardServer.getEchartsJs` 4, `DashboardServer$SseClient.dropLocked` 4, `DashboardServer.scheduleIdleShutdownIfNeeded` 3, `DashboardServer.portOfHost` 3, `DashboardServer.withoutParameter` 3, `DashboardServer.handleStop` 3, `DashboardServer.handleStopNow` 3, `DashboardServer.handleStopNow (a lambda)` 3, `DashboardServer.tick` 3, `DashboardServer$SseClient.writeCatchup` 3, `DashboardServer$SseClient.finish` 3, `DashboardServer.start (a lambda)` 2, `DashboardServer.onTestEnded` 2, `DashboardServer.queryParameter` 2, `DashboardServer.handleDashboard` 2, `DashboardServer.handleConfig` 2, `DashboardServer$SseClient.writeQueuedFrames` 2, `DashboardServer$SseClient.write` 2, `DashboardServer.start (a lambda)` 1, `DashboardServer.onTestEnded (a lambda)` 1, `DashboardServer.onTestEnded (a lambda)` 1, `DashboardServer.scheduleIdleShutdownIfNeeded (a lambda)` 1, `DashboardServer.cancelIdleTimer` 1, `DashboardServer.onClientConnected` 1, `DashboardServer.cookieValue` 1, `DashboardServer.hostChecked (a lambda)` 1, `DashboardServer.handleStatus` 1, `DashboardServer.isStopAuthorized` 1, `DashboardServer.scheduleNextTick` 1, `DashboardServer.broadcastBucket` 1, `DashboardServer.isLoopbackBind` 1, `DashboardServer$1.<init>` 1, `DashboardServer$SseClient.drop` 1, `DashboardServer$SseClient$1.close` 1.
+The server's survivors were scored, not read one by one (the mission read the engine's). Three groups matter most. `isStopAuthorized` returning true after its 403 survives because the Java tests read only the 403, and the stop that follows is a no-op with no engine: the LID suite's L7 holds the stop token on a real JMeter (planted fault, 2026-12-23: L7 red on a server that takes any token). `AccessLink.newToken`'s six survive because the token is made once per JVM, in a static holder, before PIT puts its change in; `AccessLinkTest.theGeneratedTokenUsesEveryNibbleOfItsRandomBytes` (2026-12-23) is red on two of those changes planted in the source (no random bytes, the high digit shifted left), so PIT still lists them though a test holds them. The checks of the Host header, the loopback literals and the access link's cookie (`isHostAllowed`, `isLoopbackIpv4Literal`, `isLoopbackIpv6Literal`, `accessChecked`, `hostChecked`, `cookieValue`) have survivors no Java test notices; which other layer holds each is not yet read. The rest are in the SSE delivery, `/api/history`, start and stop: closes, headers and log lines.
 
 ## Platform notes
 

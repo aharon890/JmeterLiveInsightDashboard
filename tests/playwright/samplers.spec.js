@@ -22,12 +22,23 @@ test.describe('Samplers Tab', () => {
     await expect(page.locator('.total-sampler-row')).toContainText('\u03A3 Total');
   });
 
+  // docs/Tutorial/04-Samplers-Tab.md "Search / Filter": the box filters rows by sampler name, case-insensitive, and
+  // clearing it restores every row. The test this replaces checked for text that was there before the search, so it
+  // passed on a page whose search did nothing (docs/TODO.md; repaired and shown red on that page by
+  // M-LID-SELFTEST-02).
   test('search filters rows', async ({ page }) => {
-    await page.fill('#samplerSearch', 'cart');
-    // Total + filtered rows
-    const visible = page.locator('#samplerTableBody tr:visible');
-    const text = await page.locator('#samplerTableBody').textContent();
-    expect(text).toContain('cart');
+    const names = () => page.locator('#samplerTableBody tr.expandable .sampler-name-text').allTextContents();
+    const all = ['GET /api/checkout', 'GET /api/products', 'POST /api/cart'];
+    expect(await names()).toEqual(all);
+    await page.fill('#samplerSearch', 'Cart');
+    await expect.poll(names, 'case-insensitive: only the cart row').toEqual(['POST /api/cart']);
+    await expect(page.locator('.total-sampler-row'), 'Σ Total stays').toHaveCount(1);
+    await page.fill('#samplerSearch', 'get /api/');
+    await expect.poll(names).toEqual(['GET /api/checkout', 'GET /api/products']);
+    await page.fill('#samplerSearch', 'no such sampler');
+    await expect.poll(names).toEqual([]);
+    await page.fill('#samplerSearch', '');
+    await expect.poll(names, 'cleared: every row again').toEqual(all);
   });
 
   test('a header click sorts the rows, and the sorted column shows its direction', async ({ page }) => {
@@ -48,10 +59,28 @@ test.describe('Samplers Tab', () => {
     expect(await counts()).toEqual([...asc].reverse());
   });
 
+  // Each row's badge is its own sampler's SLA status, and stays with the row when the table is sorted or searched.
+  // The test this replaces counted the badges on data with no SLA results, where every row says OK (docs/TODO.md;
+  // repaired and shown red by M-LID-SELFTEST-02). The statuses arrive while the tab is closed: with the tab open, a
+  // catch-up is drawn before its statuses are read (F-110, held by the LID suite's L3 as a known difference).
   test('SLA badges display per row', async ({ page }) => {
-    const badges = page.locator('.sla-badge-mini');
-    const count = await badges.count();
-    expect(count).toBeGreaterThanOrEqual(3);
+    const catchup = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'catchup-basic.json'), 'utf8'));
+    catchup.slaStatus = { 'GET /api/products': { p95: 'PASS', errorRate: 'PASS' }, 'POST /api/cart': { p95: 'FAIL', errorRate: 'PASS' },
+      'GET /api/checkout': { p95: 'PASS', errorRate: 'WARN' } };
+    await page.click('.tab-btn[data-tab="summary"]');
+    await page.evaluate(async (c) => {
+      await fetch('/test/send-catchup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) });
+    }, catchup);
+    await page.waitForFunction(() => S.slaStatus['POST /api/cart'] && S.slaStatus['POST /api/cart'].p95 === 'FAIL');
+    await page.click('.tab-btn[data-tab="samplers"]');
+    const badgeOf = async () => Object.fromEntries(await page.locator('#samplerTableBody tr.expandable').evaluateAll((rows) =>
+      rows.map((r) => [r.dataset.sampler, r.querySelector('.sla-badge-mini').textContent])));
+    const expected = { 'GET /api/products': 'PASS', 'POST /api/cart': 'FAIL', 'GET /api/checkout': 'WARN' };
+    expect(await badgeOf()).toEqual(expected);
+    await page.locator('#samplerTable thead th', { hasText: /^Samples$/ }).click();
+    expect(await badgeOf(), 'sorted: each badge with its own row').toEqual(expected);
+    await page.fill('#samplerSearch', 'checkout');
+    await expect.poll(badgeOf, 'searched: the one row keeps its badge').toEqual({ 'GET /api/checkout': 'WARN' });
   });
 
   test('color dots visible per row', async ({ page }) => {

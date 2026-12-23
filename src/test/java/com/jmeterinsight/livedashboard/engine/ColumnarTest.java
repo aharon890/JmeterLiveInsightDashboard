@@ -73,4 +73,44 @@ class ColumnarTest {
         Map<String, List<Object>> rows = (Map<String, List<Object>>) ((Map<String, Object>) Columnar.encode(in)).get("rows");
         assertEquals(12345L, (long) (double) (Double) rows.get("GET /slow").get(0));
     }
+
+    // M-LID-SELFTEST-02 (mutation testing): the wire's rounding and the live message's encoding had no Java test.
+
+    @Test
+    void aComputedMeanGoesOutWithSevenSignificantDigits() {
+        Map<String, Object> in = new LinkedHashMap<>();
+        in.put("GET /a", row("avgResponseTime", 76.39107723140076, "samples", 3L));
+        @SuppressWarnings("unchecked")
+        Map<String, List<Object>> rows = (Map<String, List<Object>>) ((Map<String, Object>) Columnar.encode(in)).get("rows");
+        assertEquals(Arrays.asList(76.39108, 3L), rows.get("GET /a"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aLiveMessageHasItsPerSamplerMapsEncodedAndNothingElse() {
+        Map<String, Object> slotSamplers = new LinkedHashMap<>();
+        slotSamplers.put("GET /a", row("samples", 1L));
+        Map<String, Object> cumulative = new LinkedHashMap<>();
+        cumulative.put("GET /a", row("samples", 2L));
+        Map<String, Object> minuteSamplers = new LinkedHashMap<>();
+        minuteSamplers.put("GET /a", row("samples", 3L));
+        Map<String, Object> notPerSampler = new LinkedHashMap<>();
+        notPerSampler.put("GET /a", row("samples", 9L));
+        Map<String, Object> minute = row("timestamp", 60_000L, "samplers", minuteSamplers);
+        Map<String, Object> msg = row("type", "bucket", "samplers", slotSamplers, "samplerStats", cumulative,
+                "overview", Arrays.asList(minute, "not a slot"), "errorSummary", notPerSampler);
+
+        Map<String, Object> out = Columnar.wireMessage(msg);
+        assertEquals(Columnar.encode(slotSamplers), out.get("samplers"));
+        assertEquals(Columnar.encode(cumulative), out.get("samplerStats"));
+        List<Object> overview = (List<Object>) out.get("overview");
+        assertEquals(2, overview.size());
+        assertEquals(Columnar.encode(minuteSamplers), ((Map<String, Object>) overview.get(0)).get("samplers"));
+        assertEquals(60_000L, ((Map<String, Object>) overview.get(0)).get("timestamp"));
+        assertEquals("not a slot", overview.get(1));
+        assertSame(notPerSampler, out.get("errorSummary"), "a map that is not a per-sampler table goes out as it is");
+        assertEquals("bucket", out.get("type"));
+        assertSame(slotSamplers, msg.get("samplers"), "the message itself is not changed: a copy is encoded");
+        assertSame(minuteSamplers, minute.get("samplers"));
+    }
 }
