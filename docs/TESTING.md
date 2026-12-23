@@ -115,6 +115,7 @@ node scripts/suite/l4-snapshot.mjs                 # the exported snapshot again
 node scripts/suite/distributed-runs.mjs            # distributed runs under five sample senders (suite L1, L2, L3, L7) in the local JMeter, ~5m
 node scripts/suite/l10-security.mjs                # what a stranger can do to a run (suite L10) in the local JMeter, ~2m a data set
 node scripts/suite/l12-hard-conditions.mjs         # hard conditions on one JMeter (suite L12) in the local JMeter, ~10-12m a data set
+node scripts/suite/l14-cost.mjs                    # what LID costs JMeter (suite L14), on demand only: ~38m (3 pairs), --case long ~75m
 cd tests/playwright && PW_BROWSERS=firefox,webkit npx playwright test --grep @smoke
 ```
 
@@ -162,6 +163,7 @@ drift had three different totals in three files. Everything else links here.
 | Distributed runs, LID suite L1, L2, L3 and L7 (release check) | 9 checks (LID-L1-034 to -036, LID-L2-053 to -056, LID-L3-091, LID-L7-053) with the suite's own L1, L2 and L3, about 7,500 result lines over five real JMeter runs (two `jmeter-server` engines and a controller each, one a sample sender mode; the page in headless Chromium); 7 planted faults of the judge; added 2026-12-22 | `node scripts/suite/distributed-runs.mjs` |
 | What a stranger can do to a run, LID suite L10 (release check) | 24 checks (LID-L10-001 to -024) in 3 cases (3 real JMeter runs on the default bind; the page, the exported file and another site's frame in headless Chromium), 17 judged again on a control (the same call with the right token or Host, a local server that allows CORS, the page with its tooltips and table cells unescaped), 7 known differences (C-0378 framing, C-0379 CSV formulas) each judged on the state its fix would bring; 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l10-security.mjs` |
 | Hard conditions on one JMeter, LID suite L12 (release check) | 36 checks (LID-L12-001 to -056, numbered by case) in 4 cases (4 real JMeter runs; up to six pages in headless Chromium and five raw readers at once), each judged again on a control (another case, or a page or moment where the condition was not reached), 5 known differences (C-0400 the browser's clock, C-0401 a minute left out of Full, C-0404 the catch-up turns) each judged on the state a fix would bring; with the suite's own L1 and L2 over three of the runs, about 150,000 result lines a data set (most of them L2 over 500 samplers); 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l12-hard-conditions.mjs` |
+| What LID costs JMeter, LID suite L14 (on demand only, like the perf harness) | 11 checks (LID-L14-001 to -007, -011 to -014): case `fixed`, 8 result lines a pair over 3 pairs of real JMeter runs with and without LID (300 s, 200 samples a second, 34 sampler names); case `long`, 12 result lines over one pair at the same time (4,200 s, 104 names, a page reload at 4,080 s); each check shown failing on a planted fault: two real ones (`--plant leak`, `--plant burn`) and 11 recording faults (`--judge <dir> --recording-fault all`); LID-L14-013 fails as a known difference (C-0444) after the reload; added 2026-12-23 | `node scripts/suite/l14-cost.mjs` |
 | **Total automated** | **630** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
@@ -694,6 +696,30 @@ If you add tests, update this table and nothing else.
     Errors Time is the browser's clock at UTC, 13 hours ahead and 12 behind, worked out in the test
     from the record, while the Errors CSV keeps UTC; LID-L13-004, the Samplers CSV keeps samplers
     named "Σ Total", "TOTAL" and "" with their own numbers and leaves out only the run's own row.
+  - **What LID costs JMeter, family L14** (`scripts/suite/l14-cost.mjs` and
+    `l14-cost-probe.groovy`; mission M-LID-COST-01). On demand only, like the perf harness whose plan
+    it runs: `test-plans/perf/perf-harness.jmx`, its Groovy inlined as `scripts/perf/run-scenario.sh`
+    does, in a copy of the local JMeter with the LID jar and in one without it (the run without LID is
+    the same plan minus the listener, the harness's `*-noplugin` way). JMeter runs as bin/jmeter sets
+    it up (1 GB heap, G1). The run with LID has the harness's stream recorder and one headless Chromium
+    tab (`browser-watch.mjs`; `--no-browser` leaves it out). Each JVM carries the same probe
+    (`jsr223.init.file`): its processor time, heap and threads every 5 s; class histograms (`jcmd
+    GC.class_histogram`, as `heap-histo.sh`) give the live set, LID's own objects and its frozen slots;
+    the host's processor every 10 s and the test beds' and perf hubs' containers before and after each
+    run are recorded beside the figures, because they move the processor figure. Case `fixed`: 200
+    samples a second (the harness's steady profile at its smoke rate), 300 s, three pairs back to back,
+    alternating. Case `long`: 100 names for 4,200 s, both runs at the same time, a reload at 4,080 s.
+    The checks hold the run with LID to the run without: LID ran (and only there), each run made its
+    planned load, throughput and response times equal, the processor and the live set LID adds under a
+    limit, JMeter's health; over 70 minutes the live set at 60 min, its growth after the live window
+    filled, the frozen slots against `window.max` and the minutes of the run, and a reload. After each
+    run with LID the harness's own `compare.py` is run over its folder. `figures.md` holds the figures
+    as tables; `docs/TODO.md` (Current Limitations) holds the measured ones. A count that a candidate
+    explains exactly fails with `known` and leaves the exit code alone (LID-L14-013 after the reload:
+    C-0444, an open connection keeps the slots of its catch-up); `--recording-fault known-gone` shows
+    the line failing once the difference is gone. `--judge <dir>` judges saved runs again; ports from
+    48400 (`L14_BASE_PORT`), every bind 127.0.0.1, checked with netstat; every JVM in UTC; no token is
+    written.
 
 ## Design notes
 
