@@ -147,7 +147,7 @@ drift had three different totals in three files. Everything else links here.
 
 | Layer | Count | Command |
 |---|---|---|
-| The page's functions in Node (smoke and regression) | 60 tests in 5 files: 35 laws, 17 planted faults, 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law | `node --test tests/js-unit/*.test.js` |
+| The page's functions in Node (smoke and regression) | 71 tests in 6 files: 35 laws, 17 planted faults, 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
 | Java, fast tier (smoke) | 255 | `mvn test -DexcludedGroups=slow` |
 | Java, full (regression) | 261 across 12 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
@@ -158,7 +158,7 @@ drift had three different totals in three files. Everything else links here.
 | What the charts draw, LID suite L3 charts (release check) | 29 checks (LID-L3-062 to -090) over every line of the six charts at every metric and granularity, about 2,700 result lines a run (one real JMeter run; the page in headless Chromium, three tabs, two time zones); 2 data sets (`--data-set 2`); 20 planted page faults and 5 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l3-charts.mjs` |
 | The exported snapshot, LID suite L4 (release check) | 37 checks (LID-L4-001 to -037) over every card, cell, CSV line, error row, chart line, tooltip and label of the exported file against the page, about 1,400 result lines a run (one real JMeter run; the page and the file in headless Chromium; five exports: paused mid-run and four page states after the end); 2 data sets (`--data-set 2`); 33 planted page faults and 2 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l4-snapshot.mjs` |
 | Distributed runs, LID suite L1, L2, L3 and L7 (release check) | 9 checks (LID-L1-034 to -036, LID-L2-053 to -056, LID-L3-091, LID-L7-053) with the suite's own L1, L2 and L3, about 7,500 result lines over five real JMeter runs (two `jmeter-server` engines and a controller each, one a sample sender mode; the page in headless Chromium); 7 planted faults of the judge; added 2026-12-22 | `node scripts/suite/distributed-runs.mjs` |
-| **Total automated** | **619** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **630** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged); `StartLineContractTest` (4) added
@@ -219,6 +219,15 @@ If you add tests, update this table and nothing else.
   - **Known differences** (`known.js`): a case that waits as a candidate of the
     master test plan is left out of its law and shown as a TODO test, which
     fails until the page changes.
+  - **The docs are true** (`docs-truth.test.js`, LID suite L11, after WIR's W27):
+    every `live.dashboard.*` name in README.md and `docs/` is one the plugin reads
+    (L11-001), every property it reads is named in some page (L11-002), README's
+    table and Tutorial 10 each list all of them and nothing else (L11-003), with
+    the code's defaults (L11-004), and the listener panel's fields, labels and
+    defaults are as README and Tutorial 10 say (L11-005). The names and defaults
+    are read from the sources, not from a list kept in the test. Six planted
+    faults, one text change each, must turn their check red.
+    `LID_DOCS_TRUTH_JSONL=<file>` appends one result line per check.
 - **Java unit** (`src/test/java`) — aggregation, bucketing, percentiles, the
   HTTP server and its lifecycle, config precedence, and the GUI's
   element↔field mapping. `StartLineContractTest` holds the start line
