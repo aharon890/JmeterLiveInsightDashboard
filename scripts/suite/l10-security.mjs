@@ -486,7 +486,9 @@ const SCENARIOS = {
     }
     const la = await request('127.0.0.1', P, `/?token=${t}`, { headers: { Host: H } });
     const ck = la ? [].concat(la.headers['set-cookie'] || []).find((s) => s.startsWith(`ld_access_${P}=`)) || null : null;
-    const attr = (k) => { const m = ck && new RegExp(`;\\s*${k}(?:=([^;]*))?`, 'i').exec(ck); return m ? (m[1] === undefined ? true : m[1]) : null; };
+    // The cookie's attributes after its value, by name (case ignored): true for a flag, the text for a pair.
+    const attrs = Object.create(null); for (const part of (ck || '').split(';').slice(1)) { const i = part.indexOf('='); const k = (i < 0 ? part : part.slice(0, i)).trim().toLowerCase(); if (k) attrs[k] = i < 0 ? true : part.slice(i + 1).trim(); }
+    const attr = (k) => (k.toLowerCase() in attrs ? attrs[k.toLowerCase()] : null);
     o.linkAnswer = la ? { port: P, status: la.status, location: la.headers.location || null, cookieName: ck ? ck.split('=')[0] : null, httpOnly: attr('HttpOnly') === true, sameSite: attr('SameSite'), path: attr('Path'), referrerPolicy: la.headers['referrer-policy'] || null } : null;
     const cookie = { Cookie: `ld_access_${P}=${t}` };
     const page = await request('127.0.0.1', P, '/', { headers: { Host: H, ...cookie } });
@@ -499,8 +501,11 @@ const SCENARIOS = {
   async frame(c, x, env, o, dir, j) {
     const P = x.P; const F = x.P + 11; const X = x.P + 12;
     // the proxy: LID's answers with the two framing headers added, the state a fix would bring
+    // Only the dashboard's own paths go through, each as written here (never the request's text).
+    const PROXIED = ['/', '/echarts.min.js', '/api/events', '/api/status', '/api/config', '/api/history'];
     const proxy = http.createServer((q, s) => {
-      const up = http.request({ host: '127.0.0.1', port: P, path: q.url, method: q.method, headers: { ...q.headers, host: `localhost:${P}` } }, (u) => {
+      const asked = String(q.url || '/').split('?')[0]; const to = PROXIED.find((x) => x === asked) || '/';
+      const up = http.request({ host: '127.0.0.1', port: P, path: to, method: q.method === 'POST' ? 'POST' : 'GET', headers: { ...q.headers, host: `localhost:${P}` } }, (u) => {
         s.writeHead(u.statusCode, { ...u.headers, 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" }); u.pipe(s); });
       up.on('error', () => { try { s.writeHead(502); s.end(); } catch { /* closed */ } }); q.pipe(up);
     });
@@ -591,11 +596,11 @@ function judge(skipped) {
 }
 
 async function main() {
-  const ctxFile = path.join(outDir, 'cases.json'); const skipped = {}; let ctx = {};
+  const ctxFile = path.join(outDir, 'cases.json'); let skipped = {}; let ctx = {};
   const wanted = CASES.filter((c) => !caseIds || caseIds.includes(c.id));
   if (judgeDir) {
     if (!fs.existsSync(ctxFile)) { console.error(`l10: ${ctxFile} is missing: --judge needs a folder this script wrote`); process.exit(2); }
-    const saved = JSON.parse(fs.readFileSync(ctxFile, 'utf8')); ctx = saved.ctx; Object.assign(skipped, saved.skipped || {});
+    const saved = JSON.parse(fs.readFileSync(ctxFile, 'utf8')); ctx = saved.ctx; skipped = saved.skipped || {};
     if (dataSet !== null && dataSet !== String(saved.dataSet)) { console.error(`l10: ${outDir} holds data set ${saved.dataSet}, not ${dataSet}`); process.exit(2); }
     dataSet = String(saved.dataSet);
   } else {
