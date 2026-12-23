@@ -78,36 +78,72 @@ drag-to-pan. Candidate: let only the drag grip (left of the title) start the reo
 - `-Jmode=StrippedAsynch` on the controller sends samples as they happen and
   gives a true timeline (`4 18 34 45 40 44 50 41 …`), same totals.
 
-## Current Limitations (measured 2026-10-02)
+## Current Limitations (measured 2026-12-23 on 1.7.0; at 1,000 samplers on 1.4.0)
 
-What the perf harness (`scripts/perf/`) measured on the 1.4.0 jar (not re-measured on
-later versions), and what to
-optimize next. Each scenario writes its report under `test-results/perf/`.
+What LID costs JMeter, measured on 1.7.0 by the LID suite's L14 (`scripts/suite/l14-cost.mjs`, on demand):
+the perf harness's own plan (`test-plans/perf/perf-harness.jmx`: 60 paced threads and 5 transaction
+threads, 200 samples a second, 2 % errors) on JMeter 5.6.3 with its default heap (1 GB) and collector
+(G1), Java 21, the dashboard on 127.0.0.1 with one headless Chromium tab open on it, against the same
+plan without the listener in the same JMeter without the jar. Machine: a Windows 11 PC, Intel Core
+i9-12900KF (24 logical processors), 64 GB, with two kind test clusters running beside the runs (the
+whole host was 20 to 24 % busy on average during each run). The figures for 1,000 samplers were
+measured by the perf harness (`scripts/perf/`) on the 1.4.0 jar and have not been measured again: the
+scenarios that can (A1-max, A2-500, A2-1000, A2-1000-70m, B180, B720) run at up to 10 times this load,
+unpaced, or for 3 to 12 hours.
 
-### Browser at many samplers
+### What LID costs JMeter at a small fixed load (1.7.0)
+Three pairs of 300 s runs at 34 sampler names, back to back, alternating which ran first. The
+processor figure moves with the host's other work (by about 0.1 % of one core between pairs); the
+memory, throughput and response time figures do not.
+- **Processor:** JMeter alone used 4.1 to 4.3 % of one core in the steady part of the run; with LID
+  4.6 to 4.8 %. LID adds about 0.5 % of one core (0.47 to 0.58 over the three pairs), about 12 % of
+  what JMeter itself uses at this load.
+- **Throughput and response times:** unchanged. Samples with LID / without 0.9995 to 1.0001; the
+  mean response time 0.998 to 1.007 of the run without (90.4 to 91.1 ms).
+- **Memory:** JMeter's live set (after a full collection) 38 MB alone; LID adds 4.6 to 4.8 MB after
+  5 minutes. No full collection, no OutOfMemoryError.
+- **Browser:** three long tasks a run, the worst 68 to 73 ms; the tab's heap about 20 MB, 1,451 DOM nodes.
+
+### Memory over 70 minutes at 104 sampler names (1.7.0)
+One pair of 4,200 s runs at the same time, the live window at its default of 1 h:
+- **Memory:** JMeter alone holds 34 to 38 MB all along. What LID adds grows by 0.19 MB a minute
+  while the live window fills (6.5 MB after 5 minutes, 11.3 MB after 30, 17.0 MB after 60), about
+  60 bytes a sampler name a 2-second slot, and then stays flat: 17.05 MB after 65 minutes. The
+  frozen slots are 1,800 and one a minute once the window filled, as documented. No full collection,
+  no OutOfMemoryError.
+- **Processor, throughput, response times:** LID adds 0.24 % of one core in the steady part (4.8 %
+  against 4.6 %; both runs at the same time), 0.31 % over the whole run (208 s of processor time
+  against 196 s); samples with LID / without 1.0013, the mean response time 0.999 of the run without.
+- **Updates:** about 11 KB a frame on the wire at 104 names (37 KB of JSON, 16 KB at most); 4 KB at
+  34 names.
+- **Browser:** the worst long task in 68 minutes 98 ms, the tab's heap 52 MB. A reload after 68
+  minutes shows the charts again in 3.9 s (one 433 ms long task); the catch-up of 1,800 slots is
+  18 MB of JSON, 6 MB on the wire; the tab's heap peaks at 78 MB.
+
+### Browser at many samplers (1.4.0)
 - Opening the Timeline tab at 1,000 samplers draws 5 charts x 1,000 series at once
   (~1.4 s long task). The Samplers table is 18,000 DOM nodes at that size.
-- Fine at 30 samplers: worst long task 95 ms over a 1 h run.
 
-### Reload after a long run at many samplers
+### Reload after a long run at many samplers (1.4.0)
 - Reloading after 1 h at 1,000 samplers takes ~34 s in the browser (one 4.5 s long
   task, 666 MB browser heap): the catch-up carries 1,800 slots x 1,000 samplers.
   Serving it no longer costs JMeter heap (streamed). Options: send the 2 s tier for
   a shorter recent span and the 1-minute tier for the rest, or load history lazily.
-- At 30 samplers a reload after 1 h is 2.8 MB on the wire and takes ~1 s.
 
-### JMeter heap at many samplers
+### JMeter heap at many samplers (1.4.0)
 - At 1,000 samplers the plugin holds ~150 MB after 1 h (live set measured with
   mixed GCs; JMeter alone ~40 MB): at the budget, with the default 1 GB heap.
-  Whether it stays flat after the 1 h window fills is not proven (only 10 min of
+  Whether it stays flat after the 1 h window fills is not proven at that size (only 10 min of
   data past the hour). The 1-minute tier adds ~3 MB per hour at 1,000 samplers.
 
 ### Not measured yet
 - Runs longer than 3 h (12, 24 h). Memory is bounded by design (fixed 1 h live
   window, 1-minute whole-run tier); 3 h runs at 30 and 100 samplers met every
-  criterion (2026-10-03), but nothing longer has completed.
+  criterion (2026-10-03, 1.4.0), but nothing longer has completed.
 - Update size at 1,000 samplers is ~10.5% of the old size at p50 (84 KB on the
-  wire), just above the 10% target; max 130 KB.
+  wire), just above the 10% target; max 130 KB (1.4.0).
+- On 1.7.0: the processor ceiling with no pacing (A1-max), 500 and 1,000 samplers (A2-500,
+  A2-1000), and 3 h and 12 h runs (B180, B720).
 
 ## Design Constraints (deliberate)
 
