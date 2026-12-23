@@ -1302,4 +1302,248 @@ class LiveAggregatorTest {
         }
         return rt.totalMemory() - rt.freeMemory();
     }
+
+    // --- M-LID-SELFTEST-02: what mutation testing (PIT) showed no test held ---
+    // Each test below was shown failing on the mutants it names (scripts/mutation-test.mjs): before it, the change
+    // survived every Java test. Most of these numbers the LID suite's L1 and L2 hold too, on a real run; these hold
+    // them at the unit, on exact inputs.
+
+    /** A result with its own start and end, as real JMeter results carry them. */
+    private SampleResult timed(String label, long start, long elapsed, boolean ok, long bytes, long sent, int allThreads) {
+        SampleResult r = mockSample(label, elapsed, ok, bytes, sent, 0, 0L, 0L, ok ? "200" : "500");
+        when(r.getStartTime()).thenReturn(start);
+        when(r.getEndTime()).thenReturn(start + elapsed);
+        when(r.getTimeStamp()).thenReturn(start);
+        when(r.getAllThreads()).thenReturn(allThreads);
+        return r;
+    }
+
+    private static double num(Map<String, Object> m, String key) {
+        assertNotNull(m.get(key), key + " missing");
+        return ((Number) m.get(key)).doubleValue();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> samplerRow(LiveAggregator agg, String name) {
+        return (Map<String, Object>) ((Map<String, Object>) agg.buildCatchupPayload("t").get("samplerStats")).get(name);
+    }
+
+    @Test
+    void theTotalsBeforeTheFirstSampleAreZerosAndCarryNoApdex() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        for (String when : new String[]{"running", "ended"}) {
+            Map<String, Object> c = catchupCumulative(agg);
+            assertEquals(0.0, num(c, "overallErrorRate"), 0.0, when);
+            assertEquals(0.0, num(c, "avgResponseTime"), 0.0, when);
+            assertEquals(0.0, num(c, "minResponseTime"), 0.0, when + ": no Long.MAX_VALUE before a sample");
+            assertEquals(0.0, num(c, "overallThroughput"), 0.0, when);
+            assertEquals(0.0, num(c, "receivedKBs"), 0.0, when);
+            assertEquals(0.0, num(c, "sentKBs"), 0.0, when);
+            assertEquals(0L, ((Number) c.get("elapsedTime")).longValue(), when + ": the clock has not moved since the start");
+            assertFalse(c.containsKey("apdex"), when + ": no Apdex until a result is scored");
+            agg.testEnded();
+        }
+    }
+
+    @Test
+    void aSamplerReadInTheRunsFirstMillisecondHasRatesOfZeroNotInfinity() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        agg.addSample(mockSuccessSample("GET /a", 100));    // no timestamps: the window is the clock's, 0 s so far
+        Map<String, Object> row = samplerRow(agg, "GET /a");
+        assertEquals(0.0, num(row, "throughput"), 0.0);
+        assertEquals(0.0, num(row, "receivedKBs"), 0.0);
+        assertEquals(0.0, num(row, "sentKBs"), 0.0);
+        Map<String, Object> c = catchupCumulative(agg);
+        assertEquals(0.0, num(c, "overallThroughput"), 0.0);
+        assertEquals(0.0, num(c, "receivedKBs"), 0.0);
+        assertEquals(0.0, num(c, "sentKBs"), 0.0);
+    }
+
+    @Test
+    void theNumbersOfARunInTotalAndPerSamplerEachOverItsOwnWindow() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long s0 = clockMs.get() + 1000;
+        agg.addSample(timed("A", s0, 100, true, 2048, 1024, 1));
+        agg.addSample(timed("B", s0 + 500, 200, true, 1024, 512, 1));
+        agg.addSample(timed("A", s0 + 1000, 300, false, 4096, 2048, 1));
+        clockMs.set(s0 + 5000);
+        // The Aggregate Report's window: the first start to the last end, 1.3 s; B's own runs 0.2 s
+        Map<String, Object> c = catchupCumulative(agg);
+        assertEquals(100.0 / 3, num(c, "overallErrorRate"), 1e-9);
+        assertEquals(200.0, num(c, "avgResponseTime"), 1e-9);
+        assertEquals(200.0, num(c, "p50"), 0.0);
+        assertEquals(300.0, num(c, "p90"), 0.0);
+        assertEquals(300.0, num(c, "p95"), 0.0);
+        assertEquals(300.0, num(c, "p99"), 0.0);
+        assertEquals(3 / 1.3, num(c, "overallThroughput"), 1e-9);
+        assertEquals(7 / 1.3, num(c, "receivedKBs"), 1e-9);
+        assertEquals(3.5 / 1.3, num(c, "sentKBs"), 1e-9);
+        Map<String, Object> a = samplerRow(agg, "A");
+        assertEquals(2 / 1.3, num(a, "throughput"), 1e-9);
+        assertEquals(6 / 1.3, num(a, "receivedKBs"), 1e-9);
+        assertEquals(3 / 1.3, num(a, "sentKBs"), 1e-9);
+        Map<String, Object> b = samplerRow(agg, "B");
+        assertEquals(5.0, num(b, "throughput"), 1e-9, "1 sample over B's own 0.2 s, not the run's 1.3 s");
+        assertEquals(5.0, num(b, "receivedKBs"), 1e-9);
+        assertEquals(2.5, num(b, "sentKBs"), 1e-9);
+    }
+
+    @Test
+    void theRateWindowFallsBackToTheClockWhenNoSampleHasALength() {
+        LiveAggregator untimed = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long start = clockMs.get();
+        untimed.addSample(mockSuccessSample("GET /a", 100));
+        clockMs.set(start + 2000);
+        assertEquals(0.5, num(catchupCumulative(untimed), "overallThroughput"), 1e-9, "1 sample over the 2 s since the start");
+
+        LiveAggregator zeroLength = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long s0 = clockMs.get() + 1000;
+        zeroLength.addSample(timed("GET /a", s0, 0, true, 0, 0, 1));
+        clockMs.set(s0 + 2000);
+        assertEquals(0.5, num(catchupCumulative(zeroLength), "overallThroughput"), 1e-9,
+                "one zero-length sample: from its start to now, 2 s");
+    }
+
+    @Test
+    void theElapsedTimeRunsWithTheClockAndStopsAtTheLastSamplesEnd() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long s0 = clockMs.get() + 1000;
+        agg.addSample(timed("GET /a", s0, 100, true, 0, 0, 1));
+        clockMs.set(s0 + 5000);
+        assertEquals(5000L, ((Number) catchupCumulative(agg).get("elapsedTime")).longValue(), "running: the first start to now");
+        agg.testEnded();
+        assertEquals(100L, ((Number) catchupCumulative(agg).get("elapsedTime")).longValue(), "ended: the first start to the last end");
+    }
+
+    @Test
+    void aResultWithNoThreadCountKeepsTheThreadsGauge() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long s0 = clockMs.get();
+        agg.addSample(timed("GET /a", s0, 100, true, 0, 0, 4));
+        agg.addSample(timed("GET /a", s0 + 200, 100, true, 0, 0, 0));
+        assertEquals(4, ((Number) agg.getStatus("t").get("activeThreads")).intValue());
+    }
+
+    @Test
+    void apdexCountsASuccessAtExactlyTSatisfiedAndAtExactlyFTolerating() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long s0 = clockMs.get();
+        agg.addSample(timed("GET /a", s0, 500, true, 0, 0, 1));         // = T: satisfied
+        agg.addSample(timed("GET /a", s0 + 10, 1500, true, 0, 0, 1));   // = F: tolerating
+        agg.addSample(timed("GET /a", s0 + 20, 1501, true, 0, 0, 1));   // > F: frustrated
+        agg.addSample(timed("GET /a", s0 + 30, 100, false, 0, 0, 1));   // failed: frustrated
+        assertEquals((1 + 0.5) / 4, overallApdex(agg), 1e-12);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aTransactionsStepsAreInTheirParentsSlotAndMinute() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        agg.addSample(transaction("TX", 900, "Number of samples in transaction : 2, number of failing samples : 0",
+                mockSuccessSample("step 1", 400), mockSuccessSample("step 2", 500)));
+        Map<String, Object> slot = (Map<String, Object>) agg.flushCurrentBucket().get("samplers");
+        for (String n : new String[]{"TX", "step 1", "step 2"}) {
+            assertEquals(1L, ((Map<String, Object>) slot.get(n)).get("samples"), n + " in the live slot");
+        }
+        agg.testEnded();
+        List<Map<String, Object>> minutes = (List<Map<String, Object>>) agg.buildCatchupPayload("t").get("overviewBuckets");
+        Map<String, Object> minute = (Map<String, Object>) minutes.get(minutes.size() - 1).get("samplers");
+        for (String n : new String[]{"TX", "step 1", "step 2"}) {
+            assertEquals(1L, ((Map<String, Object>) minute.get(n)).get("samples"), n + " in the minute");
+        }
+    }
+
+    @Test
+    void theTimerLooksAgainAtTheNextSlotBoundary() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long boundary = Math.floorDiv(clockMs.get(), 2000) * 2000;
+        clockMs.set(boundary + 1234);
+        assertEquals(766, agg.millisUntilNextSlot());
+        clockMs.set(boundary + 1999);
+        assertEquals(1, agg.millisUntilNextSlot());
+    }
+
+    @Test
+    void aSlotClosedOnTheTimersThreadDoesNotBlockTheNextSample() throws Exception {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        agg.addSample(mockSuccessSample("GET /a", 100));
+        ExecutorService timer = Executors.newSingleThreadExecutor();
+        try {
+            timer.submit(agg::flushCurrentBucket).get(5, TimeUnit.SECONDS);
+        } finally {
+            timer.shutdownNow();
+        }
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> agg.addSample(mockSuccessSample("GET /a", 100)),
+                "a sampler thread must still get the slot lock after another thread closed a slot");
+        assertEquals(2L, agg.getStatus("t").get("totalSamples"));
+    }
+
+    @Test
+    void closingTheEmptyFirstSlotWhenTheFirstSampleCameLaterSendsNothingAndKeepsTheSample() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long boundary = Math.floorDiv(clockMs.get(), 2000) * 2000;
+        clockMs.set(boundary + 4500);
+        agg.addSample(mockSuccessSample("GET /a", 100));            // ends now: the run's third slot
+        assertTrue(agg.flushDueBuckets().isEmpty(), "the first slot, due now, held nothing");
+        Map<String, Object> msg = agg.flushCurrentBucket();
+        assertEquals(boundary + 4000, msg.get("timestamp"));
+    }
+
+    @Test
+    void aLateTimerSendsEveryDueSlotAndAClockJumpOnlyTheRetainedOnes() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long boundary = Math.floorDiv(clockMs.get(), 2000) * 2000;
+        clockMs.set(boundary + 100);
+        agg.addSample(mockSuccessSample("GET /a", 100));
+        agg.flushCurrentBucket();                                    // the first slot, stored
+        clockMs.set(boundary + 8100);                                // the timer looks two slots late
+        List<Map<String, Object>> due = agg.flushDueBuckets();
+        assertEquals(List.of(boundary + 2000, boundary + 4000), List.of(due.get(0).get("timestamp"), due.get(1).get("timestamp")));
+        assertEquals(2, due.size());
+        clockMs.addAndGet(3_600_000);                                // the clock jumps an hour ahead
+        List<Map<String, Object>> afterJump = agg.flushDueBuckets();
+        assertEquals(31, afterJump.size(), "60 s of history at 2 s, the slot due included: 31 empty slots, not 1,800");
+    }
+
+    @Test
+    void aSlotAheadOfTheClockIsClosedAndKeptAtTheEnd() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long boundary = Math.floorDiv(clockMs.get(), 2000) * 2000;
+        clockMs.set(boundary + 10_000);
+        agg.addSample(mockSuccessSample("GET /a", 100));            // ends at boundary + 10,000
+        clockMs.set(boundary + 2000);                                // the wall clock steps back
+        agg.testEnded();
+        assertEquals(boundary + 10_000, agg.flushCurrentBucket().get("timestamp"));
+    }
+
+    @Test
+    void aResultWithOnlyATimestampIsSlottedByItsTimestampPlusElapsed() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long boundary = Math.floorDiv(clockMs.get(), 2000) * 2000;
+        clockMs.set(boundary + 100);
+        agg.addSample(mockTimedSample("GET /a", boundary + 5900, 300));   // no end time: it ends at 6,200
+        agg.testEnded();
+        assertEquals(boundary + 6000, agg.flushCurrentBucket().get("timestamp"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void theSlaConfigLeavesOutAThresholdOfZero() {
+        LiveAggregator off = new LiveAggregator(2000, 60000, 100, 0, 0, 500, NO_HIDE, clockMs::get);
+        assertEquals(Map.of(), off.getConfig().get("sla"));
+        LiveAggregator on = new LiveAggregator(2000, 60000, 100, 250, 5, 500, NO_HIDE, clockMs::get);
+        assertEquals(Map.of("p95", 250.0, "errorRate", 5.0), on.getConfig().get("sla"));
+    }
+
+    @Test
+    void blankHidePatternsAreDroppedAndNoneMeansNothingIsHidden() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500,
+                new String[]{" Setup* ", "", "   ", "Login"}, clockMs::get);
+        assertEquals(List.of("Setup*", "Login"), agg.getConfig().get("hidePatterns"));
+        assertTrue(agg.shouldHide("Setup users"));
+        assertFalse(agg.shouldHide(""), "an empty pattern would hide a sampler with no name");
+        LiveAggregator none = new LiveAggregator(2000, 60000, 100, -1, -1, 500, null, clockMs::get);
+        assertEquals(List.of(), none.getConfig().get("hidePatterns"));
+        assertFalse(none.shouldHide("Setup users"));
+    }
 }

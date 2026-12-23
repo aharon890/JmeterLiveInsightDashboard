@@ -41,6 +41,22 @@ class AccessLinkTest {
         assertNull(first.note);
     }
 
+    /**
+     * The generated token comes from the random bytes: a token of one repeated digit, or with every other digit
+     * fixed, matches the format above and is guessable. Mutation testing (M-LID-SELFTEST-02) found no test that
+     * held this. 48 random hex digits have fewer than 8 different ones, or 24 of them fewer than 4, about once in
+     * 10^13 runs.
+     */
+    @Test
+    void theGeneratedTokenUsesEveryNibbleOfItsRandomBytes() {
+        String token = AccessLink.from("generate").token;
+        StringBuilder high = new StringBuilder(), low = new StringBuilder();
+        for (int i = 0; i < token.length(); i++) (i % 2 == 0 ? high : low).append(token.charAt(i));
+        assertTrue(token.chars().distinct().count() >= 8, "different digits in the token: " + token.chars().distinct().count());
+        assertTrue(high.chars().distinct().count() >= 4, "different high digits: " + high.chars().distinct().count());
+        assertTrue(low.chars().distinct().count() >= 4, "different low digits: " + low.chars().distinct().count());
+    }
+
     /** The starter of several plans gives them one token, so one browser tab keeps following them. */
     @Test
     void testATokenOfYourOwnIsUsedAsWritten() {

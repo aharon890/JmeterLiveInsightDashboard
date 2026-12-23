@@ -252,7 +252,14 @@ const CHECKS = [
   { id: 'LID-L7-027', row: 'LID-R-003', case: 'stop-page', control: 'kill-new-run', what: 'after the answer: status Stopping (or Ended once the run has ended), never Running again; Stop disabled from the answer on', rule: `${DOC.stop}: "the header status shows Stopping until the test actually ends -- data updates that arrive during the wind-down do not re-enable it"`,
     f: (o) => { const p = pg(o) || {}; const a = (p.posts || []).find((x) => x.path === '/api/stop');
       if (!a || !(a.status >= 200 && a.status < 300)) return r('Stopping or Ended, Stop disabled', a ? `answer ${a.status}` : 'no answer', false);
-      const acc = (p.dialogs || []).find((d) => d.type === 'confirm' && d.answer === 'accept'); const s0 = acc ? firstSnap(p, acc.t, (x) => x.status === 'Stopping') : null;
+      const acc = (p.dialogs || []).find((d) => d.type === 'confirm' && d.answer === 'accept'); const stopping = acc ? firstSnap(p, acc.t, (x) => x.status === 'Stopping') : null;
+      // The run can end before the stop's answer reaches the page: the engine stops and the server sends testEnded while
+      // the answer is on its way, and the page goes from Running to Ended with no Stopping between, as the docs allow
+      // (Stopping "until the test actually ends"). Seen 2026-12-23 in a whole L7 run (M-LID-SELFTEST-02): Ended 21 ms
+      // after the accept, the answer at 23 ms. Only then is Ended taken in Stopping's place: an end after the answer
+      // must still show Stopping first.
+      const endedFirst = acc && !stopping ? firstSnap(p, acc.t, (x) => x.status === 'Ended') : null;
+      const s0 = stopping || (endedFirst && endedFirst.t <= a.t ? endedFirst : null);
       const after = s0 ? snapsOf(p).filter((s) => s.t >= s0.t && s.t <= (p.closed || Infinity)) : [];
       const words = [...new Set(after.map((s) => s.status))]; const enabled = after.filter((s) => !s.stopDisabled).length;
       return r({ stoppingWithin: '<= 1 s of the answer', statuses: 'Stopping, Ended', stopEnabled: 0 }, { stoppingWithin: s0 ? sec(s0.t - a.t) : null, statuses: words.join(', '), stopEnabled: enabled },
