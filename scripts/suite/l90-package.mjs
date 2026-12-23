@@ -331,7 +331,7 @@ const collect = {
   },
   async github() {
     const latest = gh(`repos/${REPO}/releases/latest`); let ref = gh(`repos/${REPO}/git/ref/tags/${TAG}`).object; if (ref.type === 'tag') ref = gh(`repos/${REPO}/git/tags/${ref.sha}`).object;
-    const slug = (h) => h.trim().toLowerCase().replace(/<[^>]+>|[`*]/g, '').replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
+    const slug = (h) => h.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
     const headings = (f) => new Set([...fs.readFileSync(f, 'utf8').matchAll(/^#+\s+(.*?)\r?$/gm)].map((m) => slug(m[1]))); const files = ['README.md', 'NOTICE', ...walk(path.join(rel.src, 'docs')).filter((n) => /\.(md|html)$/.test(n)).map((n) => `docs/${n}`)];
     const web = new Map(); let inside = 0; const broken = [];
     for (const [name, text] of [...files.map((f) => [f, fs.readFileSync(path.join(rel.src, f), 'utf8')]), ['the release notes', rel.notes]]) {
