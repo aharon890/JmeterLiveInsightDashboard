@@ -17,7 +17,7 @@ when anything skipped.
 | **Smoke** | while developing, on demand | The page's functions in Node, Java fast tier + shaded jar, Playwright `@smoke` | ~40s |
 | **Regression** | a feature is finished or a bug is fixed | The page's functions in Node, full Java, full Playwright, Docker E2E | ~3.5 min |
 | **Merge gate** | before merging a PR to `master` | Reuses the green regression recorded for the same content; runs it only if there is none | seconds, or ~3.5 min |
-| **Release check** | once per release, by the `_perf_release` skill, or on demand | Release version in pom and docs, the jar check, `@smoke` on Firefox and WebKit, Docker E2E with JMeter on Java 11, every `live.dashboard.*` setting in a real JMeter run of the jar (the LID suite's family L8), the life of a run in a real JMeter with the real page (family L7), what the six charts draw in a real JMeter run (family L3, charts), the exported snapshot held to the page in a real JMeter run (family L4), distributed runs on two engines under five sample senders (families L1, L2, L3, L7) | ~39 min |
+| **Release check** | once per release, by the `_perf_release` skill, or on demand | Release version in pom and docs, the jar check, `@smoke` on Firefox and WebKit, Docker E2E with JMeter on Java 11, every `live.dashboard.*` setting in a real JMeter run of the jar (the LID suite's family L8), the life of a run in a real JMeter with the real page (family L7), what the six charts draw in a real JMeter run (family L3, charts), the exported snapshot held to the page in a real JMeter run (family L4), distributed runs on two engines under five sample senders (families L1, L2, L3, L7), what a stranger's request, page or text can do to a run (family L10) | ~43 min |
 | **Load plans** | on demand only, by hand | one long `.jmx` at a time | 20 min+ |
 
 ## The flow
@@ -107,12 +107,13 @@ cd tests/playwright && npm run test:smoke          # ~7s
 cd tests/playwright && npm test                    # ~27s
 cd tests/playwright && npx playwright test live-updates.spec.js
 bash scripts/run-docker-tests.sh                   # D1-D26, ~5.5m
-./scripts/test-release.sh                          # the release check, ~39m
+./scripts/test-release.sh                          # the release check, ~43m
 node scripts/suite/l8-settings.mjs                 # the settings (suite L8) in the local JMeter, ~8m
 node scripts/suite/l7-lifecycle.mjs                # the life of a run (suite L7) in the local JMeter, ~4m
 node scripts/suite/l3-charts.mjs                   # what the charts draw (suite L3, charts) in the local JMeter, ~4-5m a data set
 node scripts/suite/l4-snapshot.mjs                 # the exported snapshot against the page (suite L4) in the local JMeter, ~3-4m a data set
 node scripts/suite/distributed-runs.mjs            # distributed runs under five sample senders (suite L1, L2, L3, L7) in the local JMeter, ~5m
+node scripts/suite/l10-security.mjs                # what a stranger can do to a run (suite L10) in the local JMeter, ~2m a data set
 cd tests/playwright && PW_BROWSERS=firefox,webkit npx playwright test --grep @smoke
 ```
 
@@ -158,6 +159,7 @@ drift had three different totals in three files. Everything else links here.
 | What the charts draw, LID suite L3 charts (release check) | 29 checks (LID-L3-062 to -090) over every line of the six charts at every metric and granularity, about 2,700 result lines a run (one real JMeter run; the page in headless Chromium, three tabs, two time zones); 2 data sets (`--data-set 2`); 20 planted page faults and 5 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l3-charts.mjs` |
 | The exported snapshot, LID suite L4 (release check) | 37 checks (LID-L4-001 to -037) over every card, cell, CSV line, error row, chart line, tooltip and label of the exported file against the page, about 1,400 result lines a run (one real JMeter run; the page and the file in headless Chromium; five exports: paused mid-run and four page states after the end); 2 data sets (`--data-set 2`); 33 planted page faults and 2 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l4-snapshot.mjs` |
 | Distributed runs, LID suite L1, L2, L3 and L7 (release check) | 9 checks (LID-L1-034 to -036, LID-L2-053 to -056, LID-L3-091, LID-L7-053) with the suite's own L1, L2 and L3, about 7,500 result lines over five real JMeter runs (two `jmeter-server` engines and a controller each, one a sample sender mode; the page in headless Chromium); 7 planted faults of the judge; added 2026-12-22 | `node scripts/suite/distributed-runs.mjs` |
+| What a stranger can do to a run, LID suite L10 (release check) | 24 checks (LID-L10-001 to -024) in 3 cases (3 real JMeter runs on the default bind; the page, the exported file and another site's frame in headless Chromium), 17 judged again on a control (the same call with the right token or Host, a local server that allows CORS, the page with its tooltips and table cells unescaped), 7 known differences (C-0378 framing, C-0379 CSV formulas) each judged on the state its fix would bring; 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l10-security.mjs` |
 | **Total automated** | **619** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
@@ -619,6 +621,29 @@ If you add tests, update this table and nothing else.
     one of seven faults in what is judged, each must turn its checks red. Ports 47201-47275
     (`DR_BASE_PORT`) and the dashboard from 46201 (`DR_DASH_PORT`); every JVM in UTC with 512 MB of
     heap or less.
+  - **What a stranger can do to a run, family L10** (`scripts/suite/l10-security.mjs`, layer 10 of
+    the release check; mission M-LID-SECURITY-01). Three real JMeter runs on the default bind
+    (localhost) of a plan the script writes: one thread, eight JSR223 samplers whose names, response
+    codes and messages carry markup that marks itself (a script that runs sets `window.__l10n/c/m`,
+    an element that is built has the class `l10n/c/m`) and harmless spreadsheet formulas. Case
+    `open`: the stop calls with no token, another token and over HTTP/1.0 with no Host (403, the run
+    goes on), HTTP/1.1 with no Host (400, RFC 9112), four host names of DNS rebinding's shape on every
+    path (403), another site's Origin and a CORS preflight (no `Access-Control-Allow-*`), then the
+    real page: the Errors charts' tooltips, a pointer over each bar and Recent Errors (the markup shown
+    as text, nothing built, nothing run), the same in the exported snapshot opened from its file, and
+    the cells of the four CSV files. Case `link` (`access.token=generate`): every path without the
+    link or with a wrong one (401, no-store), the link's answer (302, an HttpOnly SameSite cookie, no
+    referrer), the link without the stop token (403) and with it (200). Case `frame`: another site's
+    page on 127.0.0.1 with the dashboard in a frame: its framing headers, the page in the frame, Stop
+    Test pressed there and confirmed. Each check with a control is judged again on it and must fail
+    there; `--fault no-effect` judges every check on its control. The framing (C-0378) and the CSV
+    formulas (C-0379) are known differences: they fail and leave the exit code alone; `--fault
+    known-gone` judges them on the state a fix would bring (each cell guarded by OWASP's rule, the
+    dashboard framed through a proxy of the script that adds X-Frame-Options and frame-ancestors) and
+    each must fail. The stop token and the access link stay in memory (obs.json holds their lengths);
+    the case `link`'s jmeter.log holds the link as JMeter writes it. `--judge <dir>` judges saved
+    runs again. Ports from 49100 (`L10_BASE_PORT`); a bind beyond loopback is family L8's
+    (`bind-host-only`), never a LAN address.
 
 ## Design notes
 
