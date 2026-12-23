@@ -370,7 +370,8 @@ const collect = {
         for (const [where, links] of [['the sidebar', r.side], [h, r.links]]) for (const l of links) if (l.startsWith('#/')) { const t = l.replace(/\?id=.*/, ''); (from[t] = from[t] || []).push(where); if (!seen.has(t)) queue.push(t); }
       }
     } finally { await browser.close(); srv.close(); }
-    const dead = pages.filter((p) => !p.found).flatMap((p) => [...new Set(from[p.page] || [])].map((w) => ({ from: w, to: p.page })));
+    // Every link counts, two to one page included; the sidebar is read on each page and counts once.
+    const dead = pages.filter((p) => !p.found).flatMap((p) => (from[p.page] || []).filter((w, i, all) => w !== 'the sidebar' || all.indexOf(w) === i).map((w) => ({ from: w, to: p.page })));
     return { pages: pages.filter((p) => p.found).length, deadSidebar: dead.filter((d) => d.from === 'the sidebar'), dead: dead.filter((d) => d.from !== 'the sidebar'), images: pages.reduce((n, p) => n + p.images, 0), brokenImages: pages.flatMap((p) => p.broken) };
   },
 };
