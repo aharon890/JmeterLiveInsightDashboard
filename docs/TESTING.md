@@ -810,11 +810,12 @@ engine. The tests allow for what differs there without asking less:
   that.
 - Headless Firefox does not come round at the page's end: Tab stays on the last control. A walk ends
   there only when no control is left to go on to; any other repeat is a trap, as elsewhere.
-- Firefox ends a connection that stays silent for 5 seconds after a change of the network, and one is
-  announced within the first second of its start. The mock server is silent until a test asks, so
-  `playwright.config.js` raises that time, for the mock server's silence only. The suite therefore cannot
-  see what Firefox as shipped does with the real server while that is silent (before a run's first sample,
-  for one): it shows DISCONNECTED for 3 s and recovers (C-9026, measured on the real server 2026-12-24).
+- In a container without a default route, where L91 runs Firefox on a Mac, Firefox takes its own start for
+  a change of the network and ends every connection that then stays silent for 5 seconds. The mock server
+  is silent until a test asks, so `playwright.config.js` raises that time (6 of 6 streams lost without a
+  route, 0 of 6 with one, 2026-12-24). With the real server, a real change of the network during a silence
+  of 5 seconds or more gives DISCONNECTED for 3 s, as `FEATURES.md` describes under "Auto-Reconnect"
+  (C-9026, a wish for a sign of life every few seconds).
 - Firefox writes an error of its own when a page is left (opened again, reloaded) with its stream open.
   `fixtures.js` lets one pass for each time a page was left; a stream lost otherwise fails the test.
 
