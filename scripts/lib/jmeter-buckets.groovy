@@ -71,7 +71,7 @@ CSVSaveService.processSamples(args[0], vis, new ResultCollector())
 // The percentiles exactly as the Aggregate Report's columns compute them (see
 // jmeter-aggregate.groovy for why 90, 95 and 99 are the float-widened values); its Median is
 // the 50th percentile.
-def pf = { String key, String dflt -> ((Float.parseFloat(JMeterUtils.getPropDefault(key, dflt)) / 100f) as float) as double }
+def pf = { String key, String dflt -> ((Float.parseFloat(JMeterUtils.getPropDefault(key, dflt)) / 100f) as float).doubleValue() } // not 'as double': see jmeter-aggregate.groovy
 def (q1, q2, q3) = [pf('aggregate_rpt_pct1', '90'), pf('aggregate_rpt_pct2', '95'), pf('aggregate_rpt_pct3', '99')]
 def stats = { long span, String row, long k, SamplingStatCalculator c ->
     def s = sums[span][row + '\u0000' + k]
