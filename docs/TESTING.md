@@ -157,7 +157,7 @@ drift had three different totals in three files. Everything else links here.
 | Java, fast tier (smoke) | 281 | `mvn test -DexcludedGroups=slow` |
 | Java, full (regression) | 287 across 13 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
-| Playwright full | 303 across 28 specs | `npm test` |
+| Playwright full | 305 across 28 specs | `npm test` |
 | Docker E2E | 33 checks, D1–D26 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
 | The life of a run, LID suite L7 (release check) | 52 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
@@ -170,7 +170,7 @@ drift had three different totals in three files. Everything else links here.
 | The package, LID suite L90 (on demand, after a release) | 40 checks (LID-L90-001 to -071, numbered by group) in 7 groups: the released jar against GitHub's digest and a build of its tag (9), the licences inside it (4), the README's install on a clean JMeter (12, 14 or more real JMeter runs), `build.sh` from the source archive (3), the README's Docker command (6, 2 runs in a container), GitHub's side and every link (4), the documentation site in headless Chromium (2); each check judged again with its own fact spoiled and the 5 known differences as if repaired (`--self-test <dir>`); added 2026-12-24 | `node scripts/suite/l90-package.mjs` |
 | Versions and systems, LID suite L91 (on demand) | 14 checks (LID-L91-001 to -014) over one cell a version: 8 on a gate cell (`java-<n>`, `installed`), 7 on a `plain-<n>` cell, 3 on a browser cell; each check shown failing on its own planted fault (`--self-test`); added 2026-12-24 | `node scripts/suite/l91-versions.mjs` |
 | Coverage and mutation testing of `engine` and `server` (on demand only, like the perf harness) | JaCoCo's lines and branches per class, and PIT's mutants: killed, survived and not covered, per class; every engine mutant that survives has its reading in the design notes ("Coverage and mutation testing"); added 2026-12-23 | `node scripts/mutation-test.mjs` |
-| **Total automated** | **659** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **661** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged); `StartLineContractTest` (4) added
@@ -180,7 +180,7 @@ Playwright were counted again (unchanged); `StartLineContractTest` (4) added
 the errors CSV, Copy Summary's values, the SLA notification's text, the connection states,
 the saved preferences after a reload and the steps of Auto); Playwright 235 to 298 on 2026-12-21
 (`accessibility.spec.js` and `keyboard.spec.js`, M-LID-USABILITY-01); 298 to 302 on 2026-12-23 (`exploring.spec.js`,
-family L13, M-LID-EXPLORING-01) and to 303 on 2026-12-24 (the filter bar's focus ring, M-LID-COMPATIBILITY-01); Java 261 to 287 the same day (`FrozenBucketTest`, 20 more tests of the
+family L13, M-LID-EXPLORING-01) and to 305 on 2026-12-24 (the filter bar's focus ring, Firefox's cut stream, M-LID-COMPATIBILITY-01); Java 261 to 287 the same day (`FrozenBucketTest`, 20 more tests of the
 engine and one of the access link's generated token, M-LID-SELFTEST-02: what mutation testing showed no test
 held), and the ten Playwright checks of
 `docs/TODO.md` that passed on a broken page repaired (the count unchanged). Rather than trusting the table,
@@ -802,12 +802,23 @@ page-relative `fetch`, so every request lands on that page's own origin. The
 suite went from ~2.9 min to ~26s.
 
 **The whole suite also runs in Firefox and WebKit** (`PW_BROWSERS=firefox` or `webkit`), Safari's
-engine. Three things differ there and the tests allow for them without asking less. Only Chromium
-knows the clipboard permissions (`allowClipboard`), and on a Mac WebKit would write the user's real
-clipboard, so its pages get one of their own (`clipboardOfItsOwn`). In Safari on a Mac, Tab passes over
-buttons and Option+Tab stops at them, so the keyboard walks press that. A fault that only one engine
-shows is a `test.fail` for that engine, naming its candidate. Playwright's Firefox may not start on a
-Mac: L91 runs it in Playwright's own container there.
+engine. The tests allow for what differs there without asking less:
+
+- Only Chromium knows the clipboard permissions (`allowClipboard`). On a Mac, WebKit would write the
+  user's real clipboard, so its pages get one of their own (`clipboardOfItsOwn`).
+- In Safari on a Mac, Tab passes over buttons and Option+Tab stops at them, so the keyboard walks press
+  that.
+- Headless Firefox does not come round at the page's end: Tab stays on the last control. A walk ends
+  there only when no control is left to go on to; any other repeat is a trap, as elsewhere.
+- Firefox ends a connection that stays silent for 5 seconds after a change of the network, and takes its
+  own start for one. The mock server is silent until a test asks, so `playwright.config.js` raises that
+  time. A stream that sends something every 2 seconds is not ended (measured 2026-12-24).
+- Firefox writes an error of its own when a page is left (opened again, reloaded) with its stream open.
+  `fixtures.js` lets one pass for each time a page was left; a stream lost otherwise fails the test.
+
+A fault that some engines show is a known entry or a `test.fail` that names its candidate, and is told by
+what was measured (C-9024: the focus ring is there once the button group's box stops cutting it off).
+Playwright's Firefox may not start on a Mac: L91 runs it in Playwright's own container there.
 
 **Every Playwright test fails on an error in the page**, whatever it asserts:
 `fixtures.js` collects uncaught exceptions and the page's own `console.error`

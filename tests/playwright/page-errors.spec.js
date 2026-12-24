@@ -85,13 +85,30 @@ test.describe('Page errors', () => {
     await ctx.close();
   });
 
+  // Firefox's own words for a stream cut by leaving the page, said by every engine here: once a leaving, and no more
+  const cut = (page) => page.evaluate(() => { console.error('[JavaScript Error: "The connection to http://127.0.0.1/api/events was interrupted while the page was loading." {file: "x" line: 1}]'); });
+
+  test.fail('a stream cut while nobody left the page fails the test', async ({ page }) => {
+    await cut(page);
+  });
+
+  test('a stream cut by opening the page again does not', async ({ page, browserName }) => {
+    await page.goto('/');
+    await page.waitForSelector('#liveLabel');
+    if (browserName !== 'firefox') await cut(page); // Firefox has just written it
+  });
+
+  // Firefox names a failed load in the request alone and writes no line for a picture, so there is nothing to let pass
   test("the browser's own failed loads do not fail the test", async ({ page, browserName }) => {
     // a port just freed: refused, as when the dashboard's server is gone
     const port = await new Promise((done) => {
       const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => done(p)); });
     });
-    const logged = page.waitForEvent('console', (m) => m.type() === 'error');
+    const refused = page.waitForEvent('requestfailed');
+    const logged = browserName !== 'firefox' && page.waitForEvent('console', (m) => m.type() === 'error');
     await page.evaluate((p) => { new Image().src = `http://127.0.0.1:${p}/gone.png`; }, port);
+    await refused;
+    if (!logged) return;
     const text = (await logged).text(); // each browser names the refusal in its own words; the start is what fixtures.js goes by
     if (browserName === 'chromium') expect(text).toBe('Failed to load resource: net::ERR_CONNECTION_REFUSED');
     else expect(text).toMatch(/^Failed to load resource: .*connect/i);

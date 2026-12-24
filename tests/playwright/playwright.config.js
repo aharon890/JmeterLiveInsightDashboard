@@ -1,6 +1,12 @@
 // @ts-check
 const { defineConfig } = require('@playwright/test');
 
+// Firefox takes its own start for a change of the network, and then ends every connection that stays silent for
+// 5 seconds (network.http.network-changed.timeout). The mock server sends nothing until a test asks, so every page lost
+// its event stream after about 5 s, wrote an error and reconnected 3 s later in the middle of the test. Measured
+// 2026-12-24: 2 s here gives 2.5 s, 60 s none, and a stream with something on it every 2 s is never ended.
+const FIREFOX = { 'network.http.network-changed.timeout': 3600 };
+
 module.exports = defineConfig({
   testDir: '.',
   testMatch: '*.spec.js',
@@ -33,7 +39,7 @@ module.exports = defineConfig({
   // Chromium only by default. PW_BROWSERS=firefox,webkit runs those instead; the
   // release check (scripts/test-release.sh) does it once with the @smoke subset.
   projects: (process.env.PW_BROWSERS || 'chromium').split(',')
-    .map((b) => ({ name: b.trim(), use: { browserName: b.trim() } })),
+    .map((b) => ({ name: b.trim(), use: { browserName: b.trim(), ...(b.trim() === 'firefox' ? { launchOptions: { firefoxUserPrefs: FIREFOX } } : {}) } })),
 
   // No `webServer`: the server is a per-worker fixture, not a shared singleton.
 });

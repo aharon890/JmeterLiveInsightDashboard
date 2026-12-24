@@ -126,16 +126,56 @@ function pressTab(page, key = 'Tab') {
  */
 const visibleEnough = (rect) => Math.max(8, Math.round((rect.width + rect.height) / 2));
 
+/** Whether no control Tab could still reach stands after the focused one (Shift+Tab: before it). */
+function lastOnThePage(page, key) {
+  return page.evaluate((side) => {
+    const a = document.activeElement;
+    return ![...document.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]')].some((e) =>
+      (a.compareDocumentPosition(e) & side) && e.tabIndex >= 0 && !e.disabled && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden');
+  }, key === 'Tab' ? 4 : 2); // Node.DOCUMENT_POSITION_FOLLOWING, _PRECEDING
+}
+
+/**
+ * How many pixels around the focused control change when it loses the focus. uncut: with the box of its toggle group
+ * not cutting anything off, to tell a ring the group hides (C-9024) from one that is not there.
+ */
+async function focusPixels(page, decoder, f, { uncut = false } = {}) {
+  const pad = 4, r = f.rect;
+  const clip = { x: Math.max(0, r.x - pad), y: Math.max(0, r.y - pad) };
+  clip.width = Math.min(f.vw, r.x + r.width + pad) - clip.x;
+  clip.height = Math.min(f.vh, r.y + r.height + pad) - clip.y;
+  const box = (overflow) => page.evaluate((o) => { const g = (window.__kbLast || document.activeElement).closest('.filter-btn-group'); if (g) g.style.overflow = o; }, overflow);
+  await page.evaluate(() => { window.__kbLast = document.activeElement; });
+  if (uncut) await box('visible');
+  const on = await page.screenshot({ clip, animations: 'disabled' });
+  await page.evaluate(() => window.__kbLast.blur());
+  const off = await page.screenshot({ clip, animations: 'disabled' });
+  if (uncut) await box('');
+  // the focus back where it was, so the next Tab is a key press on this control: blurred, a trap here would go unseen
+  await page.evaluate(() => window.__kbLast.focus({ preventScroll: true }));
+  return changedPixels(decoder, on, off);
+}
+
 /**
  * Presses `key` until the focus comes back round to where it started (the first stop after the page, for Tab;
  * the last, for Shift+Tab), and checks the focus on every stop on the way. Returns the stops in order.
+ *
+ * Headless Firefox does not come round: with no control to go on to, it stays on the page's last one (Shift+Tab: the
+ * first), on a plain page too (M-WIR-COMPATIBILITY-01, 2026-12-24). There that is the walk's end, and only there: any
+ * repeat with a control still to come is a trap, as in the other engines.
  */
 async function walk(page, decoder, key, { max = 400, look = true } = {}) {
-  if (key === 'Tab') await toTop(page); // Shift+Tab goes on from where the Tab walk left the page, past its end
+  const firefox = page.context().browser().browserType().name() === 'firefox';
   const stops = [], problems = [];
+  if (key === 'Tab') await toTop(page); // Shift+Tab goes on from where the Tab walk left the page, past its end
+  else if (firefox) { // which in Firefox is still on the last control
+    const f = await focused(page);
+    if (f.key !== 'BODY') stops.push(f.key);
+  }
   for (let i = 0; i < max; i++) {
     await pressTab(page, key);
     const f = await focused(page);
+    if (firefox && f.key === stops.at(-1) && await lastOnThePage(page, key)) return { stops, problems, round: true };
     if (f.key === 'BODY') {
       if (stops.length) return { stops, problems, round: true };
       continue;
@@ -144,17 +184,11 @@ async function walk(page, decoder, key, { max = 400, look = true } = {}) {
     stops.push(f.key);
     if (f.hidden) problems.push(`${f.key}: not visible, ${f.hidden}`);
     else if (look) {
-      const pad = 4, r = f.rect;
-      const clip = { x: Math.max(0, r.x - pad), y: Math.max(0, r.y - pad) };
-      clip.width = Math.min(f.vw, r.x + r.width + pad) - clip.x;
-      clip.height = Math.min(f.vh, r.y + r.height + pad) - clip.y;
-      const on = await page.screenshot({ clip, animations: 'disabled' });
-      await page.evaluate(() => { window.__kbLast = document.activeElement; window.__kbLast.blur(); });
-      const off = await page.screenshot({ clip, animations: 'disabled' });
-      // the focus back where it was, so the next Tab is a key press on this control: blurred, a trap here would go unseen
-      await page.evaluate(() => window.__kbLast.focus({ preventScroll: true }));
-      const n = await changedPixels(decoder, on, off);
-      if (n < visibleEnough(r)) problems.push(`${f.key}: focus not visible, ${n} pixels change (at least ${visibleEnough(r)} needed)`);
+      const n = await focusPixels(page, decoder, f), need = visibleEnough(f.rect);
+      if (n < need) {
+        const uncut = await focusPixels(page, decoder, f, { uncut: true });
+        problems.push(`${f.key}: focus not visible, ${n} pixels change (at least ${need} needed)${uncut >= need ? `; its group's box cuts the ring off, ${uncut} without that` : ''}`);
+      }
     }
   }
   return { stops, problems, round: false, trappedAt: `no way out after ${max} presses` };
@@ -194,8 +228,8 @@ const KNOWN_WALK = [
   { candidate: 'C-0204', match: (p) => /: not visible, covered by the fixed footer/.test(p) },
   // C-0205: in a phone-sized window the tab bar and the footer run past the right edge
   { candidate: 'C-0205', match: (p, w) => /390x844/.test(w.mode) && /^(button\[data-tab=|#btnStop|#btnStopNow|#btnPause|button\[onclick=(copySummary|exportSnapshot))/.test(p) && /outside the 390x844 window/.test(p) },
-  // C-9024: Safari's engine draws a toggle's ring outside the button only, where the group's overflow: hidden cuts it off
-  { candidate: 'C-9024', match: (p, w) => w.browser === 'webkit' && /^button\[data-(palette|thickness|metric|gran|window)=[\w-]+\]: focus not visible/.test(p) },
+  // C-9024: Firefox and Safari 26 draw a toggle's ring outside the button only, where the group's overflow: hidden cuts it off
+  { candidate: 'C-9024', match: (p) => /^button\[data-(palette|thickness|metric|gran|window)=[\w-]+\]: focus not visible.*; its group's box cuts the ring off/.test(p) },
 ];
 
 test.describe('Keyboard walk: Tab and Shift+Tab over every tab, focus visible on every stop, no trap', () => {
@@ -208,11 +242,11 @@ test.describe('Keyboard walk: Tab and Shift+Tab over every tab, focus visible on
     { mode: 'light, 390x844', opts: { width: 390, height: 844 } },
   ];
   for (const data of DATA) for (const run of RUNS) {
-    test(`${data.name}, ${run.mode}`, async ({ page, context, browserName }) => {
+    test(`${data.name}, ${run.mode}`, async ({ page, context }) => {
       test.setTimeout(180_000);
       await open(page, data, run.opts);
       const decoder = await context.newPage();
-      const where = { data: data.name, mode: run.mode, browser: browserName };
+      const where = { data: data.name, mode: run.mode };
       const unexplained = [], seen = [], stopsByTab = {};
       for (const tab of TABS) {
         await keyboardToTab(page, tab);
@@ -418,23 +452,26 @@ test.describe('The known keyboard faults, one test a candidate (each fails until
     expect(states.filter((x) => x.state !== 'true' && x.state !== 'page'), 'active, and nothing says so').toEqual([]);
   });
 
-  test('C-0204: Tab never leaves the focused control under the fixed footer (Timeline, 1280x720)', async ({ page }) => {
+  // every tab: which control stops under the footer follows the fonts (Timeline's in Chromium, Errors' in Firefox)
+  test('C-0204: Tab never leaves the focused control under the fixed footer (every tab, 1280x720)', async ({ page }) => {
     test.fail(true, 'C-0204 records it (M-LID-USABILITY-01): the footer covers the control Tab scrolled to');
     await open(page, DATA[0]);
-    await keyboardToTab(page, 'timeline');
     const hidden = [];
-    await toTop(page);
-    for (let i = 0; i < 60; i++) {
-      await pressTab(page);
-      const f = await focused(page);
-      if (f.key === 'BODY') break;
-      if (f.hidden) hidden.push(`${f.key}: ${f.hidden}`);
+    for (const tab of TABS) {
+      await keyboardToTab(page, tab);
+      await toTop(page);
+      for (let i = 0; i < 60; i++) {
+        await pressTab(page);
+        const f = await focused(page);
+        if (f.key === 'BODY') break;
+        if (f.hidden) hidden.push(`${tab}: ${f.key}: ${f.hidden}`);
+      }
     }
     expect(hidden).toEqual([]);
   });
 
   test('C-9024: every toggle of the filter bar shows its focus, the first of each group too', async ({ page, context, browserName }) => {
-    test.fail(browserName === 'webkit', 'C-9024 records it (M-LID-COMPATIBILITY-01): Safari draws the ring where the group cuts it off');
+    test.fail(browserName !== 'chromium', 'C-9024 records it (M-LID-COMPATIBILITY-01): Firefox and Safari 26 draw the ring where the group cuts it off');
     await open(page, DATA[0]);
     const decoder = await context.newPage();
     const { stops, problems } = await walk(page, decoder, 'Tab');
