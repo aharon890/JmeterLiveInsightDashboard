@@ -1,10 +1,14 @@
 // @ts-check
 const { defineConfig } = require('@playwright/test');
 
-// Firefox takes its own start for a change of the network, and then ends every connection that stays silent for
-// 5 seconds (network.http.network-changed.timeout). The mock server sends nothing until a test asks, so every page lost
-// its event stream after about 5 s, wrote an error and reconnected 3 s later in the middle of the test. Measured
-// 2026-12-24: 2 s here gives 2.5 s, 60 s none, and a stream with something on it every 2 s is never ended.
+// For the mock server's silence only. Firefox ends a connection on which nothing comes for 5 seconds after a change of
+// the network (network.http.network-changed.timeout), and one is announced within the first second of its start. The mock
+// server sends nothing until a test asks, so a page opened at once lost its event stream after about 5 s, wrote an error
+// and reconnected 3 s later in the middle of the test (2026-12-24: 2 here gives 2.5 s, 60 none).
+// This hides a real fault from these tests: LID's own server is silent too, before a run's first sample, with an update
+// interval of 10 s and after the end without an idle timeout, and Firefox as shipped then shows DISCONNECTED for 3 s
+// (C-9026, measured on 1.7.0). During a run it sends every 2 s, and Firefox keeps the stream. Drop this line when the
+// mock server sends what the real one does.
 const FIREFOX = { 'network.http.network-changed.timeout': 3600 };
 
 module.exports = defineConfig({
