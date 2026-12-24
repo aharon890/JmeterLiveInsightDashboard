@@ -768,12 +768,18 @@ If you add tests, update this table and nothing else.
     `test-plans/suite-l91-no-scripts.jmx`, and holds the numbers with L1 and L2. `chromium`, `firefox`
     and `webkit` run every browser test, and hold what ran to `playwright test --list`, so a browser
     that skips a test cannot pass. Every cell also reads from JMeter's log, or from the browser, which
-    version really ran. On Java 25 and later JMeter 5.6.3's own Groovy (3.0.20) cannot run a script
-    ("Unsupported class file major version"), and the gate's plans are Groovy: those images hold
-    Groovy 4 instead (the build argument `GROOVY_VERSION` of `docker/Dockerfile.jmeter`), and the
-    `plain` cells show what a tester gets with JMeter as Apache ships it. `--judge <dir>` judges a
-    saved run again; `--self-test <dir>` spoils each check's own fact and expects that check alone to
-    go red.
+    version really ran. `--judge <dir>` judges a saved run again, `--reread <dir>` reads its files
+    again first, and `--self-test <dir>` spoils each check's own fact and expects that check alone to
+    go red, then plants faults in copies of the run's own files (a gate cut off half-way, a failed line,
+    another Java in one log, a browser test left out) and reads them as a real run is read.
+    - **Java 25 and later: two different things.** LID works there: the `plain` cells run it on
+      JMeter as Apache ships it, with a plan that holds no script. JMeter 5.6.3's own Groovy (3.0.20)
+      cannot read Java's own classes there, with LID or without it: a script that names one (`Thread`,
+      `Math`, `System`, an import) stops its thread with "Unsupported class file major version", and a
+      script of JMeter's variables, text and numbers alone runs (measured on Java 25 and 27, 2026-12-24).
+      The gate's plans name such classes, so its cells on those Javas put Groovy 4 in place of JMeter's
+      own (`GROOVY_VERSION`, a second layer that `run-docker-tests.sh` builds on its image). They show
+      LID on that Java, not JMeter as Apache ships it, and their rows say so.
   - **The gate on an installed JMeter** (`GATE_JMETER_HOME`, `scripts/lib/gate-local.sh`). The gate
     reaches its containers through `docker` and `docker_run` only, so this file answers those two with
     processes of this computer and every check stays the same. It works on a copy of the JMeter's `bin`

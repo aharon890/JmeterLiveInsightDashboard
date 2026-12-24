@@ -3,12 +3,16 @@
 //
 //   node scripts/suite/l91-versions.mjs --cells java-11,java-17,... --out <new dir> [--mission <id>] [--version <text>]
 //   node scripts/suite/l91-versions.mjs --judge <dir>       judge a saved run again
+//   node scripts/suite/l91-versions.mjs --reread <dir>      read a saved run's files again (gate.log, each jmeter.log,
+//                                                           report.json), save what they say, then judge
 //   node scripts/suite/l91-versions.mjs --self-test <dir>   red proof over a saved run, see below
 //
 // On demand: before a release, or when a new Java, JMeter or Playwright is out. The cells:
 //   java-<n>      the whole Docker gate (scripts/run-docker-tests.sh) in an image with Java <n>, about 5 minutes. JMeter
-//                 5.6.3's own Groovy (3.0.20) cannot run a script on Java 25 or later and every plan of the gate is
-//                 Groovy, so there the image holds Groovy 4 (GROOVY_VERSION) in its place.
+//                 5.6.3's own Groovy (3.0.20) cannot read the classes of Java 25 or later: a script that names one
+//                 (Thread, Math, an import) stops its thread, and the gate's plans do. So there the image holds
+//                 Groovy 4 (GROOVY_VERSION) in its place. That shows LID on that
+//                 Java, not JMeter as Apache ships it, and the table's row says so.
 //   installed     the same gate on the JMeter installed on this computer (JMETER_HOME or the project's own), with
 //                 JAVA_HOME's Java, on this computer's system (GATE_JMETER_HOME, scripts/lib/gate-local.sh)
 //   plain-<n>     that installed JMeter, nothing in it changed, on Java <n> (L91_JAVA_<n> names its folder), with a plan
@@ -20,7 +24,8 @@
 // version, Java and system; the browser suite's own list of tests.
 //
 // Red proof: --self-test judges a saved run unchanged first (nothing may move), then once for each check with that check's
-// own fact spoiled: it must go red, and no other check of any cell may move.
+// own fact spoiled: it must go red, and no other check of any cell may move. Then FILE_PLANTS: a fault in a copy of the
+// cell's own files, read as a real run's files are, with the unchanged copy read first as the control.
 //
 // Images are named lid-l91:java-<n>, never the gate's own, and stay for the next run. Writes <out>/data.json,
 // <out>/results.jsonl (format F3, suite lid, family L91, the summary last), <out>/table.md and a folder a cell.
@@ -37,7 +42,7 @@ const PROJECT = path.resolve(HERE, '..', '..');
 const PW = path.join(PROJECT, 'tests', 'playwright');
 const argv = process.argv.slice(2);
 const opt = (name, dflt = null) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : dflt; };
-const saved = opt('--judge') || opt('--self-test');
+const saved = opt('--judge') || opt('--self-test') || opt('--reread');
 const OUT = path.resolve(saved || opt('--out', path.join(PROJECT, 'test-results', 'l91-versions')));
 const die = (m) => { console.error(`l91: ${m}`); process.exit(2); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -84,21 +89,32 @@ function logsUnder(dir) {
   return out.sort((a, b) => a.run.localeCompare(b.run));
 }
 
+/** The facts that lie in a cell's own files, read after its run and again by --reread. */
+const read = {
+  gate(cell, dir) {
+    const log = fs.readFileSync(path.join(dir, 'gate.log'), 'utf8');
+    const summary = log.slice(Math.max(0, log.lastIndexOf('SUMMARY\n')));
+    const results = path.join(dir, 'results', cell.id === 'installed' ? 'gate-local' : 'docker');
+    return { lines: [...summary.matchAll(/^ +\[(PASS|FAIL|SKIP)\] (D\d+[a-z]?): (.*)$/gm)].map((m) => ({ id: m[2], status: m[1], text: clean(m[3]) })), logs: fs.existsSync(results) ? logsUnder(results) : [] };
+  },
+  plain: (cell, dir) => ({ logs: logsUnder(dir) }),
+  browser(cell, dir) {
+    const report = path.join(dir, 'report.json');
+    return { ran: fs.existsSync(report) ? testsOf(JSON.parse(fs.readFileSync(report, 'utf8'))) : [] };
+  },
+};
+
 const collect = {
   async gate(cell, dir) {
     const env = { ...process.env, RESULTS_DIR: path.join(dir, 'results') };
-    let base = 'docker';
-    if (cell.id === 'installed') { env.GATE_JMETER_HOME = jmeterHome(); base = 'gate-local'; }
+    delete env.GROOVY_VERSION; delete env.GATE_JMETER_HOME; // the cell says what runs, not the caller's shell
+    if (cell.id === 'installed') env.GATE_JMETER_HOME = jmeterHome();
     else { env.IMAGE_NAME = `lid-l91:${cell.id}`; env.JAVA_IMAGE = `eclipse-temurin:${cell.java}-jre`; if (cell.groovy !== OWN_GROOVY) env.GROOVY_VERSION = cell.groovy; }
     const code = await runTo(path.join(dir, 'gate.log'), 'bash', [path.join(PROJECT, 'scripts', 'run-docker-tests.sh')], { cwd: PROJECT, env });
-    const log = fs.readFileSync(path.join(dir, 'gate.log'), 'utf8');
-    const summary = log.slice(Math.max(0, log.lastIndexOf('SUMMARY\n')));
-    const lines = [...summary.matchAll(/^ +\[(PASS|FAIL|SKIP)\] (D\d+[a-z]?): (.*)$/gm)].map((m) => ({ id: m[2], status: m[1], text: clean(m[3]) }));
-    const source = fs.readFileSync(path.join(PROJECT, 'scripts', 'run-docker-tests.sh'), 'utf8');
-    const results = path.join(env.RESULTS_DIR, base);
     const groovy = cell.id === 'installed' ? groovyIn(fs.readdirSync(path.join(env.GATE_JMETER_HOME, 'lib')))
       : groovyIn(String(spawnSync('docker', ['run', '--rm', '--entrypoint', 'ls', env.IMAGE_NAME, `/opt/apache-jmeter-${JMETER}/lib`], { encoding: 'utf8' }).stdout).split('\n'));
-    return { code, ids: [...new Set([...source.matchAll(/\brecord (D\d+[a-z]?) /g)].map((m) => m[1]))], lines, groovy, logs: fs.existsSync(results) ? logsUnder(results) : [] };
+    const source = fs.readFileSync(path.join(PROJECT, 'scripts', 'run-docker-tests.sh'), 'utf8');
+    return { code, ids: [...new Set([...source.matchAll(/\brecord (D\d+[a-z]?) /g)].map((m) => m[1]))], groovy, ...read.gate(cell, dir) };
   },
 
   async plain(cell, dir) {
@@ -126,7 +142,7 @@ const collect = {
     const lines = fs.existsSync(res) ? fs.readFileSync(res, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.type === 'check') : [];
     const jtl = fs.existsSync(path.join(dir, 'results.jtl')) ? fs.readFileSync(path.join(dir, 'results.jtl'), 'utf8').trim().split('\n').length - 1 : 0;
     const groovy = groovyIn(fs.readdirSync(path.join(jm, 'lib'))); fs.rmSync(jm, { recursive: true, force: true });
-    return { code, samples: jtl, groovy, logs: logsUnder(dir), suite: { L1: tally(lines, 'L1'), L2: tally(lines, 'L2') } };
+    return { code, samples: jtl, groovy, ...read.plain(cell, dir), suite: { L1: tally(lines, 'L1'), L2: tally(lines, 'L2') } };
   },
 
   async browser(cell, dir) {
@@ -146,8 +162,7 @@ const collect = {
       said = spawnSync(process.execPath, ['-e', ask], { cwd: PW, encoding: 'utf8' }).stdout;
       code = await runTo(path.join(dir, 'playwright.log'), process.execPath, [...cli, `--workers=${workers}`, '--reporter=json'], { cwd: PW, env: { ...process.env, ...env, PLAYWRIGHT_JSON_OUTPUT_NAME: report } });
     }
-    const ran = fs.existsSync(report) ? testsOf(JSON.parse(fs.readFileSync(report, 'utf8'))) : [];
-    return { code, said: String(said).trim(), container: inContainer, playwright: v, listed: testsOf(JSON.parse(list.stdout)).map((t) => t.name), ran };
+    return { code, said: String(said).trim(), container: inContainer, playwright: v, listed: testsOf(JSON.parse(list.stdout)).map((t) => t.name), ...read.browser(cell, dir) };
   },
 };
 const tally = (lines, family) => {
@@ -221,6 +236,59 @@ function judge(data) {
   return lines;
 }
 
+/** Changes the first match of re in a file; no match is an error, so a plant that planted nothing cannot pass. */
+function change(file, re, to) { const t = fs.readFileSync(file, 'utf8'); if (!re.test(t)) throw new Error(`nothing to change in ${path.basename(file)}`); fs.writeFileSync(file, t.replace(re, to)); }
+/** The files under dir that a cell's facts are read from. */
+function factFiles(dir, at = dir) {
+  return fs.readdirSync(at, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'this-run' ? [] : factFiles(dir, path.join(at, e.name))) : ['gate.log', 'jmeter.log', 'report.json'].includes(e.name) ? [path.relative(dir, path.join(at, e.name))] : []));
+}
+const aLog = (dir) => path.join(dir, factFiles(dir).filter((f) => f.endsWith('jmeter.log')).at(-1));
+const summaryLine = (re, to) => (dir) => { const f = path.join(dir, 'gate.log'); const t = fs.readFileSync(f, 'utf8'); const at = t.lastIndexOf('SUMMARY\n'); const tail = t.slice(at); if (at < 0 || !re.test(tail)) throw new Error('nothing to change in gate.log'); fs.writeFileSync(f, t.slice(0, at) + tail.replace(re, to)); };
+/** The first test of a browser report goes through fn(spec, test). */
+function report(dir, fn) {
+  const f = path.join(dir, 'report.json'); const j = JSON.parse(fs.readFileSync(f, 'utf8')); let done = false;
+  (function walk(s) { for (const x of s.suites || []) walk(x); if (!done && s.specs && s.specs.length) { fn(s.specs, s.specs[0].tests[0]); done = true; } })(j);
+  if (!done) throw new Error('nothing to change in report.json'); fs.writeFileSync(f, JSON.stringify(j));
+}
+// n: the check that must go red, and the only one
+const FILE_PLANTS = [
+  { kinds: ['gate'], n: 1, what: 'the gate cut off after its first line', plant: summaryLine(/(\n +\[PASS\] D1:[^\n]*\n)[\s\S]*$/, '$1') },
+  { kinds: ['gate'], n: 1, what: 'one line of the gate gone', plant: summaryLine(/\n +\[PASS\] D17:[^\n]*/, '') },
+  { kinds: ['gate'], n: 2, what: 'one line of the gate failed', plant: summaryLine(/\[PASS\] D13:/, '[FAIL] D13:') },
+  { kinds: ['gate'], n: 2, what: 'one line of the gate skipped', plant: summaryLine(/\[PASS\] D3b:/, '[SKIP] D3b:') },
+  { kinds: ['gate'], n: 8, what: 'one run left no log', plant: (dir) => fs.rmSync(aLog(dir)) },
+  { kinds: ['gate', 'plain'], n: 4, what: 'one run on another Java', plant: (dir) => change(aLog(dir), /java\.version=\S+/, 'java.version=8.0.1') },
+  { kinds: ['gate', 'plain'], n: 5, what: 'one run on another JMeter', plant: (dir) => change(aLog(dir), /JMeter: Version \S+/, 'JMeter: Version 5.6.2') },
+  { kinds: ['gate', 'plain'], n: 6, what: 'one run on another system', plant: (dir) => change(aLog(dir), /os\.name=.+/, 'os.name=Solaris') },
+  { kinds: ['browser'], n: 12, what: 'a test left out', plant: (dir) => report(dir, (specs) => specs.shift()) },
+  { kinds: ['browser'], n: 12, what: 'a test run in another browser', plant: (dir) => report(dir, (specs, t) => { t.projectName = 'another'; }) },
+  { kinds: ['browser'], n: 13, what: 'a test failed', plant: (dir) => report(dir, (specs, t) => { t.status = 'unexpected'; }) },
+  { kinds: ['browser'], n: 13, what: 'a test skipped', plant: (dir) => report(dir, (specs, t) => { t.status = 'skipped'; }) },
+];
+/** Each file plant on each cell, in a copy; returns how many were planted and what was wrong. */
+function plantInFiles(data, now) {
+  const bad = []; let planted = 0; const at = path.join(OUT, 'planted'); fs.rmSync(at, { recursive: true, force: true });
+  for (const [id, d] of Object.entries(data.cells)) {
+    if (d.skip) continue; const cell = cellOf(id); const files = factFiles(path.join(OUT, id));
+    const tryOne = (plant) => {
+      const dir = path.join(at, id); fs.rmSync(dir, { recursive: true, force: true });
+      for (const f of files) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.copyFileSync(path.join(OUT, id, f), path.join(dir, f)); }
+      if (plant) plant(dir);
+      const copy = JSON.parse(JSON.stringify(data)); Object.assign(copy.cells[id], read[cell.kind](cell, dir));
+      return judge(copy).filter((x, k) => x.status !== now[k].status || x.actual !== now[k].actual);
+    };
+    try {
+      const moved = tryOne(null); if (moved.length) { bad.push(`control: ${id}'s own files, read again, moved ${moved.map((x) => x.checkId).join(', ')}`); continue; }
+      for (const p of FILE_PLANTS.filter((x) => x.kinds.includes(cell.kind))) {
+        const red = tryOne(p.plant); planted++; const want = `LID-L91-${String(p.n).padStart(3, '0')}`;
+        if (red.length !== 1 || red[0].checkId !== want || red[0].status !== 'fail' || red[0].scenario !== id) bad.push(`${id}, ${p.what}: ${want} should fail alone, got ${red.map((x) => `${x.checkId} ${x.status}`).join(', ') || 'nothing'}`);
+      }
+    } catch (e) { bad.push(`${id}: ${e.message}`); }
+  }
+  fs.rmSync(at, { recursive: true, force: true });
+  return { planted, bad };
+}
+
 function selfTest(data) {
   const now = judge(data); const copy = () => JSON.parse(JSON.stringify(data)); const bad = []; let planted = 0;
   if (JSON.stringify(judge(copy())) !== JSON.stringify(now)) bad.push('control: the unchanged facts were judged differently');
@@ -231,7 +299,8 @@ function selfTest(data) {
     if (lines[i].status !== 'fail') bad.push(`${l.checkId} on ${l.scenario} stayed ${lines[i].status} with its fault planted`);
     const others = lines.filter((x, k) => k !== i && x.status !== now[k].status).map((x) => `${x.checkId} on ${x.scenario}`); if (others.length) bad.push(`${l.checkId} on ${l.scenario} also moved ${others.join(', ')}`);
   }
-  console.log(`l91 self-test: ${planted} planted faults over ${now.length} checks of ${Object.keys(data.cells).length} cells; ${bad.length} wrong`);
+  const files = plantInFiles(data, now); bad.push(...files.bad);
+  console.log(`l91 self-test: ${planted} spoiled facts and ${files.planted} faults planted in files over ${now.length} checks of ${Object.keys(data.cells).length} cells; ${bad.length} wrong`);
   for (const b of bad) console.log(`  WRONG ${b}`);
   return bad.length ? 1 : 0;
 }
@@ -240,12 +309,15 @@ function selfTest(data) {
 function table(data, lines) {
   const rows = Object.entries(data.cells).map(([id, d]) => {
     const of = lines.filter((l) => l.scenario === id); const bad = of.filter((l) => l.status !== 'pass'); const cell = cellOf(id);
-    const on = d.skip ? '' : cell.kind === 'browser' ? `${d.said}${d.container ? " (Playwright's container)" : ''}` : d.logs.length ? `JMeter ${d.logs[0].jmeter}, Java ${d.logs[0].java}, ${d.logs[0].system} ${d.logs[0].arch}, Groovy ${d.groovy}` : 'no log';
-    const result = d.skip ? 'skipped' : cell.kind === 'gate' ? `gate ${d.lines.filter((l) => l.status === 'PASS').length} of ${d.ids.length}` : cell.kind === 'plain' ? `${d.samples} samples; L1: ${suiteSays(d.suite.L1)}; L2: ${suiteSays(d.suite.L2)}`
+    const on = d.skip ? '' : cell.kind === 'browser' ? `${d.said}${d.container ? " (Playwright's container)" : ''}` : d.logs.length ? `Java ${d.logs[0].java}, ${d.logs[0].system} ${d.logs[0].arch}, JMeter ${d.logs[0].jmeter} ${d.groovy === OWN_GROOVY ? 'as Apache ships it' : `with Groovy ${d.groovy} put in place of its own, not as Apache ships it`}` : 'no log';
+    const result = d.skip ? 'skipped' : cell.kind === 'gate' ? `gate ${d.lines.filter((l) => l.status === 'PASS').length} of ${d.ids.length}` : cell.kind === 'plain' ? `a plan without scripts: ${d.samples} samples; L1: ${suiteSays(d.suite.L1)}; L2: ${suiteSays(d.suite.L2)}`
       : `${d.ran.filter((t) => t.status === 'expected').length} of ${d.listed.length} tests as expected (${d.ran.filter((t) => t.status === 'expected' && t.expected === 'failed').length} of them known faults that fail)`;
     return `| ${id} | ${on} | ${result} | ${bad.length ? `${of.length - bad.length} of ${of.length}: ${bad.map((l) => `${l.checkId} ${l.status}`).join(', ')}` : `${of.length} of ${of.length}`} |`;
   });
-  return ['| Cell | What ran | Result | L91 checks passed |', '|---|---|---|---|', ...rows].join('\n') + '\n';
+  // two things a reader must not mix up: LID on a new Java, and JMeter's own Groovy there
+  const newJava = Object.keys(data.cells).some((id) => cellOf(id).java >= 25);
+  const note = newJava ? [`\nOn Java 25 and later JMeter ${JMETER}'s own Groovy (${OWN_GROOVY}) cannot read Java's own classes, with LID or without it: a Groovy element whose script names one (Thread, Math, System, an import) stops its thread with "Unsupported class file major version", and a script of JMeter's variables, text and numbers alone runs. LID itself is not the limit: the \`plain\` rows show it on JMeter as Apache ships it, with a plan that holds no script.`] : [];
+  return ['| Cell | What ran | Result | L91 checks passed |', '|---|---|---|---|', ...rows, ...note].join('\n') + '\n';
 }
 
 async function main() {
@@ -253,6 +325,10 @@ async function main() {
   if (saved) {
     if (!fs.existsSync(dataFile)) die('data.json is missing: a folder this script wrote is needed');
     data = JSON.parse(fs.readFileSync(dataFile, 'utf8')); if (opt('--self-test')) process.exit(selfTest(data));
+    if (opt('--reread')) {
+      for (const [id, d] of Object.entries(data.cells)) if (!d.skip) Object.assign(d, read[cellOf(id).kind](cellOf(id), path.join(OUT, id)));
+      fs.writeFileSync(dataFile, JSON.stringify(data, null, 1));
+    }
   } else {
     const cells = (opt('--cells') || die('--cells names what to run')).split(',').map((c) => cellOf(c.trim()));
     fs.mkdirSync(OUT, { recursive: true });

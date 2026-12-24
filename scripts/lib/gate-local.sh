@@ -47,6 +47,10 @@ gate_local_check() {
         echo "ERROR: GATE_JMETER_HOME is no JMeter folder (bin/jmeter and lib/ext): $GATE_JMETER_HOME" >&2
         return 1
     fi
+    if [[ -n "${GROOVY_VERSION:-}" ]]; then
+        echo "ERROR: GROOVY_VERSION changes the gate's image; an installed JMeter runs with the Groovy it has" >&2
+        return 1
+    fi
     if [[ -z "${GATE_LOCAL_BIND:-}" ]]; then
         echo "ERROR: name an address of a host-only network in GATE_LOCAL_BIND: D3b and D16a need a dashboard bound" >&2
         echo "       beyond loopback, and this must not open a port to the network." >&2

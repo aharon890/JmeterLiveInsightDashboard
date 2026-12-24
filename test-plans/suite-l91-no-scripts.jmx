@@ -2,7 +2,7 @@
 <jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
   <hashTree>
     <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="LID suite L91: a plan that holds no script">
-      <stringProp name="TestPlan.comments">JMeter 5.6.3's own Groovy cannot run on Java 25 or later, and every other plan here is Groovy. This one holds JMeter's own Java Request only: 2 threads x 20 loops x 3 samplers = 120 samples in about 8 s, 40 of them failed. scripts/suite/l91-versions.mjs runs it (cells plain-25, plain-27).</stringProp>
+      <stringProp name="TestPlan.comments">JMeter 5.6.3's own Groovy cannot read the classes of Java 25 or later, so a script that names one (Thread, Math) stops its thread, and the other plans here do. This one holds JMeter's own Java Request only: 2 threads x 20 loops x 3 samplers = 120 samples in about 8 s, 40 of them failed. scripts/suite/l91-versions.mjs runs it (cells plain-25, plain-27).</stringProp>
       <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments">
         <collectionProp name="Arguments.arguments"/>
       </elementProp>

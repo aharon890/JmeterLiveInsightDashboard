@@ -103,9 +103,33 @@ require_plugin_jar
 
 # --- Build image ---
 echo "[DOCKER] Building JMeter image $IMAGE_NAME ..."
-if ! docker build ${JAVA_IMAGE:+--build-arg JAVA_IMAGE="$JAVA_IMAGE"} ${GROOVY_VERSION:+--build-arg GROOVY_VERSION="$GROOVY_VERSION"} -t "$IMAGE_NAME" -f "$PROJECT_DIR/docker/Dockerfile.jmeter" "$PROJECT_DIR/docker/"; then
+if ! docker build ${JAVA_IMAGE:+--build-arg JAVA_IMAGE="$JAVA_IMAGE"} -t "$IMAGE_NAME" -f "$PROJECT_DIR/docker/Dockerfile.jmeter" "$PROJECT_DIR/docker/"; then
     echo "[DOCKER] Image build FAILED" >&2
     exit 1
+fi
+
+# GROOVY_VERSION (4 or later) puts that Groovy in place of JMeter's own, in a second layer on the image just
+# built. JMeter 5.6.3 ships Groovy 3.0.20, which cannot read the classes of Java 25 and later ("Unsupported
+# class file major version"): a script that names one (Thread, Math, an import) stops its thread, and this
+# gate's plans do. Such an image is not JMeter as Apache ships it: suite L91
+# (scripts/suite/l91-versions.mjs) says so in its row. Unset, nothing here runs.
+if [[ -n "${GROOVY_VERSION:-}" ]]; then
+    echo "[DOCKER] Groovy $GROOVY_VERSION in place of JMeter's own ..."
+    if ! docker build --build-arg GROOVY_VERSION="$GROOVY_VERSION" -t "$IMAGE_NAME" - <<LAYER
+FROM $IMAGE_NAME
+ARG GROOVY_VERSION
+RUN set -e; apt-get update; apt-get install -y --no-install-recommends wget; cd "\$JMETER_HOME/lib"; \\
+    for old in groovy-*.jar; do \\
+      part=\$(echo "\$old" | sed 's/-[0-9].*//'); new="\$part-\$GROOVY_VERSION.jar"; \\
+      from="https://repo1.maven.org/maven2/org/apache/groovy/\$part/\$GROOVY_VERSION/\$new"; \\
+      wget -q "\$from" "\$from.sha1"; echo "\$(cut -c1-40 "\$new.sha1")  \$new" | sha1sum -c -; \\
+      rm "\$old" "\$new.sha1"; \\
+    done; rm -rf /var/lib/apt/lists/*
+LAYER
+    then
+        echo "[DOCKER] Image build with Groovy $GROOVY_VERSION FAILED" >&2
+        exit 1
+    fi
 fi
 
 mkdir -p "$DOCKER_RESULTS"
