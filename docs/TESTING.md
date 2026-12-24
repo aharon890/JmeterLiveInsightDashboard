@@ -117,6 +117,8 @@ node scripts/suite/l10-security.mjs                # what a stranger can do to a
 node scripts/suite/l12-hard-conditions.mjs         # hard conditions on one JMeter (suite L12) in the local JMeter, ~10-12m a data set
 node scripts/suite/l14-cost.mjs                    # what LID costs JMeter (suite L14), on demand only: ~38m (3 pairs), --case long ~75m
 node scripts/suite/l90-package.mjs                 # a published release as a user meets it (suite L90), on demand after a release: ~5m
+node scripts/suite/l91-versions.mjs --cells java-11,webkit --out <new dir>   # versions and systems (suite L91), on demand: ~6m a Java, ~3m a browser
+GATE_JMETER_HOME=<a JMeter folder> bash scripts/run-docker-tests.sh          # D1-D26 on a JMeter installed on this computer, no Docker
 cd tests/playwright && PW_BROWSERS=firefox,webkit npx playwright test --grep @smoke
 ```
 
@@ -151,11 +153,11 @@ drift had three different totals in three files. Everything else links here.
 
 | Layer | Count | Command |
 |---|---|---|
-| The page's functions in Node (smoke and regression) | 71 tests in 6 files: 35 laws, 17 planted faults, 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
+| The page's functions in Node (smoke and regression) | 73 tests in 7 files: 35 laws, 17 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
 | Java, fast tier (smoke) | 281 | `mvn test -DexcludedGroups=slow` |
 | Java, full (regression) | 287 across 13 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
-| Playwright full | 302 across 28 specs | `npm test` |
+| Playwright full | 303 across 28 specs | `npm test` |
 | Docker E2E | 33 checks, D1–D26 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
 | The life of a run, LID suite L7 (release check) | 52 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
@@ -166,8 +168,9 @@ drift had three different totals in three files. Everything else links here.
 | Hard conditions on one JMeter, LID suite L12 (release check) | 36 checks (LID-L12-001 to -056, numbered by case) in 4 cases (4 real JMeter runs; up to six pages in headless Chromium and five raw readers at once), each judged again on a control (another case, or a page or moment where the condition was not reached), 5 known differences (C-0400 the browser's clock, C-0401 a minute left out of Full, C-0404 the catch-up turns) each judged on the state a fix would bring; with the suite's own L1 and L2 over three of the runs, about 150,000 result lines a data set (most of them L2 over 500 samplers); 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l12-hard-conditions.mjs` |
 | What LID costs JMeter, LID suite L14 (on demand only, like the perf harness) | 11 checks (LID-L14-001 to -007, -011 to -014): case `fixed`, 8 result lines a pair over 3 pairs of real JMeter runs with and without LID (300 s, 200 samples a second, 34 sampler names); case `long`, 12 result lines over one pair at the same time (4,200 s, 104 names, a page reload at 4,080 s); each check shown failing on a planted fault: two real ones (`--plant leak`, `--plant burn`) and 11 recording faults (`--judge <dir> --recording-fault all`); LID-L14-013 fails as a known difference (C-0444) after the reload; added 2026-12-23 | `node scripts/suite/l14-cost.mjs` |
 | The package, LID suite L90 (on demand, after a release) | 40 checks (LID-L90-001 to -071, numbered by group) in 7 groups: the released jar against GitHub's digest and a build of its tag (9), the licences inside it (4), the README's install on a clean JMeter (12, 14 or more real JMeter runs), `build.sh` from the source archive (3), the README's Docker command (6, 2 runs in a container), GitHub's side and every link (4), the documentation site in headless Chromium (2); each check judged again with its own fact spoiled and the 5 known differences as if repaired (`--self-test <dir>`); added 2026-12-24 | `node scripts/suite/l90-package.mjs` |
+| Versions and systems, LID suite L91 (on demand) | 14 checks (LID-L91-001 to -014) over one cell a version: 8 on a gate cell (`java-<n>`, `installed`), 7 on a `plain-<n>` cell, 3 on a browser cell; each check shown failing on its own planted fault (`--self-test`); added 2026-12-24 | `node scripts/suite/l91-versions.mjs` |
 | Coverage and mutation testing of `engine` and `server` (on demand only, like the perf harness) | JaCoCo's lines and branches per class, and PIT's mutants: killed, survived and not covered, per class; every engine mutant that survives has its reading in the design notes ("Coverage and mutation testing"); added 2026-12-23 | `node scripts/mutation-test.mjs` |
-| **Total automated** | **656** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **659** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged); `StartLineContractTest` (4) added
@@ -177,7 +180,7 @@ Playwright were counted again (unchanged); `StartLineContractTest` (4) added
 the errors CSV, Copy Summary's values, the SLA notification's text, the connection states,
 the saved preferences after a reload and the steps of Auto); Playwright 235 to 298 on 2026-12-21
 (`accessibility.spec.js` and `keyboard.spec.js`, M-LID-USABILITY-01); 298 to 302 on 2026-12-23 (`exploring.spec.js`,
-family L13, M-LID-EXPLORING-01); Java 261 to 287 the same day (`FrozenBucketTest`, 20 more tests of the
+family L13, M-LID-EXPLORING-01) and to 303 on 2026-12-24 (the filter bar's focus ring, M-LID-COMPATIBILITY-01); Java 261 to 287 the same day (`FrozenBucketTest`, 20 more tests of the
 engine and one of the access link's generated token, M-LID-SELFTEST-02: what mutation testing showed no test
 held), and the ten Playwright checks of
 `docs/TODO.md` that passed on a broken page repaired (the count unchanged). Rather than trusting the table,
@@ -445,7 +448,9 @@ If you add tests, update this table and nothing else.
   - **D23** runs a fourth container run, `test-plans/suite-l6-errors.jmx`, with a record
     limit of 20 (`-Jlive.dashboard.error.samples.max=20`), and the suite's family L6
     (`scripts/suite/l6-errors.mjs`) on it, and on the plain and verdicts runs too. The plan
-    starts JMeter's own HTTP Mirror Server inside the same JMeter and fails every way the
+    starts JMeter's own HTTP Mirror Server inside the same JMeter, on 127.0.0.1 only (JMeter's
+    own class listens on every interface; `tests/js-unit/loopback-only.test.js` keeps every
+    plan off it), and fails every way the
     Errors tab must show: HTTP error statuses, a failed assertion on a 200, a refused
     connection (a non-HTTP code), a script failure with no code, failed steps of both kinds
     of transaction; 30 failed rows, more than the limit.
@@ -754,6 +759,30 @@ If you add tests, update this table and nothing else.
     file, `--judge <dir>` a saved run again. Ports from 49600 (`L90_BASE_PORT`) and 7566, on
     loopback; the Docker command publishes 7566 on every interface, as written. On Windows the browser
     stub and Ctrl-C are skipped and say so.
+  - **Versions and systems, family L91** (`scripts/suite/l91-versions.mjs`; mission
+    M-LID-COMPATIBILITY-01). On demand: before a release, or when a new Java, JMeter or Playwright is
+    out. README.md says "JMeter 5.6.3+, Java 11+"; a cell is one version, and `table.md` holds a row
+    a cell. `java-<n>` runs this whole gate in an image with Java `<n>` (`IMAGE_NAME` lid-l91:java-<n>,
+    never the gate's own image). `installed` runs it on the JMeter installed on this computer.
+    `plain-<n>` runs that JMeter, unchanged, on Java `<n>` (`L91_JAVA_<n>` names the folder) with
+    `test-plans/suite-l91-no-scripts.jmx`, and holds the numbers with L1 and L2. `chromium`, `firefox`
+    and `webkit` run every browser test, and hold what ran to `playwright test --list`, so a browser
+    that skips a test cannot pass. Every cell also reads from JMeter's log, or from the browser, which
+    version really ran. On Java 25 and later JMeter 5.6.3's own Groovy (3.0.20) cannot run a script
+    ("Unsupported class file major version"), and the gate's plans are Groovy: those images hold
+    Groovy 4 instead (the build argument `GROOVY_VERSION` of `docker/Dockerfile.jmeter`), and the
+    `plain` cells show what a tester gets with JMeter as Apache ships it. `--judge <dir>` judges a
+    saved run again; `--self-test <dir>` spoils each check's own fact and expects that check alone to
+    go red.
+  - **The gate on an installed JMeter** (`GATE_JMETER_HOME`, `scripts/lib/gate-local.sh`). The gate
+    reaches its containers through `docker` and `docker_run` only, so this file answers those two with
+    processes of this computer and every check stays the same. It works on a copy of the JMeter's `bin`
+    and `lib`, started by its own `bin/jmeter`, and opens no port to the network: the dashboard binds to
+    `fe80::1%lo0` (the loopback interface's link-local address, which Java does not call loopback, so
+    D3b and D16a hold), port 7599 of 127.0.0.1 is passed on to it as Docker passes a published port, and
+    the two engines use TLS on 127.0.0.1, because without it JMeter's server listens on every interface.
+    Results in `test-results/gate-local`. Written on macOS; on Windows it needs `GATE_LOCAL_BIND` (an
+    address of a host-only network) and has not run yet.
 
 ## Design notes
 
@@ -765,6 +794,14 @@ own server on its own OS-assigned port
 Specs needed no changes: they navigate to `/` and drive the server through
 page-relative `fetch`, so every request lands on that page's own origin. The
 suite went from ~2.9 min to ~26s.
+
+**The whole suite also runs in Firefox and WebKit** (`PW_BROWSERS=firefox` or `webkit`), Safari's
+engine. Three things differ there and the tests allow for them without asking less. Only Chromium
+knows the clipboard permissions (`allowClipboard`), and on a Mac WebKit would write the user's real
+clipboard, so its pages get one of their own (`clipboardOfItsOwn`). In Safari on a Mac, Tab passes over
+buttons and Option+Tab stops at them, so the keyboard walks press that. A fault that only one engine
+shows is a `test.fail` for that engine, naming its candidate. Playwright's Firefox may not start on a
+Mac: L91 runs it in Playwright's own container there.
 
 **Every Playwright test fails on an error in the page**, whatever it asserts:
 `fixtures.js` collects uncaught exceptions and the page's own `console.error`

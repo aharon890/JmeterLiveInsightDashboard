@@ -12,6 +12,10 @@
 #  into e.g. /test/C:/Program Files/Git/test/docker-smoke-test.jmx. That is
 #  handled by docker_run()/docker_host_path() in lib/common.sh — do not inline
 #  a bare `docker run` with volume mounts here or Windows breaks again.
+#
+#  GATE_JMETER_HOME=<a JMeter folder> runs the same checks on a JMeter installed on
+#  this computer instead of an image, with this computer's Java and without Docker
+#  (lib/gate-local.sh answers for docker). Results: test-results/gate-local.
 # =============================================================================
 set -uo pipefail
 
@@ -20,6 +24,15 @@ set -uo pipefail
 IMAGE_NAME="${IMAGE_NAME:-jmeter-livedashboard-test:5.6.3}"
 CONTAINER_NAME="ld-smoke-$$"
 DOCKER_RESULTS="$RESULTS_DIR/docker"
+PRINTED_HOST=localhost # the host in the start line's link: localhost for a 0.0.0.0 bind
+SUMMARY_TITLE="DOCKER E2E SUMMARY"
+if [[ -n "${GATE_JMETER_HOME:-}" ]]; then
+    . "$PROJECT_DIR/scripts/lib/gate-local.sh"
+    gate_local_check || exit 1
+    DOCKER_RESULTS="$RESULTS_DIR/gate-local"
+    PRINTED_HOST="\\[?$GATE_LOCAL_BIND\\]?" # LID prints an IPv6 address without its brackets (F-170); right with them too
+    SUMMARY_TITLE="GATE ON AN INSTALLED JMETER: SUMMARY"
+fi
 CONTAINER_EXT="/opt/apache-jmeter-5.6.3/lib/ext"
 SMOKE_PLAN="docker-smoke-test.jmx"
 # The plan's sub-result labels: the steps of its transaction that generates a
@@ -69,6 +82,9 @@ DIST_NET="ld-dist-$$"
 DIST_ENGINES=("ld-engine-1-$$" "ld-engine-2-$$")
 DIST_CONTROLLER="ld-controller-$$"
 DIST_RESULTS="$DOCKER_RESULTS/distributed"
+if [[ -n "${GATE_JMETER_HOME:-}" ]]; then # no names on 127.0.0.1: each engine is its address
+    DIST_ENGINES=("127.0.0.1:$(gate_local_free_port)" "127.0.0.1:$(gate_local_free_port)")
+fi
 
 cleanup() {
     [[ -n "${PROBE_PID:-}" ]] && kill "$PROBE_PID" 2>/dev/null
@@ -76,6 +92,8 @@ cleanup() {
     [[ -n "${L6_PROBE_PID:-}" ]] && kill "$L6_PROBE_PID" 2>/dev/null
     docker rm -f "$CONTAINER_NAME" "${DIST_ENGINES[@]}" "$DIST_CONTROLLER" >/dev/null 2>&1 || true
     docker network rm "$DIST_NET" >/dev/null 2>&1 || true
+    [[ -n "${GATE_JMETER_HOME:-}" ]] && gate_local_clean
+    return 0
 }
 trap cleanup EXIT
 
@@ -85,7 +103,7 @@ require_plugin_jar
 
 # --- Build image ---
 echo "[DOCKER] Building JMeter image $IMAGE_NAME ..."
-if ! docker build ${JAVA_IMAGE:+--build-arg JAVA_IMAGE="$JAVA_IMAGE"} -t "$IMAGE_NAME" -f "$PROJECT_DIR/docker/Dockerfile.jmeter" "$PROJECT_DIR/docker/"; then
+if ! docker build ${JAVA_IMAGE:+--build-arg JAVA_IMAGE="$JAVA_IMAGE"} ${GROOVY_VERSION:+--build-arg GROOVY_VERSION="$GROOVY_VERSION"} -t "$IMAGE_NAME" -f "$PROJECT_DIR/docker/Dockerfile.jmeter" "$PROJECT_DIR/docker/"; then
     echo "[DOCKER] Image build FAILED" >&2
     exit 1
 fi
@@ -127,7 +145,7 @@ if wait_for_dashboard "$DASHBOARD_PORT" 45; then
 else
     record D1 "Dashboard reachable through published port" FAIL "no /api/status answer in 45s"
     echo "--- container log tail ---"; docker logs --tail 30 "$CONTAINER_NAME" 2>&1 || true
-    print_summary "DOCKER E2E SUMMARY"; exit $FAIL
+    print_summary "$SUMMARY_TITLE"; exit $FAIL
 fi
 
 # --- The LID suite's recording (read by D17 and D18, and by D19 for the trend arrows) ---
@@ -505,7 +523,7 @@ done
 access_token="${access_link##*token=}"
 access_code() { curl -s -o /dev/null -w '%{http_code}' "$@" || true; }
 
-if [[ "$access_link" =~ ^http://localhost:7566/\?token=[0-9a-f]{48}$ ]]; then
+if [[ "$access_link" =~ ^http://${PRINTED_HOST}:7566/\?token=[0-9a-f]{48}$ ]]; then
     record D16b "the start line prints the access link" PASS
 else
     record D16b "the start line prints the access link" FAIL "start line address: ${access_link:-none in 45s}"
@@ -984,7 +1002,7 @@ else
     record D11 "maxThreads sums both engines (24)" FAIL "maxThreads=${dash_threads:-unread}"
 fi
 
-print_summary "DOCKER E2E SUMMARY"
+print_summary "$SUMMARY_TITLE"
 echo ""
 echo "  Results: $DOCKER_RESULTS"
 

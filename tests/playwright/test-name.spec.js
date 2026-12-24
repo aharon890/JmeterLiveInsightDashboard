@@ -2,6 +2,7 @@
 const { test, expect } = require('./fixtures');
 const path = require('path');
 const fs = require('fs');
+const { allowClipboard } = require('./setup/dashboard');
 
 /**
  * The plan's name is operator text, and `&` or `<` in it is legitimate. The header sets it
@@ -40,7 +41,7 @@ test.describe('Test name', () => {
   // Also pins that the table survives at all: the success handler read window.event after
   // the write resolved, threw, and the .catch fallback overwrote the HTML with plain text.
   test('Copy Summary captions the table with the name, escaped', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await allowClipboard(context);
     await page.click('button:has-text("Copy Summary")');
     await expect(page.locator('button:has-text("Copied!")')).toBeVisible();
     expect(await copiedCaption(page)).toBe(NAME + ' — Live Dashboard Summary');
@@ -61,7 +62,7 @@ test.describe('Test name', () => {
       await expect(view).toHaveTitle(NAME + ' — Dashboard Snapshot');
       await expect(view.locator('h1')).toHaveText(NAME);
 
-      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      await allowClipboard(context);
       await view.click('.tab-btn[data-tab="samplers"]');
       await view.click('button:has-text("Copy Summary")');
       await expect.poll(() => copiedCaption(view)).toBe(NAME + ' — Dashboard Summary');

@@ -23,7 +23,13 @@
  */
 const base = require('@playwright/test');
 const { startServer } = require('./setup/test-server');
-const { countShortTimers } = require('./setup/dashboard');
+const { countShortTimers, clipboardOfItsOwn } = require('./setup/dashboard');
+
+// Added to every context a test can open a page in, before any page loads.
+async function prepare(context) {
+  await context.addInitScript(countShortTimers);
+  if (process.platform === 'darwin' && context.browser().browserType().name() === 'webkit') await context.addInitScript(clipboardOfItsOwn);
+}
 
 // The views a spec opens in a browser context of its own (browser.newContext(): the exported snapshots
 // of snapshot-export, snapshot-offline, snapshot-injection and sampler-name-injection, opened from disk) are
@@ -51,7 +57,7 @@ const test = base.test.extend({
     const newContext = browser.newContext;
     browser.newContext = async function (...args) {
       const context = await newContext.apply(this, args);
-      await context.addInitScript(countShortTimers);
+      await prepare(context);
       watchViews(context);
       return context;
     };
@@ -85,7 +91,7 @@ const test = base.test.extend({
   pageErrors: [async ({ context }, use) => {
     const errors = [];
     ownContexts.add(context);
-    await context.addInitScript(countShortTimers);
+    await prepare(context);
     context.on('weberror', (e) => errors.push(`uncaught: ${e.error().message}`));
     context.on('console', (m) => {
       if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(`console.error: ${m.text()}`);

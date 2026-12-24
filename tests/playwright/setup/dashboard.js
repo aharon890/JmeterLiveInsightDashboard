@@ -73,4 +73,30 @@ async function settled(page) {
   }, null, { timeout: 10_000 });
 }
 
-module.exports = { openDashboard, dashboardReady, sendToPage, countShortTimers, settled };
+/**
+ * Lets a test read what the page copied. Chromium asks for a permission first; Firefox and WebKit know no such
+ * permission ("Unknown permission: clipboard-read") and let Playwright's pages read without one.
+ */
+async function allowClipboard(context) {
+  if (context.browser().browserType().name() === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+}
+
+/**
+ * A clipboard of the page's own, for WebKit on a Mac: there Playwright's WebKit writes to the Mac's one clipboard (its
+ * Chromium does not), over whatever the person at that Mac had copied. Every page gets it before it loads (fixtures.js),
+ * so no spec can forget it. It keeps what the page writes, whole, and gives it back; a page with no clipboard keeps none,
+ * so a copy that could not work still does not. Runs in the page, so it must stay self-contained.
+ */
+function clipboardOfItsOwn() {
+  if (!navigator.clipboard) return;
+  let items = [];
+  const text = async () => (items.length && items[0].types.includes('text/plain') ? (await items[0].getType('text/plain')).text() : '');
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+    write: async (written) => { items = [...written]; },
+    writeText: async (t) => { items = [new ClipboardItem({ 'text/plain': new Blob([t], { type: 'text/plain' }) })]; },
+    read: async () => items,
+    readText: text,
+  } });
+}
+
+module.exports = { openDashboard, dashboardReady, sendToPage, countShortTimers, settled, allowClipboard, clipboardOfItsOwn };
