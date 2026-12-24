@@ -38,22 +38,28 @@
       <hashTree>
         <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Start JMeter's HTTP Mirror Server">
           <stringProp name="scriptLanguage">groovy</stringProp>
-          <stringProp name="script">// JMeter's own HTTP Mirror Server, inside this JMeter, on l4s.port (else a free port found by
-// opening a socket on port 0). The sample is ignored: no listener, the dashboard included, sees it.
-// The server stops in the tearDown thread group.
-int port = (props.getProperty('l4s.port') ?: '0') as int
-if (port == 0) {
-    def s = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName('127.0.0.1'))
-    port = s.getLocalPort(); s.close()
-}
-def server = new org.apache.jmeter.protocol.http.control.HttpMirrorServer(port)
-server.setDaemon(true)
-server.start()
+          <stringProp name="script">// JMeter's own HTTP Mirror Server, inside this JMeter, on l4s.port (else a free port). The sample is
+// ignored: no listener, the dashboard included, sees it. The server stops in the tearDown thread group.
+// 127.0.0.1 only: JMeter's HttpMirrorServer takes no address and listens on every interface (F-420), so the
+// plan opens the socket and hands each connection to that server's own HttpMirrorThread, as it does itself
+// (tests/js-unit/loopback-only.test.js keeps it so).
+def server = new java.net.ServerSocket((props.getProperty('l4s.port') ?: '0') as int, 50, java.net.InetAddress.getByName('127.0.0.1'))
+int port = server.getLocalPort()
+def accept = new Thread({
+    while (!server.isClosed()) {
+        try {
+            def connection = server.accept()
+            new Thread(new org.apache.jmeter.protocol.http.control.HttpMirrorThread(connection)).start()
+        } catch (java.net.SocketException e) { /* closed: the test is over */ }
+    }
+} as Runnable, 'http-mirror-on-loopback')
+accept.setDaemon(true)
+accept.start()
 boolean up = false
 for (int k = 0; k &lt; 100 &amp;&amp; !up; k++) {
     try { new java.net.Socket('127.0.0.1', port).close(); up = true } catch (Exception e) { Thread.sleep(50) }
 }
-if (!up) throw new IllegalStateException('the mirror server did not start on port ' + port + ': ' + server.getException())
+if (!up) throw new IllegalStateException('the mirror did not answer on 127.0.0.1:' + port)
 props.setProperty('l4s.port', String.valueOf(port))
 props.put('l4s.server', server)
 log.info('L4 snapshot: JMeter HTTP Mirror Server on 127.0.0.1:' + port)
@@ -301,7 +307,7 @@ SampleResult.setIgnore()
         <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Stop JMeter's HTTP Mirror Server">
           <stringProp name="scriptLanguage">groovy</stringProp>
           <stringProp name="script">def server = props.get('l4s.server')
-if (server != null) { server.stopServer(); props.remove('l4s.server') }
+if (server != null) { server.close(); props.remove('l4s.server') }
 SampleResult.setIgnore()
 </stringProp>
           <stringProp name="cacheKey">true</stringProp>

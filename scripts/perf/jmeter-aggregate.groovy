@@ -45,8 +45,10 @@ CSVSaveService.processSamples(jtl, vis, new ResultCollector())
 // down. Pass the same float-widened values to see what its columns show.
 // Groovy divides two floats in double (90f / 100f == 0.9 exactly); Java's
 // float division gives 0.9f, i.e. 0.89999998 widened. Cast back to float to
-// get Java's value: it decides the rank whenever n x percent ends in .5.
-def pf = { String prop, String dflt -> ((Float.parseFloat(JMeterUtils.getPropDefault(prop, dflt)) / 100f) as float) as double }
+// get Java's value: it decides the rank whenever n x percent ends in .5. And
+// widen it with Java's own doubleValue(): Groovy 4's 'as double' goes by the
+// printed digits and gives 0.95 again, one rank too high at 30 samples.
+def pf = { String prop, String dflt -> ((Float.parseFloat(JMeterUtils.getPropDefault(prop, dflt)) / 100f) as float).doubleValue() }
 def (q1, q2, q3) = [pf('aggregate_rpt_pct1', '90'), pf('aggregate_rpt_pct2', '95'), pf('aggregate_rpt_pct3', '99')]
 def row = { SamplingStatCalculator c ->
     [samples: c.count, errors: c.errorCount, errorPct: c.errorPercentage * 100,

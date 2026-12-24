@@ -1,6 +1,16 @@
 // @ts-check
 const { defineConfig } = require('@playwright/test');
 
+// For a container without a default route, where L91 runs Firefox on a Mac (--network none). Firefox finds no route there
+// just after its start, takes that for a change of the network, and ends every connection on which nothing comes for 5
+// seconds (network.http.network-changed.timeout). The mock server sends nothing until a test asks, so every page lost its
+// event stream, wrote an error and reconnected in the middle of the test: 6 of 6 Firefoxes without a route, 0 of 6 with
+// one (2026-12-24). It is the container, not the dashboard and not every start of Firefox.
+// A real change of the network does the same to LID's own server while that is silent for 5 s or more (before a run's
+// first sample, for one): DISCONNECTED for 3 s and back, as docs/FEATURES.md, "Auto-Reconnect", describes. A sign of life
+// every few seconds would spare Firefox that: a wish (C-9026), no fault that this setting hides.
+const FIREFOX = { 'network.http.network-changed.timeout': 3600 };
+
 module.exports = defineConfig({
   testDir: '.',
   testMatch: '*.spec.js',
@@ -33,7 +43,7 @@ module.exports = defineConfig({
   // Chromium only by default. PW_BROWSERS=firefox,webkit runs those instead; the
   // release check (scripts/test-release.sh) does it once with the @smoke subset.
   projects: (process.env.PW_BROWSERS || 'chromium').split(',')
-    .map((b) => ({ name: b.trim(), use: { browserName: b.trim() } })),
+    .map((b) => ({ name: b.trim(), use: { browserName: b.trim(), ...(b.trim() === 'firefox' ? { launchOptions: { firefoxUserPrefs: FIREFOX } } : {}) } })),
 
   // No `webServer`: the server is a per-worker fixture, not a shared singleton.
 });

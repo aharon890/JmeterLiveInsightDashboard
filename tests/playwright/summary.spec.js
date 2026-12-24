@@ -1,7 +1,7 @@
 // @ts-check
 const { test, expect } = require('./fixtures');
 const fs = require('fs');
-const { openDashboard, settled } = require('./setup/dashboard');
+const { openDashboard, settled, allowClipboard } = require('./setup/dashboard');
 const { runCatchup, loadRun } = require('./setup/run-data');
 
 test.describe('Summary Tab', () => {
@@ -45,7 +45,7 @@ test.describe('Summary Tab', () => {
   // The card is the exact overall P95, the Aggregate Report's TOTAL row; Copy Summary
   // called it "Avg P95", which it is not.
   test('Copy Summary labels P95 as the card does', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await allowClipboard(context);
     await page.click('button:has-text("Copy Summary")');
     // set once this click's copy has landed: the clipboard can still hold an earlier test's
     await expect(page.locator('button:has-text("Copied!")')).toBeVisible();
@@ -70,7 +70,7 @@ test.describe('Copy Summary copies the eight cards', () => {
   ];
   for (const ds of DATA) {
     test(`as text and as a table (${ds.name})`, async ({ page, context }) => {
-      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      await allowClipboard(context);
       await ds.load(page);
       const cards = await page.evaluate(() => [...document.querySelectorAll('.summary-cards .summary-card')]
         .map((c) => [c.querySelector('.card-label').textContent, c.querySelector('.card-value').textContent]));

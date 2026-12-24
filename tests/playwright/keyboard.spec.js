@@ -57,7 +57,13 @@ async function open(page, data, { dark = false, cb = false, width = 1280, height
  * The focused element: its key, the part of it inside the window, and whether that part is hidden: outside the
  * window, or covered at its centre by something else (named by where it sits: the fixed footer, the sticky header).
  */
-function focused(page) {
+async function focused(page) {
+  // Safari's engine brings a text box into view a moment after the key (within 50 ms, measured 2026-12-24), the other
+  // engines at once: a control outside the window gets half a second to arrive, and is reported if it does not.
+  await page.waitForFunction(() => {
+    const e = document.activeElement, r = e.getBoundingClientRect();
+    return e === document.body || (r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth);
+  }, null, { timeout: 500 }).catch(() => {});
   return page.evaluate(() => {
     const e = document.activeElement;
     const key = window.__kbKey(e);
@@ -102,6 +108,16 @@ async function changedPixels(decoder, a, b) {
 }
 
 /**
+ * Tab or Shift+Tab. In Safari on a Mac, Tab stops at text boxes and lists only and passes over every button, unless the
+ * user turned on "Press Tab to highlight each item on a webpage"; Option+Tab is Safari's key that stops at them all.
+ * Playwright's WebKit does the same on macOS (not on Linux), so there the walks press Option+Tab.
+ */
+function pressTab(page, key = 'Tab') {
+  const safari = process.platform === 'darwin' && page.context().browser().browserType().name() === 'webkit';
+  return page.keyboard.press((safari ? 'Alt+' : '') + key);
+}
+
+/**
  * How much must change for a focus to count as visible: a quarter of the outline of the control's part in the
  * window, in pixels, each changed by more than 32 of 255 in a channel. WCAG 2.1's Focus Visible asks for a visible
  * indicator and sets no size (that is 2.2's AAA 2.4.13). Measured on this page: Chromium's ring changes about the
@@ -110,16 +126,56 @@ async function changedPixels(decoder, a, b) {
  */
 const visibleEnough = (rect) => Math.max(8, Math.round((rect.width + rect.height) / 2));
 
+/** Whether no control Tab could still reach stands after the focused one (Shift+Tab: before it). */
+function lastOnThePage(page, key) {
+  return page.evaluate((side) => {
+    const a = document.activeElement;
+    return ![...document.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]')].some((e) =>
+      (a.compareDocumentPosition(e) & side) && e.tabIndex >= 0 && !e.disabled && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden');
+  }, key === 'Tab' ? 4 : 2); // Node.DOCUMENT_POSITION_FOLLOWING, _PRECEDING
+}
+
+/**
+ * How many pixels around the focused control change when it loses the focus. uncut: with the box of its toggle group
+ * not cutting anything off, to tell a ring the group hides (C-9024) from one that is not there.
+ */
+async function focusPixels(page, decoder, f, { uncut = false } = {}) {
+  const pad = 4, r = f.rect;
+  const clip = { x: Math.max(0, r.x - pad), y: Math.max(0, r.y - pad) };
+  clip.width = Math.min(f.vw, r.x + r.width + pad) - clip.x;
+  clip.height = Math.min(f.vh, r.y + r.height + pad) - clip.y;
+  const box = (overflow) => page.evaluate((o) => { const g = (window.__kbLast || document.activeElement).closest('.filter-btn-group'); if (g) g.style.overflow = o; }, overflow);
+  await page.evaluate(() => { window.__kbLast = document.activeElement; });
+  if (uncut) await box('visible');
+  const on = await page.screenshot({ clip, animations: 'disabled' });
+  await page.evaluate(() => window.__kbLast.blur());
+  const off = await page.screenshot({ clip, animations: 'disabled' });
+  if (uncut) await box('');
+  // the focus back where it was, so the next Tab is a key press on this control: blurred, a trap here would go unseen
+  await page.evaluate(() => window.__kbLast.focus({ preventScroll: true }));
+  return changedPixels(decoder, on, off);
+}
+
 /**
  * Presses `key` until the focus comes back round to where it started (the first stop after the page, for Tab;
  * the last, for Shift+Tab), and checks the focus on every stop on the way. Returns the stops in order.
+ *
+ * Headless Firefox does not come round: with no control to go on to, it stays on the page's last one (Shift+Tab: the
+ * first), on a plain page too (M-WIR-COMPATIBILITY-01, 2026-12-24). There that is the walk's end, and only there: any
+ * repeat with a control still to come is a trap, as in the other engines.
  */
 async function walk(page, decoder, key, { max = 400, look = true } = {}) {
-  if (key === 'Tab') await toTop(page); // Shift+Tab goes on from where the Tab walk left the page, past its end
+  const firefox = page.context().browser().browserType().name() === 'firefox';
   const stops = [], problems = [];
-  for (let i = 0; i < max; i++) {
-    await page.keyboard.press(key);
+  if (key === 'Tab') await toTop(page); // Shift+Tab goes on from where the Tab walk left the page, past its end
+  else if (firefox) { // which in Firefox is still on the last control
     const f = await focused(page);
+    if (f.key !== 'BODY') stops.push(f.key);
+  }
+  for (let i = 0; i < max; i++) {
+    await pressTab(page, key);
+    const f = await focused(page);
+    if (firefox && f.key === stops.at(-1) && await lastOnThePage(page, key)) return { stops, problems, round: true };
     if (f.key === 'BODY') {
       if (stops.length) return { stops, problems, round: true };
       continue;
@@ -128,17 +184,11 @@ async function walk(page, decoder, key, { max = 400, look = true } = {}) {
     stops.push(f.key);
     if (f.hidden) problems.push(`${f.key}: not visible, ${f.hidden}`);
     else if (look) {
-      const pad = 4, r = f.rect;
-      const clip = { x: Math.max(0, r.x - pad), y: Math.max(0, r.y - pad) };
-      clip.width = Math.min(f.vw, r.x + r.width + pad) - clip.x;
-      clip.height = Math.min(f.vh, r.y + r.height + pad) - clip.y;
-      const on = await page.screenshot({ clip, animations: 'disabled' });
-      await page.evaluate(() => { window.__kbLast = document.activeElement; window.__kbLast.blur(); });
-      const off = await page.screenshot({ clip, animations: 'disabled' });
-      // the focus back where it was, so the next Tab is a key press on this control: blurred, a trap here would go unseen
-      await page.evaluate(() => window.__kbLast.focus({ preventScroll: true }));
-      const n = await changedPixels(decoder, on, off);
-      if (n < visibleEnough(r)) problems.push(`${f.key}: focus not visible, ${n} pixels change (at least ${visibleEnough(r)} needed)`);
+      const n = await focusPixels(page, decoder, f), need = visibleEnough(f.rect);
+      if (n < need) {
+        const uncut = await focusPixels(page, decoder, f, { uncut: true });
+        problems.push(`${f.key}: focus not visible, ${n} pixels change (at least ${need} needed)${uncut >= need ? `; its group's box cuts the ring off, ${uncut} without that` : ''}`);
+      }
     }
   }
   return { stops, problems, round: false, trappedAt: `no way out after ${max} presses` };
@@ -158,7 +208,7 @@ async function toTop(page) {
 async function keyboardToTab(page, tab) {
   await toTop(page);
   for (let i = 0; i < 20; i++) {
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     if ((await focused(page)).key === `button[data-tab=${tab}]`) {
       await page.keyboard.press('Enter');
       await settled(page);
@@ -178,6 +228,8 @@ const KNOWN_WALK = [
   { candidate: 'C-0204', match: (p) => /: not visible, covered by the fixed footer/.test(p) },
   // C-0205: in a phone-sized window the tab bar and the footer run past the right edge
   { candidate: 'C-0205', match: (p, w) => /390x844/.test(w.mode) && /^(button\[data-tab=|#btnStop|#btnStopNow|#btnPause|button\[onclick=(copySummary|exportSnapshot))/.test(p) && /outside the 390x844 window/.test(p) },
+  // C-9024: Firefox and Safari 26 draw a toggle's ring outside the button only, where the group's overflow: hidden cuts it off
+  { candidate: 'C-9024', match: (p) => /^button\[data-(palette|thickness|metric|gran|window)=[\w-]+\]: focus not visible.*; its group's box cuts the ring off/.test(p) },
 ];
 
 test.describe('Keyboard walk: Tab and Shift+Tab over every tab, focus visible on every stop, no trap', () => {
@@ -292,7 +344,7 @@ test.describe('The named controls work from the keyboard', () => {
   test('Enter and Space switch tabs; the arrow keys are not needed (no tab list role)', async ({ page }) => {
     await open(page, DATA[0]);
     await keyboardToTab(page, 'timeline');
-    await page.keyboard.press('Tab'); // Samplers
+    await pressTab(page); // Samplers
     expect((await focused(page)).key).toBe('button[data-tab=samplers]');
     await page.keyboard.press('Space');
     await settled(page);
@@ -317,13 +369,13 @@ test.describe('The named controls work from the keyboard', () => {
     await page.locator('button[onclick="toggleColMenu()"]').focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('#colMenu input[type=checkbox]').first()).toBeVisible();
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     expect(await page.evaluate(() => document.activeElement.type)).toBe('checkbox');
     const before = await page.locator('#samplerTable thead th:visible').count();
     await page.keyboard.press('Space');
     await settled(page);
     await expect(page.locator('#samplerTable thead th:visible')).toHaveCount(before - 1);
-    for (let i = 0; i < 30 && (await page.evaluate(() => !!document.activeElement.closest('#colMenu'))); i++) await page.keyboard.press('Tab');
+    for (let i = 0; i < 30 && (await page.evaluate(() => !!document.activeElement.closest('#colMenu'))); i++) await pressTab(page);
     expect(await page.evaluate(() => !!document.activeElement.closest('#colMenu')), 'Tab leaves the column menu').toBe(false);
   });
 
@@ -350,7 +402,7 @@ test('the Errors table\'s headers do nothing on a click: their pointer is the sh
 async function tabTo(page, re, max = 80) {
   await toTop(page);
   for (let i = 0; i < max; i++) {
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     const f = await focused(page);
     if (re.test(f.key)) return f;
   }
@@ -400,19 +452,32 @@ test.describe('The known keyboard faults, one test a candidate (each fails until
     expect(states.filter((x) => x.state !== 'true' && x.state !== 'page'), 'active, and nothing says so').toEqual([]);
   });
 
-  test('C-0204: Tab never leaves the focused control under the fixed footer (Timeline, 1280x720)', async ({ page }) => {
+  // every tab: which control stops under the footer follows the fonts (Timeline's in Chromium, Errors' in Firefox)
+  test('C-0204: Tab never leaves the focused control under the fixed footer (every tab, 1280x720)', async ({ page }) => {
     test.fail(true, 'C-0204 records it (M-LID-USABILITY-01): the footer covers the control Tab scrolled to');
     await open(page, DATA[0]);
-    await keyboardToTab(page, 'timeline');
     const hidden = [];
-    await toTop(page);
-    for (let i = 0; i < 60; i++) {
-      await page.keyboard.press('Tab');
-      const f = await focused(page);
-      if (f.key === 'BODY') break;
-      if (f.hidden) hidden.push(`${f.key}: ${f.hidden}`);
+    for (const tab of TABS) {
+      await keyboardToTab(page, tab);
+      await toTop(page);
+      for (let i = 0; i < 60; i++) {
+        await pressTab(page);
+        const f = await focused(page);
+        if (f.key === 'BODY') break;
+        if (f.hidden) hidden.push(`${tab}: ${f.key}: ${f.hidden}`);
+      }
     }
     expect(hidden).toEqual([]);
+  });
+
+  test('C-9024: every toggle of the filter bar shows its focus, the first of each group too', async ({ page, context, browserName }) => {
+    test.fail(browserName !== 'chromium', 'C-9024 records it (M-LID-COMPATIBILITY-01): Firefox and Safari 26 draw the ring where the group cuts it off');
+    await open(page, DATA[0]);
+    const decoder = await context.newPage();
+    const { stops, problems } = await walk(page, decoder, 'Tab');
+    const toggle = /^button\[data-(palette|thickness|metric|gran|window)=/;
+    expect(stops.filter((k) => toggle.test(k)).length, 'toggles walked').toBe(23);
+    expect(problems.filter((p) => toggle.test(p))).toEqual([]);
   });
 
   test('C-0206: in a fullscreen chart, Tab and Shift+Tab stay on what is shown, and Escape leaves it', async ({ page }) => {
@@ -423,7 +488,7 @@ test.describe('The known keyboard faults, one test a candidate (each fails until
     await expect(page.locator('#tab-summary .chart-section')).toHaveClass(/chart-fullscreen/);
     const hidden = [];
     for (const key of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab']) {
-      await page.keyboard.press(key);
+      await pressTab(page, key);
       const f = await focused(page);
       if (f.hidden) hidden.push(`${key} to ${f.key}: ${f.hidden}`);
     }
@@ -445,7 +510,7 @@ test.describe('The known keyboard faults, one test a candidate (each fails until
     await toTop(page);
     const reached = [];
     for (let i = 0; i < 80; i++) {
-      await page.keyboard.press('Tab');
+      await pressTab(page);
       const f = await page.evaluate(() => {
         const e = document.activeElement;
         return { body: e === document.body, inChart: !!e.closest('#summaryRTChart'),

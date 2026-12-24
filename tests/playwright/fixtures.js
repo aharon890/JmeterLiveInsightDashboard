@@ -23,7 +23,13 @@
  */
 const base = require('@playwright/test');
 const { startServer } = require('./setup/test-server');
-const { countShortTimers } = require('./setup/dashboard');
+const { countShortTimers, clipboardOfItsOwn } = require('./setup/dashboard');
+
+// Added to every context a test can open a page in, before any page loads.
+async function prepare(context) {
+  await context.addInitScript(countShortTimers);
+  if (process.platform === 'darwin' && context.browser().browserType().name() === 'webkit') await context.addInitScript(clipboardOfItsOwn);
+}
 
 // The views a spec opens in a browser context of its own (browser.newContext(): the exported snapshots
 // of snapshot-export, snapshot-offline, snapshot-injection and sampler-name-injection, opened from disk) are
@@ -44,6 +50,10 @@ function watchViews(context) {
   });
 }
 
+// Firefox's own line when a page is left (opened again, reloaded, closed) with its event stream open. The other engines
+// write nothing then. pageErrors lets one pass for each time a page was left: a stream lost otherwise is an error.
+const STREAM_CUT = /^\[JavaScript Error: "The connection to \S+ was interrupted while the page was loading\."/;
+
 const test = base.test.extend({
   // Every context made through the worker's browser is watched (watchViews above); the test's own
   // context, if Playwright makes it here too, is left to pageErrors' own listeners, so nothing counts twice.
@@ -51,7 +61,7 @@ const test = base.test.extend({
     const newContext = browser.newContext;
     browser.newContext = async function (...args) {
       const context = await newContext.apply(this, args);
-      await context.addInitScript(countShortTimers);
+      await prepare(context);
       watchViews(context);
       return context;
     };
@@ -85,10 +95,16 @@ const test = base.test.extend({
   pageErrors: [async ({ context }, use) => {
     const errors = [];
     ownContexts.add(context);
-    await context.addInitScript(countShortTimers);
+    await prepare(context);
+    const cut = []; let left = 0;
+    context.on('page', (page) => {
+      let at = '';
+      page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) { if (at.startsWith('http')) left++; at = frame.url(); } });
+      page.on('close', () => { if (at.startsWith('http')) left++; });
+    });
     context.on('weberror', (e) => errors.push(`uncaught: ${e.error().message}`));
     context.on('console', (m) => {
-      if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(`console.error: ${m.text()}`);
+      if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) (STREAM_CUT.test(m.text()) ? cut : errors).push(`console.error: ${m.text()}`);
     });
     await use(errors);
     const views = [...viewContexts].filter((c) => !ownContexts.has(c)).flatMap((c) => c.pages());
@@ -97,6 +113,7 @@ const test = base.test.extend({
       await page.waitForFunction(() => !(window.__pendingShortTimers && window.__pendingShortTimers()), null, { timeout: 5_000 })
         .catch((e) => { if (!page.isClosed()) errors.push(`still busy when the test ended: ${e.message.split('\n')[0]}`); });
     }
+    errors.push(...cut.slice(left));
     // the views' errors: every one not raised in this test's own context, then the list is empty again
     for (const text of viewErrors.splice(0)) errors.push(`in a view of its own context: ${text}`);
     base.expect(errors, 'errors in the page').toEqual([]);
