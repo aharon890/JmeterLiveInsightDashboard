@@ -116,6 +116,7 @@ node scripts/suite/distributed-runs.mjs            # distributed runs under five
 node scripts/suite/l10-security.mjs                # what a stranger can do to a run (suite L10) in the local JMeter, ~2m a data set
 node scripts/suite/l12-hard-conditions.mjs         # hard conditions on one JMeter (suite L12) in the local JMeter, ~10-12m a data set
 node scripts/suite/l14-cost.mjs                    # what LID costs JMeter (suite L14), on demand only: ~38m (3 pairs), --case long ~75m
+node scripts/suite/l90-package.mjs                 # a published release as a user meets it (suite L90), on demand after a release: ~5m
 cd tests/playwright && PW_BROWSERS=firefox,webkit npx playwright test --grep @smoke
 ```
 
@@ -164,6 +165,7 @@ drift had three different totals in three files. Everything else links here.
 | What a stranger can do to a run, LID suite L10 (release check) | 24 checks (LID-L10-001 to -024) in 3 cases (3 real JMeter runs on the default bind; the page, the exported file and another site's frame in headless Chromium), 17 judged again on a control (the same call with the right token or Host, a local server that allows CORS, the page with its tooltips and table cells unescaped), 7 known differences (C-0378 framing, C-0379 CSV formulas) each judged on the state its fix would bring; 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l10-security.mjs` |
 | Hard conditions on one JMeter, LID suite L12 (release check) | 36 checks (LID-L12-001 to -056, numbered by case) in 4 cases (4 real JMeter runs; up to six pages in headless Chromium and five raw readers at once), each judged again on a control (another case, or a page or moment where the condition was not reached), 5 known differences (C-0400 the browser's clock, C-0401 a minute left out of Full, C-0404 the catch-up turns) each judged on the state a fix would bring; with the suite's own L1 and L2 over three of the runs, about 150,000 result lines a data set (most of them L2 over 500 samplers); 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l12-hard-conditions.mjs` |
 | What LID costs JMeter, LID suite L14 (on demand only, like the perf harness) | 11 checks (LID-L14-001 to -007, -011 to -014): case `fixed`, 8 result lines a pair over 3 pairs of real JMeter runs with and without LID (300 s, 200 samples a second, 34 sampler names); case `long`, 12 result lines over one pair at the same time (4,200 s, 104 names, a page reload at 4,080 s); each check shown failing on a planted fault: two real ones (`--plant leak`, `--plant burn`) and 11 recording faults (`--judge <dir> --recording-fault all`); LID-L14-013 fails as a known difference (C-0444) after the reload; added 2026-12-23 | `node scripts/suite/l14-cost.mjs` |
+| The package, LID suite L90 (on demand, after a release) | 40 checks (LID-L90-001 to -071, numbered by group) in 7 groups: the released jar against GitHub's digest and a build of its tag (9), the licences inside it (4), the README's install on a clean JMeter (12, 14 or more real JMeter runs), `build.sh` from the source archive (3), the README's Docker command (6, 2 runs in a container), GitHub's side and every link (4), the documentation site in headless Chromium (2); each check judged again with its own fact spoiled and the 5 known differences as if repaired (`--self-test <dir>`); added 2026-12-24 | `node scripts/suite/l90-package.mjs` |
 | Coverage and mutation testing of `engine` and `server` (on demand only, like the perf harness) | JaCoCo's lines and branches per class, and PIT's mutants: killed, survived and not covered, per class; every engine mutant that survives has its reading in the design notes ("Coverage and mutation testing"); added 2026-12-23 | `node scripts/mutation-test.mjs` |
 | **Total automated** | **656** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
@@ -729,6 +731,29 @@ If you add tests, update this table and nothing else.
     the line failing once the difference is gone. `--judge <dir>` judges saved runs again; ports from
     48400 (`L14_BASE_PORT`), every bind 127.0.0.1, checked with netstat; every JVM in UTC; no token is
     written.
+  - **The package, family L90** (`scripts/suite/l90-package.mjs` and `l90-gui-plan.groovy`; mission
+    M-LID-INSTALL-01). On demand, once a release is published: it reads the release from GitHub, so it
+    needs the network, `gh`, Maven, a JDK, Chromium and, for its group `docker`, Docker
+    (`--groups` picks). `files`: the jar's bytes against GitHub's digest and the notes' sum; its file
+    list, classes and manifest equal to a build of the tag on this machine, the text files equal but
+    for Windows line ends; Java 11 classes of the plugin alone; no path of the building machine; the
+    source archive equal to the tag. `licences`: `LICENSE` against apache.org's text, `NOTICE` against
+    the tag's, ECharts against npm's file of the version NOTICE names, and the BSD texts of the code
+    inside ECharts. `install`: a control without the jar, JMeter's own Listener menu, a plan saved the
+    way the GUI saves it, the start line, who can reach the page, the final numbers against JMeter's
+    Aggregate Report, the browser opening (a stub records the address), folders with a space and an
+    accent, an older jar left beside the new one under 6 to 24 folder names (the version named against
+    the jar the classes came from; it goes on until one is wrong, as the path decides), the README's upgrade, a port held on 127.0.0.1 and on ::1. `build`: `build.sh`
+    with `JMETER_HOME`, with a JMeter in the project, with none. `docker`: `run-docker-dashboard.sh`
+    stopped during a run, then run whole, its totals against JMeter's, its results file, what Ctrl-C
+    leaves, a missing plan. `github`: the release and its tag, private reporting, every link of
+    README.md, docs/ and the notes. `site`: `docs/index.html` served on 127.0.0.1, every page its
+    links lead to. Known differences fail with `known` and leave the exit code alone: C-9005 (the
+    version named with two jars), C-9006 (a port held on ::1), C-9007 (one results file for every
+    Docker run), C-9008 (the BSD texts), C-9009 (the site's links). `--jar <file>` judges another
+    file, `--judge <dir>` a saved run again. Ports from 49600 (`L90_BASE_PORT`) and 7566, on
+    loopback; the Docker command publishes 7566 on every interface, as written. On Windows the browser
+    stub and Ctrl-C are skipped and say so.
 
 ## Design notes
 

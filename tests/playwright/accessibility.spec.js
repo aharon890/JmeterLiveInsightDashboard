@@ -117,6 +117,12 @@ const KNOWN = [
     match: (n, w) => DARK(w) && n.html.includes('>Custom...</span>') && colours(n).fg === '#64748b' },
   { candidate: 'C-0199', rule: 'scrollable-region-focusable', what: "a narrow window: the Samplers and Errors tables' sideways scroll box takes no focus (WebKit; Chromium and Firefox focus it themselves)",
     match: (n, w) => w.size === '390x844' && /\.table-section > div:nth-child\(\d\)$/.test(n.target) },
+  // The same fault (F-238: "wider than its box ... or under 1,200 px with long sampler names") where it starts sooner:
+  // the Mac's own font (-apple-system) sets the 300 long names' Samplers table 35 px wider than its box at 1280 px, and
+  // Windows' Segoe UI does not. Only there, and only while the box is measured to overflow sideways and not downwards.
+  { candidate: 'C-0199', rule: 'scrollable-region-focusable', what: 'macOS, 1280 px, long names: the Samplers table is wider than its box, which takes no focus',
+    match: (n, w) => process.platform === 'darwin' && w.size === '1280x720' && w.data === '300 samplers, long names' && w.samplersBox === 'sideways' &&
+      n.target === '.table-section > div:nth-child(3)' },
 ];
 
 function explainedBy(v, node, where) {
@@ -125,6 +131,13 @@ function explainedBy(v, node, where) {
 
 /** The names of the pills that are unchecked now (C-0196 is about those only). */
 const uncheckedPills = (page) => page.evaluate(() => [...document.querySelectorAll('#samplerFilterList .sampler-pill:not(.checked) .sampler-name')].map((e) => e.title));
+
+/** How the Samplers table overflows its scroll box now: 'sideways', 'downwards', 'both' or 'no'. */
+const samplersBox = (page) => page.evaluate(() => {
+  const b = document.querySelector('.table-section > div:nth-child(3)');
+  const [x, y] = b ? [b.scrollWidth > b.clientWidth, b.scrollHeight > b.clientHeight] : [false, false];
+  return x && y ? 'both' : x ? 'sideways' : y ? 'downwards' : 'no';
+});
 
 const short = (s, n) => (s && s.length > n ? s.slice(0, n) + '...' : s || '');
 
@@ -166,7 +179,7 @@ test.describe('axe: WCAG 2.1 A and AA, every tab, four colour modes, three sizes
       const report = { data: data.name, mode: mode.name, size: size.name, axe: require('axe-core/package.json').version, views: [] };
       for (const view of VIEWS) {
         await view.set(page);
-        const where = { data: data.name, mode: mode.name, size: size.name, view: view.name, unchecked: await uncheckedPills(page) };
+        const where = { data: data.name, mode: mode.name, size: size.name, view: view.name, unchecked: await uncheckedPills(page), samplersBox: await samplersBox(page) };
         report.views.push({ view: view.name, ...(await scan(page, where)) });
       }
       writeReport(testInfo, `${data.name}-${mode.name}-${size.name}`, report);
