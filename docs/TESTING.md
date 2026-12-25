@@ -758,9 +758,9 @@ If you add tests, update this table and nothing else.
     stopped during a run, then run whole, its totals against JMeter's, its results file, what Ctrl-C
     leaves, a missing plan. `github`: the release and its tag, private reporting, every link of
     README.md, docs/ and the notes. `site`: `docs/index.html` served on 127.0.0.1, every page its
-    links lead to. Known differences fail with `known` and leave the exit code alone: C-9005 (the
-    version named with two jars), C-9006 (a port held on ::1), C-9007 (one results file for every
-    Docker run), C-9008 (the BSD texts), C-9009 (the site's links). `--jar <file>` judges another
+    links lead to. Known differences fail with `known` and leave the exit code alone: F-618 (the
+    version named with two jars), F-619 (a port held on ::1), F-620 (one results file for every
+    Docker run), F-621 (the BSD texts), F-622 (the site's links). `--jar <file>` judges another
     file, `--judge <dir>` a saved run again. Ports from 49600 (`L90_BASE_PORT`) and 7566, on
     loopback; the Docker command publishes 7566 on every interface, as written. On Windows the browser
     stub and Ctrl-C are skipped and say so.
@@ -793,7 +793,9 @@ If you add tests, update this table and nothing else.
     D3b and D16a hold), port 7599 of 127.0.0.1 is passed on to it as Docker passes a published port, and
     the two engines use TLS on 127.0.0.1, because without it JMeter's server listens on every interface.
     Results in `test-results/gate-local`. Written on macOS; on Windows it needs `GATE_LOCAL_BIND` (an
-    address of a host-only network) and has not run yet.
+    address of a host-only network, such as the one of "vEthernet (Default Switch)") and `npm ci` in
+    `tests/playwright`. On Windows 11 with Java 21 each of its 33 checks has passed, 30 of them in one run and
+    three on that run's recordings (2026-12-25).
 
 ## Design notes
 
