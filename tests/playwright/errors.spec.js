@@ -109,24 +109,45 @@ test.describe('Errors CSV', () => {
 test.describe('Errors Tab: the help at Recent Errors and the names of the error types', () => {
   const LONG = 'Test failed: text expected to contain /the order <b id="made-by-a-type">number</b> & the total of the basket, in the currency of the shop/';
   const TYPES = { '503/Service Unavailable': 4, [LONG]: 3, 'No response code': 1 };
+  // The commonest errors of a load test, as JMeter names them, and what the labels and the legend call them
+  const refused = 'Connect to shop.test:443 [shop.test/10.0.0.7] failed: Connection refused';
+  const noAnswer = (exception, message) => `Non HTTP response code: ${exception}/Non HTTP response message: ${message}`;
+  const COMMON = [
+    [noAnswer('java.net.SocketTimeoutException', 'Read timed out'), 'SocketTimeout/Read timed out'],
+    [noAnswer('java.net.SocketTimeoutException', 'connect timed out'), 'SocketTimeou...ect timed out'],
+    [noAnswer('java.net.ConnectException', 'Connection refused'), 'Connect/Connection refused'],
+    [noAnswer('org.apache.http.conn.HttpHostConnectException', refused), 'HttpHostConn...ction refused'],
+    [noAnswer('java.net.UnknownHostException', 'shop.test'), 'UnknownHost/shop.test'],
+    ['Test failed: text expected to contain /PAID/', 'text expecte...ontain /PAID/'],
+    ['Test failed: text expected to contain /SHIPPED/', 'text expecte...ain /SHIPPED/'],
+    ["Value in json path '$.id' expected to be '7', but found 'null'", "'$.id' expec... found 'null'"],
+    ["Value in json path '$.total' expected to be '7', but found 'null'", "'$.total' ex... found 'null'"],
+    ['Test failed: code expected to equal /200/', 'code expected to equal /200/'],
+    // cut by the server: its end is no end, so the label keeps the beginning
+    [`Value in json path '$.items' expected to be '[]', but found '${'[{"sku":"A-0-0"},'.repeat(20)}`.substring(0, 197) + '...', "'$.items' expected to be ..."],
+    ['first line\nsecond line', 'first line second line'],
+    ['500/Internal Server Error', '500/Internal Server Error'],
+    ['\u{1F600}'.repeat(40), '\u{1F600}'.repeat(12) + '...' + '\u{1F600}'.repeat(13)], // whole characters
+    ['Non HTTP response code: ', 'Non HTTP response code: '],
+  ];
 
-  function catchup() {
+  function catchup(types = TYPES) {
     const c = runCatchup({ running: true, endedAgoMs: 0 });
     c.recentErrors = Array.from({ length: 100 }, (_, i) => ({ timestamp: Date.UTC(2026, 11, 21, 9, 30, 0) - i * 1000, sampler: `GET /item/${i}`,
       responseCode: '503', responseMessage: 'Service Unavailable', requestUrl: '' }));
-    c.errorSummary = { byCode: TYPES, bySampler: { 'GET /item/9': 8 } };
+    c.errorSummary = { byCode: types, bySampler: { 'GET /item/9': 8 } };
     c.cumulativeStats.totalErrors = 8;
     return c;
   }
-  async function openPage(page) {
+  async function openPage(page, testInfo, types) {
     await openDashboard(page);
-    await sendToPage(page, 'catchup', catchup());
+    await sendToPage(page, 'catchup', catchup(types));
     await page.click('.tab-btn[data-tab="errors"]');
     await settled(page);
   }
   /** The exported snapshot of this page, opened from disk on its Errors tab. */
-  async function openSnapshot(page, testInfo) {
-    await openPage(page);
+  async function openSnapshot(page, testInfo, types) {
+    await openPage(page, testInfo, types);
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Export Snapshot")')]);
     const file = testInfo.outputPath('snapshot.html');
     await download.saveAs(file);
@@ -138,6 +159,19 @@ test.describe('Errors Tab: the help at Recent Errors and the names of the error 
     { name: 'the page', open: openPage, rows: 50 },
     { name: 'the exported snapshot', open: openSnapshot, rows: 100 },
   ];
+  /** The pie as it is drawn: its slices, and each one's tooltip, legend entry and label. */
+  const pieOf = (page) => page.evaluate(() => {
+    const el = document.getElementById('errorPieChart'); const chart = echarts.getInstanceByDom(el); const o = chart.getOption();
+    const data = o.series[0].data;
+    const tips = data.map((d, i) => {
+      chart.dispatchAction({ type: 'showTip', seriesIndex: 0, dataIndex: i });
+      const tip = [...el.querySelectorAll('div')].find((e) => /z-index:\s*9999999/.test(e.getAttribute('style') || ''));
+      return { text: tip.textContent, inside: tip.offsetWidth <= el.clientWidth, elements: tip.querySelectorAll('*').length };
+    });
+    return { slices: Object.fromEntries(data.map((d) => [d.name, d.value])), tips,
+      legend: data.map((d) => o.legend[0].formatter ? o.legend[0].formatter(d.name) : d.name),
+      labels: data.map((d) => typeof o.series[0].label.formatter === 'function' ? o.series[0].label.formatter({ name: d.name }) : d.name) };
+  });
   const helpOf = (page) => page.getByRole('button', { name: 'About this table' });
   const textFor = (rows) => `The table shows up to ${rows} results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors.`;
 
@@ -197,25 +231,31 @@ test.describe('Errors Tab: the help at Recent Errors and the names of the error 
 
     test(`${view.name}: the chart names every type, a long one cut in the legend and whole, as text, in the tooltip`, async ({ page }, testInfo) => {
       await view.open(page, testInfo);
-      const seen = await page.evaluate(() => {
-        const el = document.getElementById('errorPieChart'); const chart = echarts.getInstanceByDom(el); const o = chart.getOption();
-        const data = o.series[0].data;
-        const tips = data.map((d, i) => {
-          chart.dispatchAction({ type: 'showTip', seriesIndex: 0, dataIndex: i });
-          const tip = [...el.querySelectorAll('div')].find((e) => /z-index:\s*9999999/.test(e.getAttribute('style') || ''));
-          return { text: tip.textContent, inside: tip.offsetWidth <= el.clientWidth };
-        });
-        return { slices: Object.fromEntries(data.map((d) => [d.name, d.value])), tips, made: document.querySelectorAll('#made-by-a-type').length,
-          legend: data.map((d) => o.legend[0].formatter ? o.legend[0].formatter(d.name) : d.name),
-          labels: data.map((d) => typeof o.series[0].label.formatter === 'function' ? o.series[0].label.formatter({ name: d.name }) : d.name) };
-      });
+      const seen = await pieOf(page);
       expect(seen.slices).toEqual(TYPES);
-      const cut = LONG.substring(0, 27) + '...';
-      expect(seen.legend).toEqual(['503/Service Unavailable', cut, 'No response code']);
+      expect(seen.legend).toEqual(['503/Service Unavailable', 'text expecte... of the shop/', 'No response code']);
       expect(seen.labels).toEqual(seen.legend);
       expect(seen.tips.map((t) => t.text)).toEqual(['503/Service Unavailable: 4 (50%)', `${LONG}: 3 (37.5%)`, 'No response code: 1 (12.5%)']);
       expect(seen.tips.map((t) => t.inside), 'no tooltip is wider than the chart').toEqual([true, true, true]);
-      expect(seen.made, 'markup in a message is text').toBe(0);
+      expect(await page.locator('#made-by-a-type').count(), 'markup in a message is text').toBe(0);
+    });
+
+    test(`${view.name}: the labels and the legend tell the commonest errors apart`, async ({ page }, testInfo) => {
+      await view.open(page, testInfo, Object.fromEntries(COMMON.map(([type], i) => [type, i + 1])));
+      const seen = await pieOf(page);
+      expect(Object.keys(seen.slices), 'a slice keeps JMeter\'s name').toEqual(COMMON.map(([type]) => type));
+      expect(seen.legend).toEqual(COMMON.map(([, label]) => label));
+      expect(seen.labels).toEqual(seen.legend);
+      expect(new Set(seen.legend).size, 'no two are the same').toBe(COMMON.length);
+      expect(Math.max(...seen.legend.map((l) => [...l].length)), 'longer ones ECharts cuts itself, at the end').toBeLessThanOrEqual(28);
+    });
+
+    test(`${view.name}: the tooltip shows a type's name as it is, whatever characters it has`, async ({ page }, testInfo) => {
+      const names = ['regexp "^[0-9]+$", found "x1"', 'price $& up', 'was $<b>12</b>', "cost $' and $` and $1", 'plain {b} {c}'];
+      await view.open(page, testInfo, Object.fromEntries(names.map((name) => [name, 1])));
+      const { tips } = await pieOf(page);
+      expect(tips.map((t) => t.text)).toEqual(names.map((name) => `${name}: 1 (20%)`));
+      expect(tips.map((t) => t.elements), 'text only').toEqual(names.map(() => 0));
     });
   }
 });

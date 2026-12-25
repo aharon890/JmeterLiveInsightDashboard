@@ -494,6 +494,17 @@ function fmtPct(n){if(n==null||isNaN(n))return'0%';return n.toFixed(2)+'%'}
 function fmtDur(ms){var s=Math.floor(ms/1e3),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')}
 function fmtTime(ts){if(S.timeDisplay==='elapsed'&&S.testStartTime){var ms=ts-S.testStartTime;if(ms<0)ms=0;return'+'+fmtDur(ms)}var d=new Date(ts);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0')}
 function truncLegend(n){return n.length>30?n.substring(0,27)+'...':n}
+/* The label of an error type. JMeter's names begin alike ("Non HTTP response code: java.net.", "Test failed: ")
+   and differ at the end, so cut at 30 a timeout and a refused connection read the same. The beginning they share
+   goes, with a Java package and the word Exception, and a name that is still too long is cut in the middle. One
+   that the server cut keeps its beginning: its end is no end. At more than 28 ECharts cuts a label itself. */
+function errLabel(n){
+    var s=n.replace(/\s+/g,' ').replace(/^Non HTTP response code: (?:[\w$]+\.)*(?:(\w+?)Exception(?=\/))?(?=.)/,'$1')
+        .replace('/Non HTTP response message: ','/').replace(/^(Test failed: |Value in json path )(?=.)/,'');
+    var c=[...s]; // whole characters: an emoji is two in a string, and half of one is no text
+    if(c.length<=28)return s;
+    return /\.\.\.$/.test(s)?c.slice(0,25).join('')+'...':c.slice(0,12).join('')+'...'+c.slice(-13).join('');
+}
 var ESC_H={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'};
 function escH(s){return String(s).replace(/[&<>"]/g,c=>ESC_H[c])} // a DOM node per call cost ~1 ms per 30 table rows
 /* JSON destined for a <script> block, which is NOT the same as JSON.
@@ -1346,10 +1357,11 @@ function refreshErrorCharts(){
     var es=S.errorSummary;if(!es)return;
     // Pie: errors by type, named as in the Errors table of JMeter's HTML report (ErrorTypes.java): a code and
     // its message, or the text of the check that failed, which can be a whole sentence. So the legend and the
-    // labels cut a name as the other charts do, and the tooltip, wrapped, shows it whole.
+    // labels shorten a name, and the tooltip, wrapped, shows it whole. It is a function because ECharts puts a
+    // name into a text template with String.replace, which reads "$&" and the like in it as commands.
     if(S.charts.errorPieChart){
         var byCode=es.byCode||{},pieData=[];for(var k in byCode)pieData.push({name:k,value:byCode[k]});
-        S.charts.errorPieChart.setOption({animation:false,tooltip:{trigger:'item',confine:true,formatter:'{b}: {c} ({d}%)',extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:getTheme().textColor,fontSize:10},formatter:truncLegend,tooltip:{show:true,formatter:p=>escH(p.name)}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:p=>truncLegend(p.name)},emphasis:{itemStyle:{shadowBlur:10}}}]},true);
+        S.charts.errorPieChart.setOption({animation:false,tooltip:{trigger:'item',confine:true,formatter:p=>escH(p.name)+': '+p.value+' ('+p.percent+'%)',extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:getTheme().textColor,fontSize:10},formatter:errLabel,tooltip:{show:true,formatter:p=>escH(p.name)}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:p=>errLabel(p.name)},emphasis:{itemStyle:{shadowBlur:10}}}]},true);
     }
     // Bar: errors by sampler
     if(S.charts.errorBarChart){
@@ -1622,6 +1634,7 @@ function fT(ts){if(D.timeDisplay==='elapsed'&&D.testStartTime){var ms=ts-D.testS
 function fDur(ms){var s=Math.floor(ms/1e3),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')}
 function eH(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML.replace(/"/g,'&quot;')}
 function tL(n){return n.length>30?n.substring(0,27)+'...':n}
+${errLabel}
 function visNames(){return D.knownSamplers.filter(function(n){return D.samplerVisibility[n]})}
 
 /* ===== Tabs ===== */
@@ -1691,7 +1704,7 @@ var opts=commonOpts('Connect / Latency (ms)');opts.series=series;chart.setOption
 else if(id==='errorPieChart'){
 var es=D.errorSummary;if(!es||!es.byCode)return;
 var pieData=[];for(var k in es.byCode)pieData.push({name:k,value:es.byCode[k]});
-chart.setOption({animation:false,tooltip:{trigger:'item',confine:true,formatter:'{b}: {c} ({d}%)',extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10},formatter:tL,tooltip:{show:true,formatter:function(p){return eH(p.name)}}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:function(p){return tL(p.name)}},emphasis:{itemStyle:{shadowBlur:10}}}]},true)}
+chart.setOption({animation:false,tooltip:{trigger:'item',confine:true,formatter:function(p){return eH(p.name)+': '+p.value+' ('+p.percent+'%)'},extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10},formatter:errLabel,tooltip:{show:true,formatter:function(p){return eH(p.name)}}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:function(p){return errLabel(p.name)}},emphasis:{itemStyle:{shadowBlur:10}}}]},true)}
 
 else if(id==='errorBarChart'){
 var es=D.errorSummary;if(!es||!es.bySampler)return;
