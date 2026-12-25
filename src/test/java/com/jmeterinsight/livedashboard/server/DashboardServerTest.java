@@ -55,6 +55,8 @@ class DashboardServerTest {
         when(result.getSampleLabel()).thenReturn(label);
         when(result.getTime()).thenReturn(elapsed);
         when(result.isSuccessful()).thenReturn(success);
+        when(result.getSampleCount()).thenReturn(1);
+        when(result.getErrorCount()).thenReturn(success ? 0 : 1);
         when(result.getBytesAsLong()).thenReturn(bytes);
         when(result.getSentBytes()).thenReturn(sentBytes);
         when(result.getGroupThreads()).thenReturn(threads);

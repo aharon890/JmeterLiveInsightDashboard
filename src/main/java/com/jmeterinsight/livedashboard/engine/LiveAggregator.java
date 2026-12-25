@@ -256,7 +256,11 @@ public class LiveAggregator {
         long now = clock.getAsLong();
         String label = result.getSampleLabel();
         long elapsed = result.getTime();
-        boolean success = result.isSuccessful();
+        // How many samples this result stands for, and how many of them failed: 1 and 0 or 1,
+        // but for a summary (see timeOfEach)
+        int samples = result.getSampleCount();
+        int errors = result.getErrorCount();
+        long each = timeOfEach(elapsed, samples);
         long bytes = result.getBytesAsLong();
         long sentBytes = result.getSentBytes();
 
@@ -274,28 +278,31 @@ public class LiveAggregator {
         // report and of an Aggregate Report loaded from the JTL. A live Aggregate
         // Report ends at getEndTime(), which also holds a transaction's excluded
         // timer time; it can't be had from the JTL, so the post-run references
-        // agree with this one, not with that.
+        // agree with this one, not with that. A summary's elapsed is the sum of its
+        // samples' times, often of many threads at once, and no length of time: it ends
+        // when the last of them did.
         long sampleStart = startTimeOf(result);
+        long sampleEnd = samples > 1 ? result.getEndTime() : sampleStart + elapsed;
 
         if (topLevel) {
             // A result that never started has no time to give the window: its 0
             // became the window's start, and the next sample re-seeded it.
             if (sampleStart > 0) {
                 firstSampleTime.accumulateAndGet(sampleStart, (cur, val) -> cur == 0 ? val : Math.min(cur, val));
-                lastSampleTime.accumulateAndGet(sampleStart + elapsed, Math::max);
+                lastSampleTime.accumulateAndGet(sampleEnd, Math::max);
             }
 
             // Update cumulative totals
-            totalSamples.incrementAndGet();
+            totalSamples.addAndGet(samples);
             totalBytes.addAndGet(bytes);
             totalSentBytes.addAndGet(sentBytes);
             totalResponseTimeSum.addAndGet(elapsed);
-            overallMinResponseTime.accumulateAndGet(elapsed, Math::min);
-            overallMaxResponseTime.accumulateAndGet(elapsed, Math::max);
-            if (!success) {
-                totalErrors.incrementAndGet();
+            overallMinResponseTime.accumulateAndGet(each, Math::min);
+            overallMaxResponseTime.accumulateAndGet(each, Math::max);
+            if (errors > 0) {
+                totalErrors.addAndGet(errors);
             }
-            overallHistogram.add(elapsed);
+            overallHistogram.add(each, samples);
 
             // Update thread counts (skip 0 so odd results can't blank the gauge)
             if (threads > 0) {
@@ -318,10 +325,11 @@ public class LiveAggregator {
         // tolerating here and frustrated in the report. Frustrated is the remainder
         // (failures and > F): (s + t/2) / total.
         if (apdexThreshold > 0 && !isEmptyTransaction(result)) {
-            apdexTotal.incrementAndGet();
-            if (success) {
-                if (elapsed <= apdexThreshold) apdexSatisfied.incrementAndGet();
-                else if (elapsed <= apdexToleratedThreshold) apdexTolerating.incrementAndGet();
+            int passed = samples - errors;
+            apdexTotal.addAndGet(samples);
+            if (passed > 0) {
+                if (each <= apdexThreshold) apdexSatisfied.addAndGet(passed);
+                else if (each <= apdexToleratedThreshold) apdexTolerating.addAndGet(passed);
             }
         }
 
@@ -336,9 +344,9 @@ public class LiveAggregator {
         // Update per-sampler cumulative (pass the sample's start so the
         // sampler can measure throughput over its own active window)
         SamplerAggregator sampler = samplerStats.get(label);
-        sampler.addSample(elapsed, success, bytes, sentBytes,
+        sampler.addResult(samples, errors, elapsed, bytes, sentBytes,
                 result.getConnectTime(), result.getLatency(), apdexThreshold,
-                apdexToleratedThreshold, sampleStart);
+                apdexToleratedThreshold, sampleStart, sampleEnd);
 
         // Add to its slot under the shared read lock so the sample can't land
         // in a slot that is concurrently being closed (closing takes the
@@ -348,14 +356,14 @@ public class LiveAggregator {
             TimeBucket slot = live.slotFor(end, topLevel);
             TimeBucket minute = overview.slotFor(end, false);
             if (topLevel) {
-                slot.addSample(label, elapsed, success, bytes, sentBytes,
+                slot.addResult(label, samples, errors, elapsed, bytes, sentBytes,
                         concurrency, result.getConnectTime(), result.getLatency());
-                minute.addSample(label, elapsed, success, bytes, sentBytes,
+                minute.addResult(label, samples, errors, elapsed, bytes, sentBytes,
                         concurrency, result.getConnectTime(), result.getLatency());
             } else {
-                slot.addSamplerSample(label, elapsed, success, bytes, sentBytes,
+                slot.addSamplerResult(label, samples, errors, elapsed, bytes, sentBytes,
                         result.getConnectTime(), result.getLatency());
-                minute.addSamplerSample(label, elapsed, success, bytes, sentBytes,
+                minute.addSamplerResult(label, samples, errors, elapsed, bytes, sentBytes,
                         result.getConnectTime(), result.getLatency());
             }
         } finally {
@@ -366,7 +374,8 @@ public class LiveAggregator {
         // a transaction child's failure carries the real response code, URL and
         // sampler name, which the parent record lacks. Only totalErrors stays
         // top-level-only (above), so the headline count matches JMeter reports.
-        if (!success) {
+        // A summary is one record: it knows how many of its samples failed, not which.
+        if (errors > 0) {
             Map<String, Object> errorRecord = new LinkedHashMap<>();
             errorRecord.put("timestamp", now);
             errorRecord.put("sampler", label);
@@ -384,8 +393,8 @@ public class LiveAggregator {
                 }
             }
             // Error grouping
-            errorTypes.add(result, 1);
-            errorsBySampler.computeIfAbsent(label, k -> new AtomicLong(0)).incrementAndGet();
+            errorTypes.add(result, errors);
+            errorsBySampler.computeIfAbsent(label, k -> new AtomicLong(0)).addAndGet(errors);
         }
 
         // Process sub-results (transaction controllers, etc.)
@@ -399,6 +408,22 @@ public class LiveAggregator {
                 addSample(sub, engine, false, end);
             }
         }
+    }
+
+    /**
+     * The response time of each sample a result stands for, as JMeter's own calculator takes
+     * it (StatCalculator.addValue): the result's own time for a normal result, and for a
+     * summary of several samples its time, their sum, divided by their number in whole ms.
+     * So the average of a summary is exact, and its minimum, maximum and percentiles are
+     * those of averages: the single times stayed on the engine that measured them.
+     *
+     * <p>Summaries come from the remote engines of a distributed run whose sample sender is
+     * Statistical (up to 100 samples of a label in one result), and a JMS Subscriber counts
+     * its messages so. Taken as one sample, 560 samples read as 27 with an average 20 times
+     * too long.
+     */
+    static long timeOfEach(long elapsed, int samples) {
+        return samples > 1 ? elapsed / samples : elapsed;
     }
 
     /**
@@ -631,8 +656,9 @@ public class LiveAggregator {
                 bucketLock.writeLock().unlock();
             }
 
-            // Pre-traffic idle: nothing to store or broadcast yet
-            if (totalSamples.get() == 0) return Collections.emptyList();
+            // Pre-traffic idle: nothing to store or broadcast yet. An error alone is traffic:
+            // a JMS Subscriber that got no message is a failure of 0 samples.
+            if (totalSamples.get() == 0 && totalErrors.get() == 0) return Collections.emptyList();
             long first = from;
             if (!anyStored) {
                 if (data.isEmpty()) return Collections.emptyList();
