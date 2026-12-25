@@ -54,7 +54,7 @@
 //
 // Writes <out>/results.jsonl (format F3, suite lid: one check a line, the summary last) and <out>/<mode>/ (plan.jmx,
 // engine-a.csv, engine-b.csv, results.jtl, jmeter.log, sse.ndjson, dashboard-final.json, jmeter-aggregate.json,
-// jmeter-buckets.json, status.ndjson, run.json, lid-suite/). Exit 0 when every check passed, 1 on a failure or a
+// jmeter-buckets.json, status.ndjson, run.json, lid-suite/; Statistical: aggregate-with-summary-rates.json too). Exit 0 when every check passed, 1 on a failure or a
 // checker error, 2 when an input is unusable.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -221,12 +221,15 @@ const DEF = {
 const ENGINES = "both engines' own samples (engine-a.csv, engine-b.csv: the plan's JSR223 Listener writes each sample on its engine, before it crosses RMI)";
 // The documented differences a mode shows. Each still fails; the exit code leaves it out; one that is gone fails.
 const TIMELINE = 'docs/TODO.md: distributed timeline';
+const STATISTICAL = 'C-0354';
 const LATE_THREADS = 'C-0355';
 // A known difference belongs to a mode and a check: its failing lines name it, and when none of the check's lines in
 // that mode fails, one line says the difference is gone.
 const KNOWN = [
   { modes: ['StrippedBatch', 'DiskStore'], checks: ['LID-L2-056', 'LID-L3-091'], known: TIMELINE },
   { modes: ['DiskStore'], checks: ['LID-L1-036'], known: LATE_THREADS },
+  // Counted right, but drawn whole in the slot where the summary ended: its samples' own ends stay on the engine
+  { modes: ['Statistical'], checks: ['LID-L2-056'], known: STATISTICAL },
 ];
 // The LID suite's own lines in those modes: the failures the same cause makes.
 const SUITE_KNOWN = [
@@ -380,7 +383,7 @@ function judgeMode(mode, dir) {
   const pattern = (m) => ks.map((k) => at(m, k, '')).join(' ');
   const late = c.lateSamples;
   if (statistical) {
-    for (const id of ['LID-L2-054', 'LID-L2-055', 'LID-L2-056']) add(mode, { checkId: id, where: 'the live slots', expected: 'judged per sample', actual: 'not judged', status: 'skip', oracle: ENGINES,
+    for (const id of ['LID-L2-054', 'LID-L2-055']) add(mode, { checkId: id, where: 'the live slots', expected: 'judged per sample', actual: 'not judged', status: 'skip', oracle: ENGINES,
       note: "a Statistical summary stands for up to 100 samples over up to 60 s and carries no sample's own end time: the slot a dashboard should draw it in has no answer" });
   } else {
     // L2-054: never earlier: at each slot's end the dashboard has drawn no more samples than had ended by then
@@ -397,7 +400,7 @@ function judgeMode(mode, dir) {
       actual: late ?? 'none', status: ok ? 'pass' : 'fail', oracle: ENGINES, evidence: ev('dashboard-final.json') });
   }
   // L2-056: the true timeline. Its line is also the distortion measured.
-  if (!statistical) add(mode, { checkId: 'LID-L2-056', where: 'the live slots (TOTAL and each row)', expected: `every slot as the engines ended it: ${pattern(slotWant)}`,
+  add(mode, { checkId: 'LID-L2-056', where: 'the live slots (TOTAL and each row)', expected: `every slot as the engines ended it: ${pattern(slotWant)}`,
     actual: unequal === 0 ? 'every slot as the engines ended it' : `${displaced} of ${N} samples (${(100 * displaced / Math.max(1, N)).toFixed(1)} %) away from their slot and row, lateSamples ${late}: ${pattern(slotGot)}`,
     status: unequal === 0 ? 'pass' : 'fail', oracle: ENGINES, evidence: ev('dashboard-final.json') });
   // L3-091: the grouped points through the real page (D15's comparison)
@@ -447,11 +450,13 @@ function judgeMode(mode, dir) {
 // The results file gives a Statistical summary one time, its end, and the summed time of its samples: read back from
 // it, JMeter's calculator takes that sum for the length of the run. The Aggregate Report of the run itself gets every
 // summary with its first start and last end, and so does the dashboard. Those are the engines' own samples' (JMeter's
-// StatisticalSampleResult.add), so the rates in jmeter-aggregate.json become JMeter's rule over them: samples by the
-// time from the first start to the last end (SamplingStatCalculator.getRate).
+// StatisticalSampleResult.add), so the rates become JMeter's rule over them: samples by the time from the first start
+// to the last end (SamplingStatCalculator.getRate). They are this script's work, so they go to a file of their own
+// (its name is returned), and jmeter-aggregate.json stays what JMeter's calculator wrote.
+const SUMMARY_RATES = 'aggregate-with-summary-rates.json';
 function summaryRates(dir) {
   const file = path.join(dir, 'jmeter-aggregate.json');
-  if (!fs.existsSync(file)) return;
+  if (!fs.existsSync(file)) return null;
   const agg = JSON.parse(fs.readFileSync(file, 'utf8'));
   const all = [...readRows(path.join(dir, 'engine-a.csv')), ...readRows(path.join(dir, 'engine-b.csv'))];
   const put = (row, mine) => {
@@ -460,15 +465,16 @@ function summaryRates(dir) {
     row.throughput = rate;
   };
   for (const v of Object.values(agg)) { put(v.total, all); for (const [l, row] of Object.entries(v.samplers)) put(row, all.filter((r) => r.label === l)); }
-  fs.writeFileSync(file, JSON.stringify(agg));
+  fs.writeFileSync(path.join(dir, SUMMARY_RATES), JSON.stringify(agg));
+  return SUMMARY_RATES;
 }
 
 // The LID suite's families over a mode's folder, its lines taken in with the mode named.
 function suiteFor(mode, dir, info) {
   const out = path.join(dir, 'lid-suite');
   const fams = info.statistical ? 'L1,L3' : 'L1,L2,L3';
-  if (info.statistical) summaryRates(dir);
-  const r = spawnSync(process.execPath, [SUITE, dir, '--families', fams, '--engines', info.engines.join(','), '--scope', mode, '--out', out,
+  const rates = info.statistical ? summaryRates(dir) : null;
+  const r = spawnSync(process.execPath, [SUITE, dir, ...(rates ? ['--aggregate', rates] : []), '--families', fams, '--engines', info.engines.join(','), '--scope', mode, '--out', out,
     ...(mission ? ['--mission', mission] : []), ...(version ? ['--version', version] : [])], { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 26 });
   const f = path.join(out, 'results.jsonl');
   if (!fs.existsSync(f)) { lines.push({ type: 'check', suite: 'lid', checkId: 'LID-L1-034', family: 'L1', scenario: mode, ledgerId: null, runId: null, hub: null, where: `${mode}: the LID suite over the folder`, expected: 'its results', actual: (r.stderr || r.stdout || '').split('\n').slice(0, 2).join(' | '), status: 'checker-error', oracle: '', evidence: null, note: '' }); return; }

@@ -315,7 +315,7 @@ function readPage() {
 
 // --- the run ------------------------------------------------------------------------------------------
 export async function runL3(ctx) {
-  const { root, runDir, add, rel, jtl, child, statesDir, faults, outDir, scope } = ctx;
+  const { root, runDir, aggFile, add, rel, jtl, child, statesDir, faults, outDir, scope } = ctx;
   const require = createRequire(path.join(root, 'tests', 'playwright', 'package.json'));
   const { chromium } = require('playwright');
   const { startServer } = require(path.join(root, 'tests', 'playwright', 'setup', 'test-server.js'));
@@ -687,7 +687,6 @@ export async function runL3(ctx) {
   try {
     // 1. The real run, if the folder has one.
     const finalFile = runDir ? path.join(runDir, 'dashboard-final.json') : null;
-    const aggFile = runDir ? path.join(runDir, 'jmeter-aggregate.json') : null;
     if (finalFile && fs.existsSync(finalFile)) {
       let catchup = null; let agg = null;
       try { catchup = JSON.parse(fs.readFileSync(finalFile, 'utf8')); } catch { catchup = null; }

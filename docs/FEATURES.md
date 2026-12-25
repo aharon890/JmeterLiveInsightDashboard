@@ -184,7 +184,8 @@ Two charts displayed side by side:
 - Donut chart of the errors by type, named and counted as in the Errors table of JMeter's HTML report: response code and message (`503/Service Unavailable`), or the text of the check that failed; an error with no code, message or check is `No response code`
 - A failed step of a transaction counts once, under the step
 - Labels shown when there are 8 or fewer types; up to 100 types are named, later ones count as `Other errors`
-- Hover tooltip shows the whole name, count and percentage
+- Labels and legend leave out the beginning that JMeter's names share and cut a long one in the middle, so a timeout, a refused connection and two failed checks can be told apart
+- Hover tooltip shows the name, count and percentage; a name is cut at 200 characters
 
 **Errors by Sampler (Bar):**
 - Vertical bar chart showing the top 15 samplers by error count with per-sampler colors
@@ -331,6 +332,8 @@ Apdex (Application Performance Index) is computed from cumulative data exactly a
 - Frustrated: everything else, including every failed sample
 
 Total is every sample the report counts for its Apdex Total: a transaction's steps, redirect hops and embedded resources as well as the samples that hold them, so it covers more samples than the Σ row. A transaction that sampled nothing in an iteration is left out, as the report leaves it out.
+
+The one difference is a distributed run with JMeter's Statistical sample sender, where the engines send summaries of up to 100 samples each. The dashboard scores every sample of a summary: the failed ones as frustrated, the others by the summary's average time, the only time it carries. JMeter's HTML report scores a summary as one sample, with the times of all its samples added up, and as failed if one of them failed.
 
 T and F are JMeter's report thresholds, `jmeter.reportgenerator.apdex_satisfied_threshold` (500 ms) and `jmeter.reportgenerator.apdex_tolerated_threshold` (1500 ms). F is deliberately not the textbook 4T: that would count samples of 1501-2000 ms as tolerating while JMeter's report counts them as frustrated, and the two scores would disagree. Hovering the badge shows the thresholds in use.
 

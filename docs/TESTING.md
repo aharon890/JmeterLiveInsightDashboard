@@ -154,10 +154,10 @@ drift had three different totals in three files. Everything else links here.
 | Layer | Count | Command |
 |---|---|---|
 | The page's functions in Node (smoke and regression) | 76 tests in 7 files: 36 laws, 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
-| Java, fast tier (smoke) | 296 | `mvn test -DexcludedGroups=slow` |
-| Java, full (regression) | 302 across 16 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
+| Java, fast tier (smoke) | 299 | `mvn test -DexcludedGroups=slow` |
+| Java, full (regression) | 305 across 16 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
-| Playwright full | 321 across 28 specs | `npm test` |
+| Playwright full | 325 across 28 specs | `npm test` |
 | Docker E2E | 33 checks, D1–D26 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
 | The life of a run, LID suite L7 (release check) | 52 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
@@ -170,7 +170,7 @@ drift had three different totals in three files. Everything else links here.
 | The package, LID suite L90 (on demand, after a release) | 40 checks (LID-L90-001 to -071, numbered by group) in 7 groups: the released jar against GitHub's digest and a build of its tag (9), the licences inside it (4), the README's install on a clean JMeter (12, 14 or more real JMeter runs), `build.sh` from the source archive (3), the README's Docker command (6, 2 runs in a container), GitHub's side and every link (4), the documentation site in headless Chromium (2); each check judged again with its own fact spoiled and the 5 known differences as if repaired (`--self-test <dir>`); added 2026-12-24 | `node scripts/suite/l90-package.mjs` |
 | Versions and systems, LID suite L91 (on demand) | 14 checks (LID-L91-001 to -014) over one cell a version: 8 on a gate cell (`java-<n>`, `installed`), 7 on a `plain-<n>` cell, 3 on a browser cell; each check shown failing on its own planted fault (`--self-test`); added 2026-12-24 | `node scripts/suite/l91-versions.mjs` |
 | Coverage and mutation testing of `engine` and `server` (on demand only, like the perf harness) | JaCoCo's lines and branches per class, and PIT's mutants: killed, survived and not covered, per class; every engine mutant that survives has its reading in the design notes ("Coverage and mutation testing"); added 2026-12-23 | `node scripts/mutation-test.mjs` |
-| **Total automated** | **699** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **706** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged); `StartLineContractTest` (4) added
@@ -649,11 +649,13 @@ If you add tests, update this table and nothing else.
     engine lines with the run reading as running until the last engine ends (LID-L7-053). The LID
     suite's L1, L2 and L3 run over each folder with `--engines`, so the thread oracle sums each
     engine's latest count, as `LiveAggregator` does; under `Statistical` the oracles that read one row
-    as one sample, and the slot checks (-054 to -056: a summary has no sample's own end), are skipped,
+    as one sample, and two slot checks (-054 and -055: a summary has no sample's own end), are skipped,
     with the reason, and JMeter's rates are taken from the engines' own first start and last end, which
-    the controller's file does not hold. The known differences (`docs/TODO.md` "Distributed
+    the controller's file does not hold (`aggregate-with-summary-rates.json`; `jmeter-aggregate.json`
+    stays JMeter's own). The known differences (`docs/TODO.md` "Distributed
     runs: the timeline is distorted" under `StrippedBatch` and `DiskStore`, and the candidates of
-    M-LID-ROBUSTNESS-02) fail but leave the exit code alone; one that is gone fails it.
+    M-LID-ROBUSTNESS-02, one of them LID-L2-056 under `Statistical`: a summary is drawn whole in the
+    slot where it ended) fail but leave the exit code alone; one that is gone fails it.
     `--judge <dir>` judges saved runs again without JMeter, `--plant <fault>` (with `--judge`) plants
     one of seven faults in what is judged, each must turn its checks red. Ports 47201-47275
     (`DR_BASE_PORT`) and the dashboard from 46201 (`DR_DASH_PORT`); every JVM in UTC with 512 MB of

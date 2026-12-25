@@ -12,7 +12,8 @@ Two charts displayed side by side:
 
 - Donut chart showing how many errors there are of each type, named and counted as in the **Errors** table of JMeter's HTML report
 - Labels shown when there are 8 or fewer types
-- Long names are cut in the labels and the legend; the hover tooltip shows the whole name, the count and the percentage
+- The labels and the legend shorten a name. The beginning that many names share is left out ("Non HTTP response code: " with the Java package and the word Exception, "Test failed: "), so a timeout reads `SocketTimeout/Read timed out` and a refused connection `Connect/Connection refused`. A name still longer than 28 characters is cut in the middle: `text expecte...ontain /PAID/`
+- The hover tooltip shows the name itself, the count and the percentage
 
 | The sample failed because | Its type |
 |---------------------------|----------|
@@ -23,6 +24,7 @@ Two charts displayed side by side:
 
 - Every error counts once: a failed step of a transaction is counted, the Transaction Controller's own sample, which fails with it, is not. JMeter's report does the same.
 - The chart names up to 100 types. A run that makes more (a Duration Assertion writes the measured time into its text, so every failure is a new type) has the later ones counted together as `Other errors`.
+- A name longer than 200 characters is cut there, with "..." at its end (a JSON Assertion writes the whole answer it found into its text). Two texts that are alike up to the cut are one type here and two in JMeter's report.
 
 ![Errors by Response Code: a donut chart with one slice per type of error](../images/error-pie.png)
 
