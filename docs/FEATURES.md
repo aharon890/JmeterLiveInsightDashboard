@@ -180,9 +180,10 @@ Each sampler row includes a small colored square matching the chart series color
 Two charts displayed side by side:
 
 **Errors by Response Code (Pie/Donut):**
-- Donut chart showing error distribution by HTTP status code
-- Labels shown when 8 or fewer unique codes exist
-- Hover tooltip shows count and percentage
+- Donut chart of the errors by type, named and counted as in the Errors table of JMeter's HTML report: response code and message (`503/Service Unavailable`), or the text of the check that failed; an error with no code, message or check is `No response code`
+- A failed step of a transaction counts once, under the step
+- Labels shown when there are 8 or fewer types; up to 100 types are named, later ones count as `Other errors`
+- Hover tooltip shows the whole name, count and percentage
 
 **Errors by Sampler (Bar):**
 - Vertical bar chart showing the top 15 samplers by error count with per-sampler colors
@@ -198,7 +199,7 @@ A table of individual error records with columns: Time, Sampler, Code, Message, 
 - **Message and URL truncation** -- capped at 60 characters
 - **CSV export** -- "Export CSV" button downloads every error record the server keeps (up to 100 by default), not only the 50 shown
 
-The server retains up to 100 recent error samples (configurable). The table displays up to 50 at a time.
+The server retains up to 100 recent error samples (configurable). The table shows up to 50 results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors; the ⓘ beside the heading says both.
 
 ---
 

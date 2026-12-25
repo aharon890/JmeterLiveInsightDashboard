@@ -1,19 +1,19 @@
 // The LID suite, family L6: the errors. lid-suite.mjs imports it (--families L6).
 //
-// What LID sends (LiveAggregator.addSample, buildErrorSummary; inventory LID-C-024, C-025): every
-// failed result, sub-results included, adds one count under its response code (an empty code is
-// left out) and one under its sampler name, and one record {timestamp, sampler, responseCode,
+// What LID sends (LiveAggregator.addSample, ErrorTypes, buildErrorSummary; inventory LID-C-024, C-025):
+// every failed result, sub-results included, adds one count under its sampler name and one under its
+// type, named as in the Errors table of JMeter's HTML report ("503/Service Unavailable", or the text of
+// the check that failed; a transaction's own row has no type, its failed step has), and one record {timestamp, sampler, responseCode,
 // responseMessage, requestUrl}, newest first; past live.dashboard.error.samples.max (100) the
 // oldest record is dropped. A record's timestamp is the moment the result reached the dashboard.
 // Total Errors (LID-C-009) counts top-level results only. The oracle is the run's results file: its
 // failed rows, every row (a transaction's steps too), in the order JMeter wrote them. Checked:
-//   - the final counts by response code and by sampler, against the failed rows, and each
-//     sampler's count against JMeter's Aggregate Report row (file view) and its HTML report's row;
+//   - the final counts by type and by sampler, against the failed rows, and each sampler's count
+//     against JMeter's Aggregate Report row (file view) and its HTML report's row;
 //   - the charts' sums against Total Errors: they differ by the failed transaction steps (by
-//     sampler) and, by code, also by the failures that carry no response code. The lines write the
-//     numbers down beside JMeter's own two totals (Decision 11, question 3);
-//   - the counts by response code against JMeter's HTML report's Errors table, grouped by code
-//     (the report's "Type of error" up to its first '/', an assertion's failure message as its own);
+//     sampler) and, by type, also by the failed transactions. The lines write the numbers down beside
+//     JMeter's own two totals;
+//   - the counts by type against JMeter's HTML report's Errors table, name by name;
 //   - the records: as many as the failed rows, up to the limit (--error-limit, as the run was
 //     started with; default 100); the newest of them, newest first, each with the row's sampler,
 //     code, message and URL (the results file writes "null" where a sample has no URL; LID sends
@@ -23,7 +23,7 @@
 //     later than the first update that carried it (the documented rule: when the result arrived),
 //     and against the sample's own time in the results file (timeStamp), which Decision 11's
 //     question 3 takes as the working answer for an error's Time;
-//   - every update while the run went on: its counts by code and by sampler between the update's
+//   - every update while the run went on: its counts by type and by sampler between the update's
 //     two bounds (the bounds of L2: at least the failed rows whose slot had closed, at most those
 //     ended by the moment it was built), and its records the newest of what it can have counted;
 //   - that the run held what the family needs (an HTTP error status, a failed assertion, a non-HTTP
@@ -34,28 +34,27 @@ import path from 'node:path';
 
 const id = (n) => `LID-L6-${String(n).padStart(3, '0')}`;
 export const L6_DEF = {
-  [id(1)]: 'final Errors by Response Code: the codes = the response codes of the failed rows of the results file (an empty code left out)',
-  [id(2)]: "final Errors by Response Code: each code's count = the failed rows with that code, every row",
+  [id(1)]: "final Errors by Response Code: the types = those JMeter's rule gives the failed rows of the results file, transactions left out",
+  [id(2)]: "final Errors by Response Code: each type's count = the failed rows of that type",
   [id(3)]: 'final Errors by Sampler: the samplers = the labels with failed rows',
   [id(4)]: "final Errors by Sampler: each sampler's count = the failed rows of that label",
   [id(5)]: "final Errors by Sampler: each sampler's count = JMeter's Aggregate Report row's errors (file view)",
   [id(6)]: "final Errors by Sampler: each sampler's count = JMeter's HTML report's error count of the row",
   [id(7)]: "the charts' sum against Total Errors: Errors by Sampler = Total Errors + the failed transaction steps",
-  [id(8)]: 'Errors by Response Code = Errors by Sampler less the failures with no response code',
-  [id(9)]: "final Errors by Response Code = JMeter's HTML report's Errors table, grouped by response code",
+  [id(8)]: 'Errors by Response Code = Errors by Sampler less the failed transactions',
+  [id(9)]: "final Errors by Response Code = JMeter's HTML report's Errors table, type by type",
   [id(10)]: 'the records kept = the failed rows, up to the limit',
   [id(11)]: "the records = the newest failed rows, newest first, with each row's sampler, code, message and URL",
   [id(12)]: "the records' times never increase down the list",
   [id(13)]: "each record's time is when its result reached the dashboard: no earlier than the sample's end, no later than the first update that carried it",
   [id(14)]: "each record's time = the sample's own time in the results file (Decision 11, question 3)",
-  [id(15)]: "each update's counts by response code lie between its two bounds",
+  [id(15)]: "each update's counts by type lie between its two bounds",
   [id(16)]: "each update's counts by sampler lie between its two bounds",
   [id(17)]: "each update's records are the newest of the failed rows between its two bounds, up to the limit",
   [id(18)]: 'the run holds every kind of error the family needs to show its rules',
 };
 // A failed check on a difference that waits for a decision names its candidate (lid-suite.mjs
 // writes it into the line's `known` field; it still counts as failed).
-export const KNOWN_BY_CODE = 'C-0111';
 export const KNOWN_TIME = 'C-0112';
 const ORACLE = {
   jtl: 'results.jtl: its failed rows (success false), every row, a transaction\'s steps included; LID\'s documented rule (inventory LID-C-024, C-025)',
@@ -82,6 +81,17 @@ export function reportErrors(reportDir) {
 }
 
 const isSuccessCode = (c) => /^[23]\d\d$/.test(c);   // JMeter's MetricUtils.isSuccessCode
+const isTransaction = (r) => (r.message || '').startsWith('Number of samples in transaction');   // report.core.Sample.isController
+// The type JMeter's ErrorsSummaryConsumer.getErrorKey gives a failed row: "code/message", or the failed
+// check's text when the code is a success code, or empty with such a text. LID names JMeter's empty type.
+const NO_TYPE = 'No response code';
+const typeOf = (r) => {
+  if (isTransaction(r)) return null;
+  const check = r.failureMessage || '';
+  if (isSuccessCode(r.code) || (!r.code && check.trim())) return check.trim() ? check : 'Assertion failed';
+  return `${r.code || ''}${r.message ? '/' + r.message : ''}` || NO_TYPE;
+};
+const TYPES_KEPT = 100;   // ErrorTypes.MAX_TYPES: a run with more has its later types counted as "Other errors"
 const noUrl = (u) => (u == null || u === '' || u === 'null' ? '' : u);
 const fields = (x) => [x.sampler, x.responseCode ?? '', x.responseMessage ?? '', noUrl(x.requestUrl)];
 const rowFields = (r) => [r.label, r.code ?? '', r.message ?? '', noUrl(r.url)];
@@ -123,9 +133,11 @@ export function runL6(ctx) {
   const failedTop = failed.filter((r) => r.top);
   const failedSteps = failed.filter((r) => !r.top);
   const noCode = failed.filter((r) => !r.code);
+  const failedTransactions = failed.filter(isTransaction);
   const threads = new Set(failed.map((r) => r.thread)).size;
   const oneThread = new Set(rows.map((r) => r.thread)).size <= 1;
-  const wantCode = countBy(failed, (r) => (r.code ? r.code : null));
+  const wantType = countBy(failed, typeOf);
+  const manyTypes = wantType.size > TYPES_KEPT ? `the run has ${wantType.size} types of error, more than the ${TYPES_KEPT} LID names` : null;
   const wantSampler = countBy(failed, (r) => r.label);
   const report = reportErrors(ctx.reportDir);
 
@@ -152,9 +164,12 @@ export function runL6(ctx) {
         status: miss.length || extra.length ? 'fail' : 'pass', oracle: ORACLE.jtl, evidence: ev,
         note: miss.length || extra.length ? `missing: ${list(miss)}; extra: ${list(extra)}` : '' });
     };
-    setLine(1, 'Errors by Response Code: the codes', wantCode, byCode);
-    for (const [code, n] of [...wantCode].sort()) {
-      add({ checkId: id(2), where: `${src}: Errors by Response Code '${code}'`, expected: n, actual: byCode[code] ?? null, status: byCode[code] === n ? 'pass' : 'fail', oracle: ORACLE.jtl, evidence: ev });
+    if (manyTypes) for (const n of [1, 2, 9]) add({ checkId: id(n), where: `${src}: Errors by Response Code`, expected: 'judged type by type', actual: 'not judged', status: 'skip', oracle: ORACLE.jtl, evidence: ev, note: manyTypes });
+    else {
+      setLine(1, 'Errors by Response Code: the types', wantType, byCode);
+      for (const [type, n] of [...wantType].sort()) {
+        add({ checkId: id(2), where: `${src}: Errors by Response Code '${type}'`, expected: n, actual: byCode[type] ?? null, status: byCode[type] === n ? 'pass' : 'fail', oracle: ORACLE.jtl, evidence: ev });
+      }
     }
     setLine(3, 'Errors by Sampler: the samplers', wantSampler, bySampler);
     for (const [label, n] of [...wantSampler].sort()) {
@@ -176,30 +191,16 @@ export function runL6(ctx) {
       + (reportTotal != null ? `; JMeter's HTML report counts ${reportTotal} errors (every sampler row, transaction controllers left out)` : '');
     add({ checkId: id(7), where: `${src}: the sum of Errors by Sampler against Total Errors`, expected: `${failedTop.length} + ${failedSteps.length} failed steps = ${failedTop.length + failedSteps.length}`,
       actual: `${totalErrors} + ${sumS - totalErrors} = ${sumS}`, status: totalErrors === failedTop.length && sumS - totalErrors === failedSteps.length ? 'pass' : 'fail', oracle: ORACLE.jtl, evidence: ev, note: told });
-    add({ checkId: id(8), where: `${src}: the sum of Errors by Response Code against Errors by Sampler`, expected: `${failed.length} - ${noCode.length} without a code = ${failed.length - noCode.length}`,
-      actual: `${sumS} - ${sumS - sumC} = ${sumC}`, status: sumC === failed.length - noCode.length && sumS === failed.length ? 'pass' : 'fail', oracle: ORACLE.jtl, evidence: ev });
-    if (report?.types) {
-      // JMeter's ErrorsSummaryConsumer: the type is "code/message", or the assertion's failure
-      // message when the code is a success code or empty and a failure message was saved.
-      const groups = new Map();
-      for (const t of report.types) {
-        const k = t.type.indexOf('/'); const code = k >= 0 ? t.type.slice(0, k) : t.type;
-        const g = isSuccessCode(code) || (k > 0 && /^\d{3}$/.test(code)) || code.startsWith('Non HTTP') ? code : `(${t.type})`;
-        groups.set(g, (groups.get(g) || 0) + t.count);
-      }
-      const keys = [...new Set([...groups.keys(), ...Object.keys(byCode)])].sort();
-      for (const k of keys) {
-        const want = groups.get(k) ?? 0; const got = byCode[k] ?? 0;
-        const why = [];
-        if (want !== got) {
-          if (k.startsWith('(/')) why.push('the report types a failure with no response code by its message; LID leaves it out of the chart');
-          else if (k.startsWith('(')) why.push('the report types a failed assertion by its failure message; LID counts it under its response code');
-          if (!k.startsWith('(') && isSuccessCode(k)) why.push('LID counts a failed assertion under its success code; the report types it by its failure message');
-          const tx = failed.filter((r) => !r.top && r.code === k).length;
-          if (tx && !k.startsWith('(')) why.push(`${tx} failed transaction step(s) with this code: LID counts each under the step and again under its transaction, which carries the step's code; the report counts the step and leaves transactions out`);
-        }
-        add({ checkId: id(9), where: `${src}: Errors by Response Code against the report's Errors table: ${k.startsWith('(') ? 'type ' + k : 'code ' + k}`, expected: want, actual: got,
-          status: want === got ? 'pass' : 'fail', oracle: ORACLE.report, evidence: rel(report.jsFile), known: want === got ? null : KNOWN_BY_CODE, note: why.join('; ') });
+    add({ checkId: id(8), where: `${src}: the sum of Errors by Response Code against Errors by Sampler`, expected: `${failed.length} - ${failedTransactions.length} failed transactions = ${failed.length - failedTransactions.length}`,
+      actual: `${sumS} - ${sumS - sumC} = ${sumC}`, status: sumC === failed.length - failedTransactions.length && sumS === failed.length ? 'pass' : 'fail', oracle: ORACLE.jtl, evidence: ev });
+    if (report?.types && !manyTypes) {
+      // The report writes a type escaped for HTML
+      const plain = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+      const table = new Map(report.types.map((t) => [plain(t.type) || NO_TYPE, t.count]));
+      for (const k of [...new Set([...table.keys(), ...Object.keys(byCode)])].sort()) {
+        const want = table.get(k) ?? 0; const got = byCode[k] ?? 0;
+        add({ checkId: id(9), where: `${src}: Errors by Response Code against the report's Errors table: '${k}'`, expected: want, actual: got,
+          status: want === got ? 'pass' : 'fail', oracle: ORACLE.report, evidence: rel(report.jsFile) });
       }
     }
   }
@@ -288,7 +289,7 @@ export function runL6(ctx) {
         add({ checkId: id(n), where: `${where0}: ${what} '${k}'`, expected: `between ${lo} and ${hi}`, actual: g, status: g >= lo && g <= hi ? 'pass' : 'fail', oracle: ORACLE.bounds, evidence: evSse });
       }
     };
-    bound(15, 'Errors by Response Code', (r) => (r.code ? r.code : null), e.errorSummary.byCode);
+    if (!manyTypes) bound(15, 'Errors by Response Code', typeOf, e.errorSummary.byCode);
     bound(16, 'Errors by Sampler', (r) => r.label, e.errorSummary.bySampler);
     liveChecked++;
     const recs = e.recentErrorList;

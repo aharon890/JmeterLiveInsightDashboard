@@ -24,7 +24,7 @@ The **"Export Snapshot"** button in the footer downloads a self-contained HTML f
 - The Σ Total pill, filter presets, the Columns menu and Show/Hide Children
 - Per-sampler detail charts and the trend arrows on the metric cards
 
-The snapshot's error table lists up to 100 error records (all the server keeps at the default `live.dashboard.error.samples.max`); the live table shows 50.
+The snapshot's error table lists up to 100 error records (all the server keeps at the default `live.dashboard.error.samples.max`); the live table shows 50. The ⓘ beside its heading says so.
 
 ### File Details
 

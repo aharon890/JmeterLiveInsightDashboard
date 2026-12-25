@@ -63,7 +63,7 @@ export const L3_DEF = {
   [id(53)]: "Export CSV: every cell = JMeter's value in the CSV's format",
   [id(54)]: 'Export CSV ignores the search, the hidden columns and Hide Children',
   [id(55)]: "Recent Errors heading = (JMeter's error count, showing N) and the rows shown",
-  [id(56)]: "the Recent Errors heading's count covers the rows it heads (Decision 11, question 3)",
+  [id(56)]: "the Recent Errors heading's help says how many results the table shows, and why it can hold more rows than the count",
   [id(57)]: 'Recent Errors rows: the records newest first, at most 50: Time, Sampler, Code, Message and URL cut at 60',
   [id(58)]: 'each Recent Errors row is a failed sample of the results file',
   [id(59)]: "the suite's formats give the texts a state writes out by hand",
@@ -86,7 +86,6 @@ export const KNOWN = [
   { checkId: id(43), known: 'C-0056', when: (l) => /^no Median column/.test(l.actual || ''), why: 'the table has no Median column' },
   { checkId: id(44), known: 'C-0057', when: (l) => /\/s$/.test(l.actual || '') && /\/(min|hour)$/.test(l.expected || ''),
     why: 'throughput is always per second' },
-  { checkId: id(56), known: 'C-0058', why: 'the heading counts the samples\' errors, the records include failed transaction steps' },
   { checkId: id(14), known: 'C-0059', when: (l) => l.expected === 'hidden' && /^Apdex /.test(l.actual || ''),
     why: 'a catch-up without an Apdex leaves the badge of before' },
 ];
@@ -302,7 +301,7 @@ function readPage() {
   return { cards, cardErrorRed: document.getElementById('cardErrorRate').classList.contains('card-error'), trends,
     threadInfo: t('threadInfo'), sla: { shown: shown(sla), text: sla.textContent, cls: sla.className },
     apdex: { shown: shown(ap), text: ap.textContent, cls: ap.className, title: ap.title },
-    errorTab: t('errorTabCount'), errorCount: t('errorCount'), head, rows, errRows, pills,
+    errorTab: t('errorTabCount'), errorCount: t('errorCount'), errorHelp: t('recentErrorsHelp'), head, rows, errRows, pills,
     childrenBtn: t('btnToggleChildren'), samplersActive: document.getElementById('tab-samplers').classList.contains('active') };
 }
 
@@ -405,8 +404,8 @@ export async function runL3(ctx) {
     const want = `(${FMT.count(o.errorsTotal)}${o.errorsTotal > shownN ? `, showing ${shownN}` : ''})`;
     chk(55, `${where}: Recent Errors heading`, `${want} above ${shownN} rows`, `${p.errorCount} above ${p.errRows.length} rows`,
       p.errorCount === want && p.errRows.length === shownN, `${src}; the heading (total, showing N) of docs/FEATURES.md`, { evidence });
-    chk(56, `${where}: Recent Errors heading's count against its rows`, `a count of at least the ${p.errRows.length} rows it heads`, p.errorCount,
-      o.errorsTotal >= p.errRows.length, 'Decision 11, question 3: one rule for every error count', { evidence,
+    chk(56, `${where}: the help at Recent Errors`, 'up to 50 results, and failed steps inside a transaction listed too', p.errorHelp,
+      /\bup to 50 results\b/.test(p.errorHelp || '') && /failed steps inside a transaction/i.test(p.errorHelp || ''), 'docs/Tutorial/05-Errors-Tab.md', { evidence,
         note: o.errorsTotal < p.errRows.length ? `the heading counts ${o.errorsTotal} errors, the table under it lists ${p.errRows.length}: the records include failed transaction steps, the count does not` : '' });
     const pad = (v) => String(v).padStart(2, '0');
     const clock = (ts) => { const d = new Date(ts); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`; };

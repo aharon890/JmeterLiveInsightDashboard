@@ -93,6 +93,8 @@ const DATA_SETS = {
 };
 let dataSet = opt('--data-set', null);
 if (dataSet !== null && !DATA_SETS[dataSet]) { console.error(usage); process.exit(2); }
+// The name the chart by response code gives the hostile sampler's errors: the code and the message (JMeter's type of error)
+const errorType = (d) => `${d.code}/${d.message}`;
 const samplersOf = (d) => [['l10 ok', true, '200', 'OK'], [d.name, false, '500', 'Internal Server Error'],
   ['l10 code markup', false, d.code, d.message], ...d.formulas];
 const MARK_SEL = '.l10n,.l10c,.l10m';
@@ -191,7 +193,7 @@ const CHECKS = [
     f: (a) => r({ status: 200, runningAfter: false }, a ? { status: a.status, runningAfter: a.runningAfter } : null) },
   // --- markup from the system under test (LID-R-038, S-081, S-082, S-083, S-093) ---------------------
   { id: 'LID-L10-011', row: 'LID-S-081', case: 'open', what: 'Errors by Response Code: the slice of the markup response code is named as typed, and its tooltip shows it as text (no element built from it)', rule: DOC.xss,
-    pick: (o) => o.live, control: (o) => o.livePlanted, f: (a, d) => tipCheck(a, 'pie', d.code) },
+    pick: (o) => o.live, control: (o) => o.livePlanted, f: (a, d) => tipCheck(a, 'pie', errorType(d)) },
   { id: 'LID-L10-012', row: 'LID-S-082', case: 'open', what: 'Errors by Sampler: the markup sampler name is the axis category as typed, and its tooltip shows it as text', rule: DOC.xss,
     pick: (o) => o.live, control: (o) => o.livePlanted, f: (a, d) => tipCheck(a, 'bar', d.name) },
   { id: 'LID-L10-013', row: 'LID-S-083', case: 'open', what: 'Recent Errors: the markup code, message (its first 60 characters, as the table cuts it) and sampler name shown as text', rule: DOC.xss,
@@ -202,7 +204,7 @@ const CHECKS = [
     f: (a) => r({ scripts: 0, elements: 0, pageErrors: 0 }, a ? { scripts: a.markers.scripts, elements: a.markers.elements + a.hoverMarkers, pageErrors: a.pageErrors.length } : null) },
   { id: 'LID-L10-015', row: 'LID-S-093', case: 'open', what: 'the exported snapshot, opened from its file: both Errors charts name the markup as typed and their tooltips show it as text', rule: `${DOC.xss}; ${DOC.sec} (script injection in the exported snapshot)`,
     pick: (o) => o.snap, control: (o) => o.snapPlanted,
-    f: (a, d) => { const p = tipCheck(a, 'pie', d.code); const b = tipCheck(a, 'bar', d.name); return r({ pie: p.expected, bar: b.expected }, { pie: p.actual, bar: b.actual }, p.ok && b.ok); } },
+    f: (a, d) => { const p = tipCheck(a, 'pie', errorType(d)); const b = tipCheck(a, 'bar', d.name); return r({ pie: p.expected, bar: b.expected }, { pie: p.actual, bar: b.actual }, p.ok && b.ok); } },
   { id: 'LID-L10-016', row: 'LID-S-093', case: 'open', what: 'the exported snapshot: Recent Errors shows the markup code, message (its first 60 characters) and name as text', rule: `${DOC.xss}; ${DOC.sec}`,
     pick: (o) => o.snap, control: (o) => o.snapPlanted,
     f: tableCheck },

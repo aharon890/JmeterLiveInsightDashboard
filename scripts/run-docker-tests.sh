@@ -867,7 +867,7 @@ fi
 docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
 
 # --- D25: L1, L2 and L6 on real HTTP samples = the JTL and JMeter's calculator ---
-# Failed lines that a candidate names (`known`: C-0111, C-0112 in L6) stay counted, as in D23.
+# Failed lines that a candidate names (`known`: C-0112 in L6) stay counted, as in D23.
 L2H_SUITE_ARGS=(--children "$L2H_CHILDREN" --scope "gate HTTP run" --version "$suite_version")
 if [[ $l2h_ok -ne 1 || ! -s "$L2H_RESULTS/sse.ndjson" || ! -s "$L2H_RESULTS/jmeter-aggregate.json" ]]; then
     record D25 "L1, L2 and L6 on real HTTP samples = the JTL and JMeter's calculator" FAIL \

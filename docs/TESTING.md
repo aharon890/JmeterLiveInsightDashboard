@@ -154,10 +154,10 @@ drift had three different totals in three files. Everything else links here.
 | Layer | Count | Command |
 |---|---|---|
 | The page's functions in Node (smoke and regression) | 73 tests in 7 files: 35 laws, 17 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
-| Java, fast tier (smoke) | 281 | `mvn test -DexcludedGroups=slow` |
-| Java, full (regression) | 287 across 13 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
+| Java, fast tier (smoke) | 292 | `mvn test -DexcludedGroups=slow` |
+| Java, full (regression) | 298 across 15 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 29 | `npm run test:smoke` |
-| Playwright full | 305 across 28 specs | `npm test` |
+| Playwright full | 313 across 28 specs | `npm test` |
 | Docker E2E | 33 checks, D1–D26 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
 | The life of a run, LID suite L7 (release check) | 52 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
@@ -458,24 +458,23 @@ If you add tests, update this table and nothing else.
     Errors tab must show: HTTP error statuses, a failed assertion on a 200, a refused
     connection (a non-HTTP code), a script failure with no code, failed steps of both kinds
     of transaction; 30 failed rows, more than the limit.
-    - The counts by response code and by sampler, in the final update, the catch-up after
+    - The counts by type of error and by sampler, in the final update, the catch-up after
       the end and `dashboard-final.json`, against the failed rows of the JTL; by sampler
       also against JMeter's calculator and the HTML report's `statistics.json`; each live
       update's counts between two bounds made from the JTL, as L2 makes them.
     - The sums written down beside Total Errors: by sampler = Total Errors + the failed
-      steps; by code = by sampler - the failures with no response code.
+      steps; by type = by sampler - the failed transactions.
+    - The counts by type against the HTML report's Errors table, name by name.
     - The records: as many as the failed rows up to the limit; the newest failed rows,
       newest first, in the JTL's order (one thread; a run with several threads as a set);
       times newest first, each between its sample's end and the update that carried it;
       each live update's list a run of the newest failed rows so far.
     - `--l6-require` fails the run if it stops holding a kind of error or stops passing the
       limit.
-    - Two known differences stay failed lines marked `known`, as in D19: C-0111 (the counts
-      by code against the HTML report's Errors table: a failed step counted again under its
-      transaction, a failed assertion under 200, no slice for a failure without a code) and
-      C-0112 (a record's time is the moment it reached LID, not the sample's time in the
-      JTL; Decision 11, question 3 of the master test plan).
-  - **D24** gives L6 the errors run's recording with one count by code and one live count
+    - One known difference stays a failed line marked `known`, as in D19: C-0112 (a record's
+      time is the moment it reached LID, not the sample's time in the JTL; Decision 11,
+      question 3 of the master test plan).
+  - **D24** gives L6 the errors run's recording with one count by type and one live count
     by sampler raised, the oldest record dropped, the two newest swapped and one record's
     time moved: L6 must fail it.
   - **D25** runs a fifth container run, `test-plans/suite-l2-http.jmx` with three threads,
@@ -490,7 +489,7 @@ If you add tests, update this table and nothing else.
     fails now and then, so L6 holds the error records of sub-results too. Each resource
     asks the mirror for a 204: JMeter sends the page's body with every embedded request,
     and an echoed body would be parsed for resources again, down to JMeter's frame depth.
-    L6's known differences (C-0111, C-0112) stay failed lines marked `known`, as in D23.
+    L6's known difference (C-0112) stays a failed line marked `known`, as in D23.
   - **D26** gives L1 and L2 the HTTP run's recording with each of ten planted faults
     (`lid-suite.mjs --recording-fault all`: the final byte totals, one row's connect time
     and another's latency, a sub-result row dropped, a sub-result given the wrong parent,
@@ -649,7 +648,9 @@ If you add tests, update this table and nothing else.
     engine lines with the run reading as running until the last engine ends (LID-L7-053). The LID
     suite's L1, L2 and L3 run over each folder with `--engines`, so the thread oracle sums each
     engine's latest count, as `LiveAggregator` does; under `Statistical` the oracles that read one row
-    as one sample are skipped, with the reason. The known differences (`docs/TODO.md` "Distributed
+    as one sample, and the slot checks (-054 to -056: a summary has no sample's own end), are skipped,
+    with the reason, and JMeter's rates are taken from the engines' own first start and last end, which
+    the controller's file does not hold. The known differences (`docs/TODO.md` "Distributed
     runs: the timeline is distorted" under `StrippedBatch` and `DiskStore`, and the candidates of
     M-LID-ROBUSTNESS-02) fail but leave the exit code alone; one that is gone fails it.
     `--judge <dir>` judges saved runs again without JMeter, `--plant <fault>` (with `--judge`) plants
