@@ -11,6 +11,9 @@ const { defineConfig } = require('@playwright/test');
 // every few seconds would spare Firefox that: a wish (C-9026), no fault that this setting hides.
 const FIREFOX = { 'network.http.network-changed.timeout': 3600 };
 
+// Google Chrome and Microsoft Edge as installed, by Playwright's names for them.
+const INSTALLED = ['chrome', 'msedge'];
+
 module.exports = defineConfig({
   testDir: '.',
   testMatch: '*.spec.js',
@@ -42,8 +45,9 @@ module.exports = defineConfig({
   },
   // Chromium only by default. PW_BROWSERS=firefox,webkit runs those instead; the
   // release check (scripts/test-release.sh) does it once with the @smoke subset.
-  projects: (process.env.PW_BROWSERS || 'chromium').split(',')
-    .map((b) => ({ name: b.trim(), use: { browserName: b.trim(), ...(b.trim() === 'firefox' ? { launchOptions: { firefoxUserPrefs: FIREFOX } } : {}) } })),
+  // PW_BROWSERS=chrome or msedge runs the browser installed on this computer (a new, empty profile, no window).
+  projects: (process.env.PW_BROWSERS || 'chromium').split(',').map((b) => b.trim())
+    .map((b) => ({ name: b, use: { ...(INSTALLED.includes(b) ? { browserName: 'chromium', channel: b } : { browserName: b }), ...(b === 'firefox' ? { launchOptions: { firefoxUserPrefs: FIREFOX } } : {}) } })),
 
   // No `webServer`: the server is a per-worker fixture, not a shared singleton.
 });
