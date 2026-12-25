@@ -23,7 +23,7 @@ Eight cards arranged in a 4x2 grid. All update in real-time from cumulative serv
 |------|-------|--------|
 | **Avg Response Time** | Mean response time | ms/s/min auto-adapted |
 | **P95** | The exact 95th percentile of all samples (the Aggregate Report's TOTAL row) | ms/s/min auto-adapted |
-| **Throughput** | Overall requests per second | One decimal (e.g., "49.8/s") |
+| **Throughput** | Overall request rate, in the unit JMeter's Aggregate Report picks: per second, per minute below 1 a second, per hour below 1 a minute | One decimal, written as JMeter writes it ("49.8/sec", "46.3/min", ".5/hour") |
 | **Total Errors** | Running error count | Integer |
 
 ### Duration and Throughput Calculation
@@ -76,7 +76,7 @@ Score from 0.00 to 1.00 with color coding:
 | 0.70 - 0.85 | Amber | Fair |
 | <= 0.70 | Red | Poor |
 
-Change both thresholds through JMeter's report properties, or override T for the dashboard only with `-Jlive.dashboard.apdex.threshold=300`.
+Change both thresholds through JMeter's report properties, or override T for the dashboard only with `-Jlive.dashboard.apdex.threshold=300`. A T above F is refused: see [Configuration](10-Configuration.md#sla-and-apdex).
 
 ## Response Time Chart
 

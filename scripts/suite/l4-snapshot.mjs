@@ -193,15 +193,17 @@ export const PAGE_FAULTS = {
   'snap-title': ['the file\'s title without the test name', [['<title>${escH(snap.testName)} — Dashboard Snapshot</title>', '<title>Dashboard Snapshot</title>']], [2]],
   'snap-subtitle-samples-are-errors': ['the subtitle\'s Samples shows the errors', [['Samples: ${fmtN(snap.cumulative&&snap.cumulative.totalSamples!=null?snap.cumulative.totalSamples:0)}', 'Samples: ${fmtN(snap.cumulative&&snap.cumulative.totalErrors!=null?snap.cumulative.totalErrors:0)}']], [3]],
   'snap-card-p95-is-mean': ['the P95 card shows the mean', [["'<div class=\"summary-card\"><div class=\"card-value\">'+fMs(p95)+'</div>", "'<div class=\"summary-card\"><div class=\"card-value\">'+fMs(tAvg)+'</div>"]], [4]],
+  'snap-card-rate-in-its-own-words': ['the Throughput card in other words than the page\'s', [["'+fmtRate(tTP)+'</div>", "'+fN(tTP)+'/s</div>"]], [4]],
+  'snap-tooltip-raw-rate': ['the Throughput chart\'s tooltip writes the raw value', [["series.forEach(function(s){s.tooltip={valueFormatter:tipRate}});", ""]], [30]],
   'snap-badges-dropped': ['the SLA badge left out', [['${slaBadge}${apdexBadge}', '${apdexBadge}']], [5]],
   'snap-tab-count-records': ['the Errors tab counts the kept records', [["Errors (${fmtN(snap.cumulative&&snap.cumulative.totalErrors!=null?snap.cumulative.totalErrors:snap.recentErrors.length)})", 'Errors (${fmtN(snap.recentErrors.length)})']], [7]],
   'snap-pill-unchecked': ['every pill starts unchecked', [["samplerChecks+='<div class=\"sampler-pill'+(isChecked?' checked':'')+'\"", "samplerChecks+='<div class=\"sampler-pill'+(false?' checked':'')+'\""]], [8]],
-  'snap-total-row-p90-is-p95': ['the Σ Total row\'s P90 shows the P95', [["'<td>'+fCellMs(tAvg)+'</td><td>'+fCellMs(c.p90)+'</td>", "'<td>'+fCellMs(tAvg)+'</td><td>'+fCellMs(c.p95)+'</td>"]], [9]],
+  'snap-total-row-p90-is-p95': ['the Σ Total row\'s P90 shows the P95', [["fCellMs(c.p50)+'</td><td>'+fCellMs(c.p90)+'</td>", "fCellMs(c.p50)+'</td><td>'+fCellMs(c.p95)+'</td>"]], [9]],
   'snap-cell-ms-rounded': ['the table\'s ms cells rounded, not cut', [['function fCellMs(n){return NF_INT.format(Math.trunc(n||0))}\nfunction fKB', 'function fCellMs(n){return NF_INT.format(Math.round(n||0))}\nfunction fKB']], [9, 10]],
   'snap-indent-lost': ['the steps of a transaction not indented', [["var isChild=!!D.hierarchy[n],indent=isChild?'padding-left:24px':'';", "var isChild=!!D.hierarchy[n],indent='';"]], [10]],
   'snap-name-sort-reversed': ['the Sampler column sorts Z to A first', [["return sortAsc?va.localeCompare(vb):vb.localeCompare(va);return sortAsc?va-vb:vb-va});", "return sortAsc?vb.localeCompare(va):va.localeCompare(vb);return sortAsc?va-vb:vb-va});"]], [12]],
   'snap-search-case': ['the search matches case', [["return!filter||n.toLowerCase().indexOf(filter)>=0", "return!filter||n.indexOf(filter)>=0"]], [13], (ctx) => ctx.searchCase],
-  'snap-csv-mean-rounded': ['the samplers CSV rounds the mean', [['rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),(s.throughput||0).toFixed(1),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])})}', 'rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.round(s.avgResponseTime||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),(s.throughput||0).toFixed(1),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])})}']], [14]],
+  'snap-csv-mean-rounded': ['the samplers CSV rounds the mean', [['var s=D.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0)', 'var s=D.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.round(s.avgResponseTime||0)']], [14]],
   'snap-errors-csv-local-time': ['the errors CSV\'s Time in local time', [["D.recentErrors.forEach(function(e){rows.push([new Date(e.timestamp).toISOString(),", "D.recentErrors.forEach(function(e){rows.push([fT(e.timestamp),"]], [15]],
   'snap-copy-drops-a-card': ['Copy Summary leaves out the last card', [["cards.forEach(function(c){var lbl=c.querySelector('.card-label')", "Array.prototype.slice.call(cards,0,-1).forEach(function(c){var lbl=c.querySelector('.card-label')"]], [16]],
   'snap-error-code-is-message': ['the error table\'s Code shows the message', [["'<td><span class=\"error-code-badge\">'+eH(e.responseCode||'')+'</span>", "'<td><span class=\"error-code-badge\">'+eH(e.responseMessage||'')+'</span>"]], [17, 18]],
@@ -618,10 +620,10 @@ function localDateTime(t, zone) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
 }
-// A value as the page prints it ("1,234 ms", "1.2 s", "0.5/s", "2.50%", "1.23 KB/s") as a number and the half step it was
-// rounded to; the snapshot's raw value must fall within it.
+// A value as the page prints it ("1,234 ms", "1.2 s", "2.50%", "1.23 KB/s") as a number and the half step it was rounded
+// to; the snapshot's raw value must fall within it. A rate ("16.7/sec") is none: the snapshot writes it in the page's words.
 function pageValue(text) {
-  const m = /^(-?[\d,]*\.?\d+)\s*(min|ms|s(?!\S)|\/s|%|KB\/s)?/.exec(String(text).trim());
+  const m = /^(-?[\d,]*\.?\d+)\s*(min|ms|s|%|KB\/s)?(?!\S)/.exec(String(text).trim());
   if (!m) return null;
   const num = Number(m[1].replace(/,/g, '')); const dec = (m[1].split('.')[1] || '').length;
   const f = m[2] === 'min' ? 60000 : m[2] === 's' ? 1000 : 1;
@@ -632,7 +634,7 @@ function tipValuesAgree(pageRows, snapRows, totalDiff) {
   // ECharts' own tooltip also lists a line with no point there, as "-"; the page leaves it out
   const pr = drop(pageRows || [], totalDiff === 'missing'); const sr = drop(snapRows || [], totalDiff === 'extra').filter((r) => r[1] !== '-');
   if (pr.length !== sr.length) return false;
-  return pr.every((r, i) => { const pv = pageValue(r[1]); const sv = Number(String(sr[i][1]).replace(/,/g, '')); return sr[i][0] === r[0] && pv && !isNaN(sv) && Math.abs(sv - pv.v) <= pv.tol; });
+  return pr.every((r, i) => { if (sr[i][0] === r[0] && sr[i][1] === r[1]) return true; const pv = pageValue(r[1]); const sv = Number(String(sr[i][1]).replace(/,/g, '')); return sr[i][0] === r[0] && pv && !isNaN(sv) && Math.abs(sv - pv.v) <= pv.tol; });
 }
 const short = (v) => { const s = typeof v === 'string' ? v : JSON.stringify(v); return s && s.length > 240 ? s.slice(0, 237) + '...' : s; };
 const CHART_NAME = { summaryRTChart: "the Summary tab's Response Time chart", responseTimeChart: 'Response Time Over Time', throughputChart: 'Throughput Over Time',

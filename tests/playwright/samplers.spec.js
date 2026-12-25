@@ -146,6 +146,116 @@ test.describe('Samplers table precision', () => {
   });
 });
 
+// The table as JMeter's Aggregate Report has it: a Median after the mean, and throughput per second, per minute below
+// one a second, per hour below one a minute. Always per second, a sampler that ran 57 times an hour read "0.0/s", as
+// if it never ran. The texts are JMeter's own for these rates (tests/js-unit/data/jmeter-rates.json has them and 300
+// more); the medians are the run's.
+test.describe("Median and throughput as JMeter's Aggregate Report has them", () => {
+  const RATES = { 'GET /search': 0.01593499, 'POST /checkout': 13.5947, 'POST /token': 0.7713074 };
+  const run = () => {
+    const r = runCatchup();
+    for (const [n, v] of Object.entries(RATES)) {
+      r.samplerStats[n].throughput = v;
+      r.recentBuckets.forEach((b) => { b.samplers[n].throughput = v; });
+    }
+    r.cumulativeStats.overallThroughput = 50;
+    return r;
+  };
+  const table = (p) => p.evaluate(() => {
+    const heads = [...document.querySelectorAll('#samplerTable thead th')].map((t) => t.textContent.trim());
+    const at = (r, h) => r.children[heads.indexOf(h)]?.textContent.trim();
+    return { heads, rows: [...document.querySelectorAll('#samplerTableBody > tr')].map((r) =>
+      [r.querySelector('.sampler-name-text').textContent, at(r, 'Median (ms)'), at(r, 'Throughput')]) };
+  });
+  const csv = async (p) => {
+    const [download] = await Promise.all([p.waitForEvent('download'), p.click('#tab-samplers button:has-text("Export CSV")')]);
+    return fs.readFileSync(await download.path(), 'utf8').split('\n').map((l) => l.slice(1, -1).split('","'));
+  };
+  /** The words of a chart's tooltip in the middle of the run. */
+  const tooltip = (p, id) => p.evaluate(async (i) => {
+    const c = echarts.getInstanceByDom(document.getElementById(i));
+    c.dispatchAction({ type: 'showTip', seriesIndex: 0, dataIndex: c.getOption().series[0].data.length >> 1 });
+    await new Promise((done) => setTimeout(done, 100));
+    return [...c.getDom().querySelectorAll('div')].find((d) => d.style.zIndex === '9999999').innerText.replace(/\s+/g, ' ');
+  }, id);
+  async function open(page, where, testInfo) {
+    await loadRun(page, run());
+    if (where === 'the page') return page;
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Export Snapshot")')]);
+    const file = path.join(__dirname, 'tmp', `aggregate-w${testInfo.workerIndex}.html`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    await download.saveAs(file);
+    const view = await page.context().newPage();
+    await view.goto('file://' + file);
+    return view;
+  }
+
+  for (const where of ['the page', 'the exported snapshot']) {
+    test(`the table of ${where}, sorted by either`, async ({ page }, testInfo) => {
+      const view = await open(page, where, testInfo);
+      await view.click('.tab-btn[data-tab="samplers"]');
+      const t = await table(view);
+      expect(t.heads).toEqual(['Sampler', 'Samples', 'Errors', 'Error %', 'Mean (ms)', 'Median (ms)', 'P90 (ms)', 'P95 (ms)',
+        'P99 (ms)', 'Min (ms)', 'Max (ms)', 'Throughput', 'Recv KB/s', 'Sent KB/s']);
+      expect(t.rows).toEqual([['\u03A3 Total', '258', '50.0/sec'], ['GET /search', '398', '57.4/hour'],
+        ['POST /checkout', '592', '13.6/sec'], ['POST /token', '352', '46.3/min']]);
+      // By the rate, not by the text: 57.4/hour is the slowest. Which way the first click goes differs between the two.
+      const sorted = async (header) => {
+        await view.locator('#samplerTable thead th', { hasText: header }).click();
+        const names = (await table(view)).rows.slice(1).map((r) => r[0]);
+        return names[0] === 'POST /checkout' ? names.reverse() : names;
+      };
+      expect(await sorted('Throughput')).toEqual(['GET /search', 'POST /token', 'POST /checkout']);
+      expect(await sorted('Median (ms)')).toEqual(['POST /token', 'GET /search', 'POST /checkout']);
+    });
+
+    test(`the CSV of ${where}: the median, and throughput per second as the Aggregate Report saves it`, async ({ page }, testInfo) => {
+      const view = await open(page, where, testInfo);
+      await view.click('.tab-btn[data-tab="samplers"]');
+      const [heads, ...rows] = await csv(view);
+      expect(heads.slice(4, 7)).toEqual(['Mean (ms)', 'Median (ms)', 'P90 (ms)']);
+      expect(rows.map((r) => [r[0], r[heads.indexOf('Median (ms)')], r[heads.indexOf('Throughput')]])).toEqual([
+        ['GET /search', '398', '.01593'], ['POST /checkout', '592', '13.59470'], ['POST /token', '352', '.77131']]);
+    });
+
+    test(`the Throughput card and chart of ${where}`, async ({ page }, testInfo) => {
+      const view = await open(page, where, testInfo);
+      await expect(view.locator('.summary-card:has(.card-label:text-is("Throughput")) .card-value')).toHaveText('50.0/sec');
+      await view.click('.tab-btn[data-tab="timeline"]');
+      await expect(view.locator('#throughputChart canvas').first()).toBeVisible();
+      const tip = await tooltip(view, 'throughputChart');
+      expect(tip).toContain('GET /search 57.4/hour');
+      expect(tip).toContain('POST /checkout 13.6/sec');
+      expect(tip).toContain('POST /token 46.3/min');
+      expect(tip).toMatch(/Active Threads 10$/);
+    });
+  }
+
+  test("a sampler's own small Throughput chart", async ({ page }) => {
+    await loadRun(page, run());
+    await page.click('.tab-btn[data-tab="samplers"]');
+    await page.click('#samplerTableBody tr[data-sampler="POST /token"]');
+    const chart = page.locator('.detail-chart[id^="detail-tp-"]');
+    await expect(chart.locator('canvas').first()).toBeVisible();
+    const id = await chart.getAttribute('id');
+    expect(await tooltip(page, id)).toContain('46.3/min');
+  });
+
+  test('the Columns menu hides and shows the Median', async ({ page }) => {
+    await loadRun(page, run());
+    await page.click('.tab-btn[data-tab="samplers"]');
+    const shown = () => page.evaluate(() => {
+      const col = [...document.querySelectorAll('#samplerTable thead th')].findIndex((t) => t.textContent.trim() === 'Median (ms)');
+      return [...document.querySelectorAll('#samplerTable tr')].map((r) => getComputedStyle(r.children[col]).display !== 'none');
+    });
+    await page.click('button:has-text("Columns")');
+    await page.locator('#colMenu label:has-text("Median") input').uncheck();
+    expect(await shown()).toEqual([false, false, false, false, false]);
+    await page.locator('#colMenu label:has-text("Median") input').check();
+    expect(await shown()).toEqual([true, true, true, true, true]);
+  });
+});
+
 // A mean prints as JMeter's Aggregate Report prints it, truncated to whole milliseconds
 // ((long) mean; the Summariser's "Avg:" too). Rounded, about half of all rows read 1 ms
 // above JMeter's: 618.9 showed "619" and the run's 314.95 showed "315".
@@ -181,7 +291,7 @@ test.describe('Mean truncates as the Aggregate Report does', () => {
     await expect(avgCard(page)).toHaveText('314 ms');
     await page.click('.tab-btn[data-tab="samplers"]');
     expect(await means(page)).toEqual({ 'POST /checkout': '618', TOTAL: '314' });
-    expect(await csvLine(page, 'POST /checkout')).toContain('"9.19","618","875"');
+    expect(await csvLine(page, 'POST /checkout')).toContain('"9.19","618","592","875"');
   });
 
   test('and in the exported snapshot', async ({ page }, testInfo) => {
@@ -198,6 +308,6 @@ test.describe('Mean truncates as the Aggregate Report does', () => {
     await expect(avgCard(view)).toHaveText('314 ms');
     await view.click('.tab-btn[data-tab="samplers"]');
     expect(await means(view)).toEqual({ 'POST /checkout': '618', TOTAL: '314' });
-    expect(await csvLine(view, 'POST /checkout')).toContain('"9.19","618","875"');
+    expect(await csvLine(view, 'POST /checkout')).toContain('"9.19","618","592","875"');
   });
 });

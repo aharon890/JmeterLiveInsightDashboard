@@ -170,6 +170,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .stats-table thead th.sorted-asc::after{content:" \25B2";font-size:.7em;color:var(--color-primary)}
 .stats-table thead th.sorted-desc::after{content:" \25BC";font-size:.7em;color:var(--color-primary)}
 .stats-table tbody td{padding:8px 8px;border-bottom:1px solid var(--color-border);white-space:nowrap}
+/* 14 columns beside a long name: with 8px the last one is cut off in a 1280px window */
+#samplerTable tr:not(.detail-row)>*{padding-left:6px;padding-right:6px}
 .stats-table tbody tr:nth-child(even){background:var(--color-bg-row-even)}
 .stats-table tbody tr:hover{background:var(--color-bg-row-hover)}
 .sampler-name-cell{display:flex;align-items:center;gap:4px;max-width:350px}
@@ -320,7 +322,7 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
         <div class="summary-card" id="cardThreads"><div class="card-value" id="valThreads">0</div><div class="card-label">Max Threads</div></div>
         <div class="summary-card" id="cardAvgRT"><div class="card-value" id="valAvgRT">0 ms</div><div class="card-label">Avg Response Time</div><div class="card-trend" id="trendAvgRT"></div></div>
         <div class="summary-card" id="cardP95"><div class="card-value" id="valP95">0 ms</div><div class="card-label">P95</div><div class="card-trend" id="trendP95"></div></div>
-        <div class="summary-card" id="cardThroughput"><div class="card-value" id="valThroughput">0/s</div><div class="card-label">Throughput</div><div class="card-trend" id="trendThroughput"></div></div>
+        <div class="summary-card" id="cardThroughput"><div class="card-value" id="valThroughput">.0/hour</div><div class="card-label">Throughput</div><div class="card-trend" id="trendThroughput"></div></div>
         <div class="summary-card" id="cardTotalErrors"><div class="card-value" id="valTotalErrors">0</div><div class="card-label">Total Errors</div><div class="card-trend" id="trendErrors"></div></div>
     </div>
     <div class="chart-section">
@@ -371,12 +373,12 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
             <table class="stats-table" id="samplerTable">
                 <thead><tr>
                     <th onclick="doSort('name')">Sampler</th><th onclick="doSort('samples')">Samples</th><th onclick="doSort('errors')">Errors</th>
-                    <th onclick="doSort('errorRate')">Error %</th><th onclick="doSort('avg')">Mean (ms)</th><th onclick="doSort('p90')">P90 (ms)</th>
+                    <th onclick="doSort('errorRate')">Error %</th><th onclick="doSort('avg')">Mean (ms)</th><th onclick="doSort('p50')">Median (ms)</th><th onclick="doSort('p90')">P90 (ms)</th>
                     <th onclick="doSort('p95')">P95 (ms)</th><th onclick="doSort('p99')">P99 (ms)</th><th onclick="doSort('min')">Min (ms)</th>
                     <th onclick="doSort('max')">Max (ms)</th><th onclick="doSort('throughput')">Throughput</th>
                     <th onclick="doSort('receivedKBs')">Recv KB/s</th><th onclick="doSort('sentKBs')">Sent KB/s</th>
                 </tr></thead>
-                <tbody id="samplerTableBody"><tr><td colspan="13" class="no-data">Waiting for data...</td></tr></tbody>
+                <tbody id="samplerTableBody"><tr><td colspan="14" class="no-data">Waiting for data...</td></tr></tbody>
             </table>
         </div>
     </div>
@@ -459,7 +461,7 @@ var DS_WEIGHTED={avgResponseTime:1,p50:1,p90:1,p95:1,p99:1,avgConnectTime:1,avgL
 /* ===== Helpers ===== */
 /* Exact, grouped: 12,345 — not 12.3K. A reporter that rounds a count can't be
    checked against JMeter's own report, and 9.1K hides the difference between
-   9,050 and 9,149. Rates keep one decimal, like the Aggregate Report. Always in English,
+   9,050 and 9,149. Always in English,
    as JMeter's report prints them whatever the machine's language: the page is English,
    and a German machine's "1.350" ms reads as one and a third milliseconds. */
 var NF_INT=new Intl.NumberFormat('en-US'),NF_1DP=new Intl.NumberFormat('en-US',{minimumFractionDigits:1,maximumFractionDigits:1}); // toLocaleString builds a formatter per call: 0.6 s per update at 1,000 samplers
@@ -476,6 +478,18 @@ var NF_2DP=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractio
 function fmtCellMs(n){return NF_INT.format(Math.trunc(n||0))}
 function fmtKB(n){return NF_2DP.format(n||0)}
 function fmtMsAxis(n){if(n==null||isNaN(n))return'0';if(n>=60000)return(n/60000).toFixed(1)+'m';if(n>=1000)return(n/1000).toFixed(1)+'s';return Math.round(n)+'ms'}
+/* Throughput, in the words of JMeter's Aggregate Report (RateRenderer "#.0"): per second, below one
+   a second per minute, below one a minute per hour. Always per second, a sampler that runs twice a
+   minute read "0.0/s", as if it never ran. fmtDec is Java's DecimalFormat("#.0"): no thousands
+   comma, no zero before the point, and a number exactly between two last digits goes to the even
+   one (toFixed takes the upper). Times a power of two is exact, so the test for that is too. */
+function fmtDec(n,d){var s=n.toFixed(d);if(n*Math.pow(2,d+1)%2===1){var q=n.toFixed(d+1).slice(0,-1);if(/[02468]$/.test(q))s=q}return s.replace(/^0\./,'.')}
+function fmtRate(n){n=n||0;var u='sec';if(n<1){n*=60;u='min'}if(n<1){n*=60;u='hour'}return fmtDec(n,1)+'/'+u}
+/* The CSV keeps one unit, so its column can be sorted and added up: per second with five decimals, as
+   the Aggregate Report's "Save Table Data" writes it. */
+function fmtRateCSV(n){return fmtDec(n||0,5)}
+/* for the charts whose tooltip is ECharts' own: a line with no point there stays "-" */
+function tipRate(v){return v==null||isNaN(v)?'-':fmtRate(v)}
 function fmtPct(n){if(n==null||isNaN(n))return'0%';return n.toFixed(2)+'%'}
 function fmtDur(ms){var s=Math.floor(ms/1e3),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')}
 function fmtTime(ts){if(S.timeDisplay==='elapsed'&&S.testStartTime){var ms=ts-S.testStartTime;if(ms<0)ms=0;return'+'+fmtDur(ms)}var d=new Date(ts);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0')}
@@ -932,7 +946,7 @@ function refreshCharts(){
     var tpOpts=commonOpts('req/s');tpOpts.grid.right=80;tpOpts.dataZoom[1].right=80;
     tpOpts.yAxis=[{type:'value',name:'req/s',min:0,nameTextStyle:{color:getTheme().textColor,fontSize:11},axisLine:{show:false},axisLabel:{color:getTheme().textColor,fontSize:11},splitLine:{lineStyle:{color:getTheme().splitLineColor}}},{type:'value',name:'threads',min:0,nameTextStyle:{color:getTheme().textColor,fontSize:11},axisLine:{show:false},axisLabel:{color:getTheme().textColor,fontSize:11},splitLine:{show:false}}];
     tpOpts.series=tpSeries;
-    tpOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null){var v=p.seriesName==='Active Threads'?Math.round(p.value[1]):fmtN(p.value[1])+'/s';h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+v+'</span></div>'}});return h};
+    tpOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null){var v=p.seriesName==='Active Threads'?Math.round(p.value[1]):fmtRate(p.value[1]);h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+v+'</span></div>'}});return h};
     S.charts.throughputChart.setOption(tpOpts,true);
     }
 
@@ -1010,7 +1024,7 @@ function updateCards(cum){
     setText('valThreads',cum.maxThreads||0);
     setText('valAvgRT',fmtMs(Math.trunc(cum.avgResponseTime||0)));
     setText('valP95',fmtMs(cum.p95));
-    setText('valThroughput',fmtN(cum.overallThroughput)+'/s');
+    setText('valThroughput',fmtRate(cum.overallThroughput));
     setText('valTotalErrors',fmtN(cum.totalErrors));
     setText('threadInfo',(cum.activeThreads||0)+'/'+(cum.maxThreads||0));
     // Trend indicators (compare to previous cumulative)
@@ -1095,13 +1109,13 @@ function renderSamplerTable(){
     if(!document.getElementById('tab-samplers').classList.contains('active')){S.samplerTableDirty=true;return}
     S.samplerTableDirty=false;
     var tbody=document.getElementById('samplerTableBody'),stats=S.samplerStats,names=Object.keys(stats);
-    if(!names.length){tbody.innerHTML='<tr><td colspan="13" class="no-data">Waiting for data...</td></tr>';return}
+    if(!names.length){tbody.innerHTML='<tr><td colspan="14" class="no-data">Waiting for data...</td></tr>';return}
     var search=(document.getElementById('samplerSearch').value||'').toLowerCase();
     names.sort((a,b)=>{var sa=stats[a],sb=stats[b],va,vb;switch(S.sortCol){
         case'name':va=a.toLowerCase();vb=b.toLowerCase();return S.sortAsc?va.localeCompare(vb):vb.localeCompare(va);
         case'samples':va=sa.samples||0;vb=sb.samples||0;break;case'errors':va=sa.errors||0;vb=sb.errors||0;break;
         case'errorRate':va=sa.errorRate||0;vb=sb.errorRate||0;break;case'avg':va=sa.avgResponseTime||0;vb=sb.avgResponseTime||0;break;
-        case'p90':va=sa.p90||0;vb=sb.p90||0;break;case'p95':va=sa.p95||0;vb=sb.p95||0;break;case'p99':va=sa.p99||0;vb=sb.p99||0;break;
+        case'p50':va=sa.p50||0;vb=sb.p50||0;break;case'p90':va=sa.p90||0;vb=sb.p90||0;break;case'p95':va=sa.p95||0;vb=sb.p95||0;break;case'p99':va=sa.p99||0;vb=sb.p99||0;break;
         case'min':va=sa.minResponseTime||0;vb=sb.minResponseTime||0;break;case'max':va=sa.maxResponseTime||0;vb=sb.maxResponseTime||0;break;
         case'throughput':va=sa.throughput||0;vb=sb.throughput||0;break;
         case'receivedKBs':va=sa.receivedKBs||0;vb=sb.receivedKBs||0;break;
@@ -1112,13 +1126,13 @@ function renderSamplerTable(){
     // per-sampler percentiles is not a percentile
     var c=S.cumulative||{};
     var tS=c.totalSamples||0,tE=c.totalErrors||0,tER=c.overallErrorRate||0,tAvg=c.avgResponseTime||0,
-        aP90=c.p90||0,aP95=c.p95||0,aP99=c.p99||0,tMin=c.minResponseTime||0,tMax=c.maxResponseTime||0,
+        aP50=c.p50||0,aP90=c.p90||0,aP95=c.p95||0,aP99=c.p99||0,tMin=c.minResponseTime||0,tMax=c.maxResponseTime||0,
         tTP=c.overallThroughput||0,tRKB=c.receivedKBs||0,tSKB=c.sentKBs||0;
     var hc=S.hiddenCols,hs=function(k){return hc[k]?' style="display:none"':''};
     var html='<tr class="total-sampler-row"><td><div class="sampler-name-cell"><span class="sampler-name-text" style="font-weight:700">\u03A3 Total</span></div></td>'+
         '<td'+hs('samples')+'>'+fmtN(tS)+'</td><td'+hs('errors')+'>'+fmtN(tE)+'</td><td'+hs('errorRate')+' class="'+(tER>0?'cell-error':'')+'">'+fmtPct(tER)+'</td>'+
-        '<td'+hs('avg')+'>'+fmtCellMs(tAvg)+'</td><td'+hs('p90')+'>'+fmtCellMs(aP90)+'</td><td'+hs('p95')+'>'+fmtCellMs(aP95)+'</td><td'+hs('p99')+'>'+fmtCellMs(aP99)+'</td>'+
-        '<td'+hs('min')+'>'+fmtCellMs(tMin)+'</td><td'+hs('max')+'>'+fmtCellMs(tMax)+'</td><td'+hs('throughput')+'>'+fmtN(tTP)+'/s</td>'+
+        '<td'+hs('avg')+'>'+fmtCellMs(tAvg)+'</td><td'+hs('p50')+'>'+fmtCellMs(aP50)+'</td><td'+hs('p90')+'>'+fmtCellMs(aP90)+'</td><td'+hs('p95')+'>'+fmtCellMs(aP95)+'</td><td'+hs('p99')+'>'+fmtCellMs(aP99)+'</td>'+
+        '<td'+hs('min')+'>'+fmtCellMs(tMin)+'</td><td'+hs('max')+'>'+fmtCellMs(tMax)+'</td><td'+hs('throughput')+'>'+fmtRate(tTP)+'</td>'+
         '<td'+hs('receivedKBs')+'>'+fmtKB(tRKB)+'</td><td'+hs('sentKBs')+'>'+fmtKB(tSKB)+'</td></tr>';
     names.forEach(name=>{
         if(search&&!name.toLowerCase().includes(search))return;
@@ -1132,8 +1146,8 @@ function renderSamplerTable(){
             '<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+getColor(name,S.knownSamplers.indexOf(name))+';margin-right:4px;flex-shrink:0"></span>'+
             '<span class="sampler-name-text" title="'+escH(name)+(isChild?' (child of '+escH(S.hierarchy[name])+')':'')+'">'+escH(name)+'</span></div></td>'+
             '<td'+hs('samples')+'>'+fmtN(s.samples||0)+'</td><td'+hs('errors')+'>'+fmtN(s.errors||0)+'</td><td'+hs('errorRate')+' class="'+(er>0?'cell-error':'')+'">'+fmtPct(er)+'</td>'+
-            '<td'+hs('avg')+'>'+fmtCellMs(s.avgResponseTime)+'</td><td'+hs('p90')+'>'+fmtCellMs(s.p90)+'</td><td'+hs('p95')+'>'+fmtCellMs(s.p95)+'</td><td'+hs('p99')+'>'+fmtCellMs(s.p99)+'</td>'+
-            '<td'+hs('min')+'>'+fmtCellMs(s.minResponseTime)+'</td><td'+hs('max')+'>'+fmtCellMs(s.maxResponseTime)+'</td><td'+hs('throughput')+'>'+fmtN(s.throughput)+'/s</td>'+
+            '<td'+hs('avg')+'>'+fmtCellMs(s.avgResponseTime)+'</td><td'+hs('p50')+'>'+fmtCellMs(s.p50)+'</td><td'+hs('p90')+'>'+fmtCellMs(s.p90)+'</td><td'+hs('p95')+'>'+fmtCellMs(s.p95)+'</td><td'+hs('p99')+'>'+fmtCellMs(s.p99)+'</td>'+
+            '<td'+hs('min')+'>'+fmtCellMs(s.minResponseTime)+'</td><td'+hs('max')+'>'+fmtCellMs(s.maxResponseTime)+'</td><td'+hs('throughput')+'>'+fmtRate(s.throughput)+'</td>'+
             '<td'+hs('receivedKBs')+'>'+fmtKB(s.receivedKBs)+'</td><td'+hs('sentKBs')+'>'+fmtKB(s.sentKBs)+'</td></tr>';
     });
     tbody.innerHTML=html;
@@ -1213,7 +1227,7 @@ function initDetailCharts(name){
     var w=S.samplerSamples[name]||[];
     var el1=document.getElementById('detail-rt-'+h);if(el1){initMini(el1,'detail-rt-'+h,{...baseOpts,yAxis:{type:'value',min:0,minInterval:1,axisLabel:{color:theme.textColor,fontSize:9,formatter:fmtMsAxis},splitLine:{lineStyle:{color:theme.splitLineColor}}},series:[{type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},data:downsample(times,S.samplers[name]?.[S.selectedMetric]||[],S.selectedMetric,w,minuteOf(name,S.selectedMetric)),itemStyle:{color:col}}]})}
     // TP
-    var el2=document.getElementById('detail-tp-'+h);if(el2){initMini(el2,'detail-tp-'+h,{...baseOpts,yAxis:{type:'value',min:0,axisLabel:{color:theme.textColor,fontSize:9},splitLine:{lineStyle:{color:theme.splitLineColor}}},series:[{type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},data:downsample(times,S.samplers[name]?.throughput||[],'throughput',null,minuteOf(name,'throughput')),itemStyle:{color:col}}]})}
+    var el2=document.getElementById('detail-tp-'+h);if(el2){initMini(el2,'detail-tp-'+h,{...baseOpts,yAxis:{type:'value',min:0,axisLabel:{color:theme.textColor,fontSize:9},splitLine:{lineStyle:{color:theme.splitLineColor}}},series:[{type:'line',tooltip:{valueFormatter:tipRate},symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},data:downsample(times,S.samplers[name]?.throughput||[],'throughput',null,minuteOf(name,'throughput')),itemStyle:{color:col}}]})}
     // ER
     var el3=document.getElementById('detail-er-'+h);if(el3){initMini(el3,'detail-er-'+h,{...baseOpts,yAxis:{type:'value',min:0,axisLabel:{color:theme.textColor,fontSize:9},splitLine:{lineStyle:{color:theme.splitLineColor}}},series:[{type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},areaStyle:{opacity:.15},data:downsample(times,S.samplers[name]?.errorRate||[],'errorRate',w,minuteOf(name,'errorRate')),itemStyle:{color:col}}]})}
 }
@@ -1369,7 +1383,7 @@ function saveChartOrder(){var container=document.getElementById('timelineContent
 function restoreChartOrder(){try{var order=JSON.parse(localStorage.getItem('ld_chartOrder'));if(!order)return;var container=document.getElementById('timelineContent');if(!container)return;order.forEach(id=>{var el=container.querySelector('[data-chart-id="'+id+'"]');if(el)container.appendChild(el)})}catch(e){}}
 
 /* ===== Column Visibility ===== */
-var COL_DEFS=[{key:'samples',label:'Samples'},{key:'errors',label:'Errors'},{key:'errorRate',label:'Error %'},{key:'avg',label:'Mean'},{key:'p90',label:'P90'},{key:'p95',label:'P95'},{key:'p99',label:'P99'},{key:'min',label:'Min'},{key:'max',label:'Max'},{key:'throughput',label:'Throughput'},{key:'receivedKBs',label:'Recv KB/s'},{key:'sentKBs',label:'Sent KB/s'}];
+var COL_DEFS=[{key:'samples',label:'Samples'},{key:'errors',label:'Errors'},{key:'errorRate',label:'Error %'},{key:'avg',label:'Mean'},{key:'p50',label:'Median'},{key:'p90',label:'P90'},{key:'p95',label:'P95'},{key:'p99',label:'P99'},{key:'min',label:'Min'},{key:'max',label:'Max'},{key:'throughput',label:'Throughput'},{key:'receivedKBs',label:'Recv KB/s'},{key:'sentKBs',label:'Sent KB/s'}];
 function toggleColMenu(){var m=document.getElementById('colMenu');if(m.style.display==='none'){m.style.display='block';m.innerHTML='';COL_DEFS.forEach(c=>{var lbl=document.createElement('label');lbl.style.cssText='display:flex;align-items:center;gap:6px;font-size:.75rem;padding:2px 0;cursor:pointer';var cb=document.createElement('input');cb.type='checkbox';cb.checked=!S.hiddenCols[c.key];cb.addEventListener('change',()=>{if(cb.checked)delete S.hiddenCols[c.key];else S.hiddenCols[c.key]=true;localStorage.setItem('ld_hiddenCols',JSON.stringify(S.hiddenCols));applyColVisibility();renderSamplerTable()});lbl.appendChild(cb);lbl.appendChild(document.createTextNode(c.label));m.appendChild(lbl)});setTimeout(()=>{document.addEventListener('click',function h(e){if(!m.contains(e.target)&&!e.target.textContent.includes('Columns')){m.style.display='none';document.removeEventListener('click',h)}})},10)}else m.style.display='none'}
 function applyColVisibility(){var ths=document.querySelectorAll('#samplerTable thead th');ths.forEach((th,i)=>{if(i===0)return;var key=COL_DEFS[i-1]?.key;if(key)th.style.display=S.hiddenCols[key]?'none':''})}
 
@@ -1415,8 +1429,8 @@ function copySummary(b){
 function exportTableCSV(type){
     var rows=[],ts=new Date().toISOString().replace(/[:.]/g,'-').substring(0,19);
     if(type==='sampler'){
-        rows.push(['Sampler','Samples','Errors','Error %','Mean (ms)','P90 (ms)','P95 (ms)','P99 (ms)','Min (ms)','Max (ms)','Throughput','Recv KB/s','Sent KB/s']);
-        Object.keys(S.samplerStats).sort().forEach(n=>{var s=S.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),(s.throughput||0).toFixed(1),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])});
+        rows.push(['Sampler','Samples','Errors','Error %','Mean (ms)','Median (ms)','P90 (ms)','P95 (ms)','P99 (ms)','Min (ms)','Max (ms)','Throughput','Recv KB/s','Sent KB/s']);
+        Object.keys(S.samplerStats).sort().forEach(n=>{var s=S.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0),Math.round(s.p50||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),fmtRateCSV(s.throughput),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])});
     }else{
         rows.push(['Time','Sampler','Code','Message','URL']);
         S.recentErrors.forEach(e=>{rows.push([new Date(e.timestamp).toISOString(),e.sampler||'',e.responseCode||'',e.responseMessage||'',e.requestUrl||''])});
@@ -1571,7 +1585,7 @@ ${slaBadge}${apdexBadge}
 <button class="footer-btn" onclick="exportCSV('sampler')" style="font-size:.75rem;padding:4px 12px">Export CSV</button>
 <button class="footer-btn" onclick="copySummary()" style="font-size:.75rem;padding:4px 12px">Copy Summary</button></div>
 <div style="overflow-x:auto"><table class="stats-table" id="samplerTable"><thead><tr>
-<th onclick="doSort('name')">Sampler</th><th onclick="doSort('samples')">Samples</th><th onclick="doSort('errors')">Errors</th><th onclick="doSort('errorRate')">Error %</th><th onclick="doSort('avg')">Mean (ms)</th><th onclick="doSort('p90')">P90 (ms)</th><th onclick="doSort('p95')">P95 (ms)</th><th onclick="doSort('p99')">P99 (ms)</th><th onclick="doSort('min')">Min (ms)</th><th onclick="doSort('max')">Max (ms)</th><th onclick="doSort('throughput')">Throughput</th><th onclick="doSort('receivedKBs')">Recv KB/s</th><th onclick="doSort('sentKBs')">Sent KB/s</th>
+<th onclick="doSort('name')">Sampler</th><th onclick="doSort('samples')">Samples</th><th onclick="doSort('errors')">Errors</th><th onclick="doSort('errorRate')">Error %</th><th onclick="doSort('avg')">Mean (ms)</th><th onclick="doSort('p50')">Median (ms)</th><th onclick="doSort('p90')">P90 (ms)</th><th onclick="doSort('p95')">P95 (ms)</th><th onclick="doSort('p99')">P99 (ms)</th><th onclick="doSort('min')">Min (ms)</th><th onclick="doSort('max')">Max (ms)</th><th onclick="doSort('throughput')">Throughput</th><th onclick="doSort('receivedKBs')">Recv KB/s</th><th onclick="doSort('sentKBs')">Sent KB/s</th>
 </tr></thead><tbody id="samplerTableBody"></tbody></table></div></div></div></div>
 <div class="tab-pane" id="tab-errors"><div class="content">
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
@@ -1596,6 +1610,11 @@ function fN(n){if(n==null||isNaN(n))return'0';return Number.isInteger(n)?NF_INT.
 var NF_2DP=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 function fCellMs(n){return NF_INT.format(Math.trunc(n||0))}
 function fKB(n){return NF_2DP.format(n||0)}
+/* the page's own functions, not copies of them */
+${fmtDec}
+${fmtRate}
+${fmtRateCSV}
+${tipRate}
 function fMs(n){if(n==null||isNaN(n))return'0 ms';if(n>=60000)return(n/60000).toFixed(1)+' min';if(n>=1e3)return(n/1e3).toFixed(1)+' s';return Math.round(n)+' ms'}
 function fMsAxis(v){if(v>=1e3)return(v/1e3).toFixed(1)+'s';return v+'ms'}
 function fPct(n){if(n==null||isNaN(n))return'0%';return n.toFixed(2)+'%'}
@@ -1647,6 +1666,7 @@ var series=[];names.forEach(function(n){var data=D.samplers[n]?.throughput||[];s
 // Total throughput — exact per-bucket overall value captured from the server
 if(names.length>1){var tdRaw=D.overall.throughput||[];
 series.push({name:'\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness+1,type:'dashed'},data:ts.map(function(t,j){return[t,tdRaw[j]]}),itemStyle:{color:TOTAL_COLOR},yAxisIndex:0,z:10})}
+series.forEach(function(s){s.tooltip={valueFormatter:tipRate}});
 series.push({name:'Active Threads',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:1,type:'dashed',color:'#91cc75'},data:ts.map(function(t,i){return[t,(D.overall.activeThreads||[])[i]]}),itemStyle:{color:'#91cc75'},yAxisIndex:1});
 var opts=commonOpts('req/s');opts.grid.right=80;opts.dataZoom[1].right=80;
 opts.yAxis=[{type:'value',name:'req/s',min:0,nameTextStyle:{color:th.text,fontSize:11},axisLine:{show:false},axisLabel:{color:th.text,fontSize:11},splitLine:{lineStyle:{color:th.split}}},{type:'value',name:'threads',min:0,nameTextStyle:{color:th.text,fontSize:11},axisLine:{show:false},axisLabel:{color:th.text,fontSize:11},splitLine:{show:false}}];
@@ -1734,7 +1754,7 @@ document.getElementById('summaryCards').innerHTML=
 '<div class="summary-card"><div class="card-value">'+(maxTh||0)+'</div><div class="card-label">Max Threads</div></div>'+
 '<div class="summary-card"><div class="card-value">'+fMs(Math.trunc(tAvg))+'</div><div class="card-label">Avg Response Time</div></div>'+
 '<div class="summary-card"><div class="card-value">'+fMs(p95)+'</div><div class="card-label">P95</div></div>'+
-'<div class="summary-card"><div class="card-value">'+fN(tTP)+'/s</div><div class="card-label">Throughput</div></div>'+
+'<div class="summary-card"><div class="card-value">'+fmtRate(tTP)+'</div><div class="card-label">Throughput</div></div>'+
 '<div class="summary-card"><div class="card-value">'+fN(tE)+'</div><div class="card-label">Total Errors</div></div></div>'}
 
 /* ===== Sampler Table ===== */
@@ -1742,19 +1762,19 @@ function renderTable(){
 var stats=D.samplerStats,filter=(document.getElementById('samplerSearch')||{}).value||'';
 filter=filter.toLowerCase();
 var names=Object.keys(stats).filter(function(n){return!filter||n.toLowerCase().indexOf(filter)>=0});
-var getVal=function(n,col){var s=stats[n];switch(col){case'name':return n;case'samples':return s.samples||0;case'errors':return s.errors||0;case'errorRate':return s.errorRate||0;case'avg':return s.avgResponseTime||0;case'p90':return s.p90||0;case'p95':return s.p95||0;case'p99':return s.p99||0;case'min':return s.minResponseTime||0;case'max':return s.maxResponseTime||0;case'throughput':return s.throughput||0;case'receivedKBs':return s.receivedKBs||0;case'sentKBs':return s.sentKBs||0;default:return n}};
+var getVal=function(n,col){var s=stats[n];switch(col){case'name':return n;case'samples':return s.samples||0;case'errors':return s.errors||0;case'errorRate':return s.errorRate||0;case'avg':return s.avgResponseTime||0;case'p50':return s.p50||0;case'p90':return s.p90||0;case'p95':return s.p95||0;case'p99':return s.p99||0;case'min':return s.minResponseTime||0;case'max':return s.maxResponseTime||0;case'throughput':return s.throughput||0;case'receivedKBs':return s.receivedKBs||0;case'sentKBs':return s.sentKBs||0;default:return n}};
 names.sort(function(a,b){var va=getVal(a,sortCol),vb=getVal(b,sortCol);if(typeof va==='string')return sortAsc?va.localeCompare(vb):vb.localeCompare(va);return sortAsc?va-vb:vb-va});
 var c=D.cumulative||{};
 var tS=c.totalSamples||0,tE=c.totalErrors||0,tER=c.overallErrorRate||0,tAvg=c.avgResponseTime||0;
 var h='<tr class="total-sampler-row"><td><div class="sampler-name-cell"><span class="sampler-name-text" style="font-weight:700">\\u03A3 Total</span></div></td>'+
 '<td>'+fN(tS)+'</td><td>'+fN(tE)+'</td><td class="'+(tER>0?'cell-error':'')+'">'+fPct(tER)+'</td>'+
-'<td>'+fCellMs(tAvg)+'</td><td>'+fCellMs(c.p90)+'</td><td>'+fCellMs(c.p95)+'</td><td>'+fCellMs(c.p99)+'</td>'+
-'<td>'+fCellMs(c.minResponseTime)+'</td><td>'+fCellMs(c.maxResponseTime)+'</td><td>'+fN(c.overallThroughput||0)+'/s</td><td>'+fKB(c.receivedKBs)+'</td><td>'+fKB(c.sentKBs)+'</td></tr>';
+'<td>'+fCellMs(tAvg)+'</td><td>'+fCellMs(c.p50)+'</td><td>'+fCellMs(c.p90)+'</td><td>'+fCellMs(c.p95)+'</td><td>'+fCellMs(c.p99)+'</td>'+
+'<td>'+fCellMs(c.minResponseTime)+'</td><td>'+fCellMs(c.maxResponseTime)+'</td><td>'+fmtRate(c.overallThroughput)+'</td><td>'+fKB(c.receivedKBs)+'</td><td>'+fKB(c.sentKBs)+'</td></tr>';
 names.forEach(function(n){var s=stats[n],er=s.errorRate||0;var isChild=!!D.hierarchy[n],indent=isChild?'padding-left:24px':'';
 h+='<tr><td><div class="sampler-name-cell" style="'+indent+'"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+gc(n,D.knownSamplers.indexOf(n))+';margin-right:4px;flex-shrink:0"></span><span class="sampler-name-text" title="'+eH(n)+(isChild?' (child of '+eH(D.hierarchy[n])+')':'')+'">'+eH(n)+'</span></div></td>'+
 '<td>'+fN(s.samples||0)+'</td><td>'+fN(s.errors||0)+'</td><td class="'+(er>0?'cell-error':'')+'">'+fPct(er)+'</td>'+
-'<td>'+fCellMs(s.avgResponseTime)+'</td><td>'+fCellMs(s.p90)+'</td><td>'+fCellMs(s.p95)+'</td><td>'+fCellMs(s.p99)+'</td>'+
-'<td>'+fCellMs(s.minResponseTime)+'</td><td>'+fCellMs(s.maxResponseTime)+'</td><td>'+fN(s.throughput)+'/s</td><td>'+fKB(s.receivedKBs)+'</td><td>'+fKB(s.sentKBs)+'</td></tr>'});
+'<td>'+fCellMs(s.avgResponseTime)+'</td><td>'+fCellMs(s.p50)+'</td><td>'+fCellMs(s.p90)+'</td><td>'+fCellMs(s.p95)+'</td><td>'+fCellMs(s.p99)+'</td>'+
+'<td>'+fCellMs(s.minResponseTime)+'</td><td>'+fCellMs(s.maxResponseTime)+'</td><td>'+fmtRate(s.throughput)+'</td><td>'+fKB(s.receivedKBs)+'</td><td>'+fKB(s.sentKBs)+'</td></tr>'});
 document.getElementById('samplerTableBody').innerHTML=h}
 
 function doSort(col){if(sortCol===col)sortAsc=!sortAsc;else{sortCol=col;sortAsc=col==='name'}renderTable()}
@@ -1771,8 +1791,8 @@ document.getElementById('errorTableBody').innerHTML=h}
 function exportCSV(type){
 var rows=[],ts=new Date().toISOString().replace(/[:.]/g,'-').substring(0,19);
 if(type==='sampler'){
-rows.push(['Sampler','Samples','Errors','Error %','Mean (ms)','P90 (ms)','P95 (ms)','P99 (ms)','Min (ms)','Max (ms)','Throughput','Recv KB/s','Sent KB/s']);
-Object.keys(D.samplerStats).sort().forEach(function(n){var s=D.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),(s.throughput||0).toFixed(1),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])})}
+rows.push(['Sampler','Samples','Errors','Error %','Mean (ms)','Median (ms)','P90 (ms)','P95 (ms)','P99 (ms)','Min (ms)','Max (ms)','Throughput','Recv KB/s','Sent KB/s']);
+Object.keys(D.samplerStats).sort().forEach(function(n){var s=D.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0),Math.round(s.p50||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),fmtRateCSV(s.throughput),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])})}
 else{rows.push(['Time','Sampler','Code','Message','URL']);
 D.recentErrors.forEach(function(e){rows.push([new Date(e.timestamp).toISOString(),e.sampler||'',e.responseCode||'',e.responseMessage||'',e.requestUrl||''])})}
 var csv=rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(',')}).join('\\n');

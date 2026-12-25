@@ -74,14 +74,15 @@ Two CSV export buttons are available:
 
 - **Location:** Samplers tab toolbar
 - **Filename:** `live-samplers_<timestamp>.csv` (`snapshot-samplers_<timestamp>.csv` from a snapshot)
-- **Columns:** All 13 columns (Sampler, Samples, Errors, Error %, Mean, P90, P95, P99, Min, Max, Throughput, Recv KB/s, Sent KB/s)
+- **Columns:** All 14 columns (Sampler, Samples, Errors, Error %, Mean, Median, P90, P95, P99, Min, Max, Throughput, Recv KB/s, Sent KB/s)
+- **Throughput:** always per second, with five decimals and without a unit, as JMeter's Aggregate Report saves its table
 - **Scope:** All samplers including hidden rows and columns. The Σ Total row is not included
 
 ### Error Details CSV
 
 - **Location:** Errors tab toolbar
 - **Filename:** `live-errors_<timestamp>.csv` (`snapshot-errors_<timestamp>.csv` from a snapshot)
-- **Columns:** 5 columns (Time, Sampler, Code, Message, URL)
+- **Columns:** 5 columns (Time, Sampler, Code, Message, URL). Time is the start of the failed sample, in UTC
 - **Scope:** The error records the server keeps: the latest `live.dashboard.error.samples.max` (default 100), including those past the 50 the table shows
 
 ### CSV Format

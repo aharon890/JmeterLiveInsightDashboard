@@ -55,7 +55,7 @@ Eight cards arranged in a 4x2 grid, each updating in real-time from cumulative s
 | Max Threads | Peak concurrent thread count |
 | Avg Response Time | Mean response time in ms/s/min |
 | P95 | The exact 95th percentile of all samples (the Aggregate Report's TOTAL row) |
-| Throughput | Overall requests per second |
+| Throughput | Overall request rate, in the units and format of JMeter's Aggregate Report: "49.8/sec", "46.3/min", ".5/hour" |
 | Total Errors | Running error count |
 
 **Duration and Throughput calculation:** Throughput divides by the time from the first sample's start to the last sample's end, as JMeter's Aggregate Report does. Duration counts from the first sample: up to now while the test runs, and to the last sample's end once it has ended.
@@ -119,12 +119,13 @@ Full table with the following columns:
 | Errors | Total error count |
 | Error % | Error rate as percentage |
 | Mean (ms) | Average response time |
+| Median (ms) | 50th percentile response time |
 | P90 (ms) | 90th percentile response time |
 | P95 (ms) | 95th percentile response time |
 | P99 (ms) | 99th percentile response time |
 | Min (ms) | Minimum response time |
 | Max (ms) | Maximum response time |
-| Throughput | Requests per second |
+| Throughput | Request rate as JMeter's Aggregate Report writes it: per second, per minute below 1 a second, per hour below 1 a minute |
 | Recv KB/s | Received kilobytes per second |
 | Sent KB/s | Sent kilobytes per second |
 
@@ -141,7 +142,7 @@ A "Columns" dropdown with checkboxes for each data column. Hidden columns are re
 
 ### Sigma Total Row
 A synthetic aggregate row pinned at the top of the table with bold styling:
-- **Exact, not derived from the rows:** every value is the server's cumulative statistic over all top-level samples, as JMeter's Aggregate Report computes its TOTAL row. Mean, P90, P95 and P99 are over all samples (averaging the samplers' percentiles would not give a percentile), throughput and KB/s divide by the run's duration, and transaction children are not counted twice.
+- **Exact, not derived from the rows:** every value is the server's cumulative statistic over all top-level samples, as JMeter's Aggregate Report computes its TOTAL row. Mean, Median, P90, P95 and P99 are over all samples (averaging the samplers' percentiles would not give a percentile), throughput and KB/s divide by the run's duration, and transaction children are not counted twice.
 
 ### SLA Badges
 Each sampler row shows an inline SLA badge:
@@ -193,6 +194,7 @@ Two charts displayed side by side:
 
 ### Error Details Table
 A table of individual error records with columns: Time, Sampler, Code, Message, URL.
+- **Time** -- the failed sample's own start, as in JMeter's results file (a transaction's failed step has its own); newest first
 - **Error count** displayed in both the section header and the Errors tab label (e.g., "Errors (42)")
 - **Error code badges** -- colored badges for response codes
 - **Sampler name truncation** -- names capped at 250px with hover tooltip
@@ -338,7 +340,7 @@ Score from 0 to 1, displayed as a badge in the header, color-coded:
 - > 0.70 = amber (Fair)
 - <= 0.70 = red (Poor/Unacceptable)
 
-**Configuration:** set JMeter's two report properties (in `user.properties` or with `-J`) and the report and the dashboard both use them. `-Jlive.dashboard.apdex.threshold=300` overrides T for the dashboard only.
+**Configuration:** set JMeter's two report properties (in `user.properties` or with `-J`) and the report and the dashboard both use them. `-Jlive.dashboard.apdex.threshold=300` overrides T for the dashboard only. A T above F is refused with a warning in `jmeter.log` that names both settings, and JMeter's own two thresholds are used.
 
 ---
 
@@ -465,7 +467,7 @@ Downloads a self-contained HTML file with all current dashboard data embedded as
 
 ### CSV Export
 Two CSV export buttons:
-- **Sampler Statistics CSV** -- exports all samplers with 13 columns (header row + data rows); the Σ Total row is not included
+- **Sampler Statistics CSV** -- exports all samplers with 14 columns (header row + data rows); the Σ Total row is not included. Throughput is per second with five decimals, as the Aggregate Report saves its table
 - **Error Details CSV** -- exports the error records the server keeps (up to `live.dashboard.error.samples.max`, default 100) with 5 columns (Time, Sampler, Code, Message, URL)
 
 CSV files use UTF-8 encoding with quoted fields and escaped double quotes.
@@ -533,7 +535,7 @@ See [Configuration](Tutorial/10-Configuration.md) for the full precedence rules.
 |----------|---------|-------------|
 | `live.dashboard.sla.default.p95` | `-1` | P95 threshold in ms (-1 = disabled) |
 | `live.dashboard.sla.default.errorRate` | `-1` | Error rate threshold as % (-1 = disabled) |
-| `live.dashboard.apdex.threshold` | JMeter's `apdex_satisfied_threshold` (`500`) | Apdex T in milliseconds. F is always JMeter's `jmeter.reportgenerator.apdex_tolerated_threshold` (`1500`) |
+| `live.dashboard.apdex.threshold` | JMeter's `apdex_satisfied_threshold` (`500`) | Apdex T in milliseconds. F is always JMeter's `jmeter.reportgenerator.apdex_tolerated_threshold` (`1500`). A T above F is refused with a warning |
 
 ### Error Sampling
 

@@ -140,7 +140,6 @@ export const L3C_DEF = {
 // Documented differences: a failing line that matches is marked with its finding or candidate. `expect(ctx)`
 // says whether the run should show it, so a difference that is gone fails (take it out of the list).
 export const KNOWN = [
-  { checkId: id(77), when: (l) => /tooltip rows, whole rates$/.test(l.where), known: 'F-122 (#151)', why: 'a whole throughput prints without its decimal, "50/s" for "50.0/s"', expect: () => true },
   // The tooltip's Active Threads row is Math.round of the period's mean: 2 for 2.47 (M-LID-DISPLAY-02). Every run with
   // a ramp shows it at 30s and 1m.
   { checkId: id(78), known: 'C-0172', why: "the tooltip's Active Threads row rounds the mean to a whole thread", expect: () => true },
@@ -171,7 +170,7 @@ export const PAGE_FAULTS = {
   'error-sla-line-missing': ['no SLA line on the Error Rate chart', [['if(S.slaConfig.errorRate){erSeries.length&&', 'if(false&&S.slaConfig.errorRate){erSeries.length&&']], [73], (ctx) => ctx.sla.errorRate > 0],
   'elapsed-one-second-ahead': ['Elapsed labels one second ahead', [['var ms=ts-S.testStartTime;if(ms<0)ms=0;return\'+\'+fmtDur(ms)}', 'var ms=ts-S.testStartTime+1000;if(ms<0)ms=0;return\'+\'+fmtDur(ms)}']], [76, 81]],
   'clock-in-utc': ['Clock labels in UTC, not the browser\'s zone', [["return'+'+fmtDur(ms)}var d=new Date(ts);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')", "return'+'+fmtDur(ms)}var d=new Date(ts);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')"]], [76, 80]],
-  'throughput-tooltip-no-unit': ['the throughput tooltip without "/s"', [["fmtN(p.value[1])+'/s';h+=", 'fmtN(p.value[1]);h+=']], [77]],
+  'throughput-tooltip-no-unit': ['the throughput tooltip without its unit', [["fmtRate(p.value[1]);h+=", "fmtRate(p.value[1]).split('/')[0];h+="]], [77]],
   'minute-percentile-averaged': ['at 1m the percentiles are the averaged 2 s values, not the closed minute\'s', [['if(usePct&&!cut){var e=ov(k);if(e!==undefined)val=e}', '']], [62, 63]],
   'legend-cut-at-20': ['legend names cut at 20 characters', [["function truncLegend(n){return n.length>30?n.substring(0,27)+'...':n}", "function truncLegend(n){return n.length>20?n.substring(0,17)+'...':n}"]], [79]],
   'summary-drops-first-point': ['the Summary chart drops its first point', [["if(shown('summaryRTChart'))S.charts.summaryRTChart.setOption(rtOpts,true);", "if(shown('summaryRTChart'))S.charts.summaryRTChart.setOption(Object.assign({},rtOpts,{series:rtOpts.series.map(s=>Object.assign({},s,{data:s.data.slice(1)}))}),true);"]], [63]],
@@ -669,7 +668,7 @@ function judgeReads(reads, ctx) {
     }
     // tooltip rows
     const kindOf = (name) => (lineOf(v.chart, name) || {}).kind;
-    const badT = []; let rowsSeen = 0; const thr = []; const whole = [];
+    const badT = []; let rowsSeen = 0; const thr = [];
     for (const t of r.tips) {
       if (t.none) { badT.push(`no tooltip at point ${t.i}`); continue; }
       const expRows = [];
@@ -688,13 +687,10 @@ function judgeReads(reads, ctx) {
         if (e.kind === 'threads') { thr.push({ x: t.x, w: e.w, got: got ? got.value : null, texts: e.texts }); continue; }
         rowsSeen++;
         if (!got) badT.push(`${hms(t.x)}: no row '${e.name}'`);
-        else if (e.kind === 'rate' && Number.isInteger(e.w) && got.value === e.w.toLocaleString('en-US') + '/s') whole.push(`${hms(t.x)} '${e.name}': ${got.value}, want ${e.texts[0]}`);
         else if (!e.texts.includes(got.value)) badT.push(`${hms(t.x)} '${e.name}': ${got.value}, want ${e.texts.join(' or ')}`);
       }
     }
     chk(77, W(at + ': tooltip rows'), `${rowsSeen} rows at ${r.tips.length} points, each the line's value in its documented format`, badT.length ? `${badT.length} differ: ${badT.slice(0, 3).join('; ')}` : `${rowsSeen} rows as documented`, rowsSeen ? badT.length === 0 : null, ORACLE + ', in the documented formats', { evidence });
-    // A whole rate printed without its decimal is the known F-122; kept on its own line so it cannot hide another difference.
-    if (whole.length) chk(77, W(at + ': tooltip rows, whole rates'), `${whole.length} whole rates with one decimal ("N.0/s")`, whole.slice(0, 3).join('; '), false, 'docs/Tutorial/02-Summary-Tab.md, 04-Samplers-Tab.md: throughput with one decimal', { evidence });
     if (thr.length) {
       const bad = thr.filter((x) => !x.texts.includes(x.got));
       chk(78, W(at + ': tooltip row Active Threads'), thr.map((x) => x.texts[0]).join(', '), thr.map((x) => x.got).join(', '), bad.length === 0, ORACLE + '; FEATURES "Hover tooltips -- exact values"', { evidence });

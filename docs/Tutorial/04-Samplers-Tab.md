@@ -6,7 +6,7 @@ Detailed per-sampler statistics table with sorting, filtering, column control, a
 
 ## Statistics Table
 
-### Columns (13 total)
+### Columns (14 total)
 
 | Column | Description | Format |
 |--------|-------------|--------|
@@ -15,12 +15,13 @@ Detailed per-sampler statistics table with sorting, filtering, column control, a
 | **Errors** | Failed request count | Integer |
 | **Error %** | Error rate | Percentage (e.g., "4.05%") |
 | **Mean (ms)** | Average response time | Whole ms with comma separator (e.g., "1,077"), truncated as JMeter's Aggregate Report shows it |
+| **Median (ms)** | 50th percentile: half of the requests were at least this fast | Whole ms with comma separator |
 | **P90 (ms)** | 90th percentile | Whole ms with comma separator |
 | **P95 (ms)** | 95th percentile | Whole ms with comma separator |
 | **P99 (ms)** | 99th percentile | Whole ms with comma separator |
 | **Min (ms)** | Minimum response time | Whole ms with comma separator |
 | **Max (ms)** | Maximum response time | Whole ms with comma separator |
-| **Throughput** | Requests per second | One decimal (e.g., "15.2/s") |
+| **Throughput** | Request rate, in the unit JMeter's Aggregate Report picks: per second, per minute below 1 a second, per hour below 1 a minute | One decimal, written as JMeter writes it ("15.2/sec", "46.3/min", ".5/hour") |
 | **Recv KB/s** | Received kilobytes per second | Two decimals (e.g., "12.34") |
 | **Sent KB/s** | Sent kilobytes per second | Two decimals |
 
@@ -34,7 +35,7 @@ A synthetic aggregate row pinned at the top of the table with bold styling. Its 
 |-------------|-------------|
 | Samples, Errors | Counted over all top-level samples |
 | Mean | Mean of all top-level samples |
-| P90, P95, P99 | Exact percentile of all top-level samples (not an average of the samplers' percentiles) |
+| Median, P90, P95, P99 | Exact percentile of all top-level samples (not an average of the samplers' percentiles) |
 | Min, Max | Overall minimum and maximum |
 | Error % | Total errors / total samples |
 | Throughput, Recv KB/s, Sent KB/s | Totals divided by the run's duration |
@@ -63,6 +64,7 @@ Each sampler row includes a colored square matching its chart series color, prov
 - Click any **column header** to sort ascending
 - Click the **same header again** to sort descending
 - Visual indicator (triangle) appears on the sorted column
+- Throughput sorts by the rate itself, not by the text: 46.3/min stands below 1.2/sec
 
 ### Search / Filter
 
@@ -78,7 +80,7 @@ Each sampler row includes a colored square matching its chart series color, prov
 ![The Columns dropdown with a checkbox per column](../images/column-menu.png)
 
 - Click the **"Columns"** button to open a dropdown
-- The 12 data columns are listed with checkboxes; the Sampler column is always shown
+- The 13 data columns are listed with checkboxes; the Sampler column is always shown
 - Uncheck a column to hide it from the header and all data rows
 - Re-check to restore it in its original position
 - State persists in localStorage
@@ -86,7 +88,8 @@ Each sampler row includes a colored square matching its chart series color, prov
 ### CSV Export
 
 - Click the **"Export CSV"** button to download `live-samplers_<timestamp>.csv`
-- Exports every sampler and all 13 columns, including rows and columns hidden in the table. The Σ Total row is not included
+- Exports every sampler and all 14 columns, including rows and columns hidden in the table. The Σ Total row is not included
+- Throughput is always per second here, with five decimals and without a unit (`.77131`), as the Aggregate Report's "Save Table Data" writes it, so the column can be sorted and compared
 - CSV uses UTF-8 encoding with quoted fields
 
 ## Per-Sampler Detail Expansion
