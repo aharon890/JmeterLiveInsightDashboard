@@ -23,7 +23,7 @@
 // load and through every control (the Playwright suite's page-error watch did not see the snapshot views).
 // The oracle is the page at the moment of export (docs/Tutorial/09-Export-Snapshot.md: "All cumulative data at the
 // time of export"; its lists of what is and is not included). Differences the docs name are not counted: no Σ Total
-// pill (so All and None leave Σ Total as exported), no per-row SLA badge, the error table's 100 rows against the
+// pill (so All and None leave Σ Total as exported), the error table's 100 rows against the
 // page's 50, every stored point at any Granularity, and the snapshot's "SNAPSHOT" badge and file name prefixes.
 //
 // Two data sets (--data-set): other threads, run length, failure rate, SLA thresholds, error limit, window, names, zone
@@ -150,6 +150,7 @@ export const L4_DEF = {
   [id(35)]: "a page at another granularity exports every stored point: the snapshot's lines = the page's at 2s (documented)",
   [id(36)]: 'the minute points the page holds before its window are in the snapshot (documented: "1-minute points before that")',
   [id(37)]: 'the run: JMeter ran the plan and exited 0',
+  [id(38)]: "the Samplers table: every sampler's SLA badge = the page's (docs/Tutorial/04-Samplers-Tab.md; 09-Export-Snapshot.md does not name it among what is left out)",
 };
 
 // Differences already written down: a failing line that matches is marked with its candidate or the docs' entry. Each
@@ -171,6 +172,8 @@ export const KNOWN = [
     checkIds: [12], when: (l) => tag(l).numeric === true && tag(l).reversed === true, expect: (ctx, views) => views.some((v) => v.controls) },
   { known: 'C-0185', why: "the snapshot's Apdex badge has no tooltip (the page's names its thresholds)",
     checkIds: [6], when: (l) => tag(l).titleLost === true, expect: (ctx, views) => views.some((v) => v.page.static.badges.some((b) => /^Apdex/.test(b.text) && b.title)) },
+  { known: 'C-0638', why: "the snapshot's Samplers table has no PASS, WARN or FAIL badge on its rows",
+    checkIds: [38], when: (l) => tag(l).badgeLost === true, expect: (ctx, views) => views.some((v) => v.page.table.some((r) => r.badge)) },
   { known: 'docs/TODO.md:45', why: "the page's Recent Errors table keeps its Clock times after a switch to Elapsed until the next update (the snapshot writes Elapsed)",
     checkIds: [17], when: (l) => tag(l).errTime === true, expect: (ctx, views) => views.some((v) => v.view.time === 'elapsed' && v.page.errors.rows.length) },
 ];
@@ -218,6 +221,7 @@ export const PAGE_FAULTS = {
   'snap-legend-cut-20': ['legend names cut at 20 characters', [["function tL(n){return n.length>30?n.substring(0,27)+'...':n}", "function tL(n){return n.length>20?n.substring(0,17)+'...':n}"]], [28], (ctx) => ctx.longNames],
   'snap-line-control-ignored': ['the Line buttons change nothing', [['function setLine(w){D.lineThickness=w;', 'function setLine(w){']], [31]],
   'snap-logs-an-error': ['the snapshot logs an error when its Timeline is drawn', [["list.forEach(function(id){var el=document.getElementById(id);if(!el)return;var c=echarts.init(el);renderChart(c,id)});", "list.forEach(function(id){var el=document.getElementById(id);if(!el)return;var c=echarts.init(el);renderChart(c,id)});if(t==='timeline')console.error('planted fault');"]], [32]],
+  'snap-row-badge-always-pass': ['every row of the table marked PASS', [["<div class=\"sampler-name-cell\" style=\"'+indent+'\"><span style=", "<div class=\"sampler-name-cell\" style=\"'+indent+'\"><span class=\"sla-badge-mini sla-badge-pass\">PASS</span><span style="]], [38]],
   'page-logs-an-error': ['the page logs an error when its Samplers tab opens', [["if(tab==='samplers'&&S.samplerTableDirty)renderSamplerTable();", "if(tab==='samplers'){console.error('planted fault');if(S.samplerTableDirty)renderSamplerTable()}"]], [33]],
 };
 
@@ -244,8 +248,9 @@ function readTableIn() {
   return [...document.querySelectorAll('#samplerTableBody tr')].map((tr) => {
     const td = [...tr.children]; const nameEl = tr.querySelector('.sampler-name-text'); const cell = tr.querySelector('.sampler-name-cell');
     const sq = cell ? [...cell.children].find((e) => e.tagName === 'SPAN' && e.style.width === '8px') : null;
+    const bd = tr.querySelector('.sla-badge-mini');
     return { name: nameEl ? nameEl.textContent : (td[0] ? td[0].textContent : null), total: tr.classList.contains('total-sampler-row'), indent: cell ? (cell.style.paddingLeft || '') : '',
-      title: nameEl ? nameEl.title : '', square: sq ? sq.style.background : null, cells: td.slice(1).map((c) => c.textContent), errCls: td.slice(1).map((c) => c.classList.contains('cell-error')) };
+      title: nameEl ? nameEl.title : '', square: sq ? sq.style.background : null, badge: bd ? `${bd.textContent} (${bd.className.replace('sla-badge-mini', '').trim()})` : null, cells: td.slice(1).map((c) => c.textContent), errCls: td.slice(1).map((c) => c.classList.contains('cell-error')) };
   });
 }
 function readErrorsIn() {
@@ -732,6 +737,8 @@ function judgeView(view, ctxBase) {
     const b = rows(s.table).find((r) => r.name === a.name);
     const txt = (r) => (r ? `${r.cells.join(' | ')}; indent ${r.indent || 'none'}; ${r.square}; "${r.title}"` : 'no row');
     chk(10, W(`the row '${a.name}'`), txt(a), txt(b), !!b && same(a.cells, b.cells) && same(a.errCls, b.errCls) && a.indent === b.indent && a.square === b.square && a.title === b.title, { evidence: ev });
+    // 38 the row's SLA badge; a run folder read before this check was there has none to compare
+    if (a.badge !== undefined) chk(38, W(`the SLA badge of '${a.name}'`), a.badge || 'none', b ? b.badge || 'none' : 'no row', !!b && a.badge === b.badge, { evidence: ev, _tags: { badgeLost: !!b && !!a.badge && !b.badge } });
   }
   for (const b of rows(s.table)) if (!rows(p.table).some((a) => a.name === b.name)) chk(10, W(`the row '${b.name}'`), 'no such row on the page', b.cells.join(' | '), false, { evidence: ev });
   chk(11, W('the order of the rows'), rows(p.table).map((r) => r.name).join(' | '), rows(s.table).map((r) => r.name).join(' | '), same(rows(p.table).map((r) => r.name), rows(s.table).map((r) => r.name)), { evidence: ev });
