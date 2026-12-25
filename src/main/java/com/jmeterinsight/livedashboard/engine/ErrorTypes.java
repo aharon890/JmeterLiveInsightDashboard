@@ -37,6 +37,14 @@ final class ErrorTypes {
     static final String OTHERS = "Other errors";
     static final int MAX_TYPES = 100;
 
+    /**
+     * A longer name is cut here. Some checks write the whole answer they found into their message (a
+     * JSON Assertion does), and the names go out with every update: 100 of 19 KB each made an update
+     * of 2 MB. Texts that are alike up to the cut become one type.
+     */
+    static final int MAX_NAME = 200;
+    private static final String CUT = "...";
+
     /** How Transaction Controller's message starts (report.core.Sample.isController). */
     private static final String TRANSACTION_PREFIX = "Number of samples in transaction";
 
@@ -50,6 +58,7 @@ final class ErrorTypes {
     void add(SampleResult result, int errors) {
         String type = typeOf(result);
         if (type == null) return;
+        type = cut(type);
         AtomicLong count = counts.get(type);
         if (count == null) {
             // Threads that meet new types at the same moment may pass the limit by one each,
@@ -70,6 +79,13 @@ final class ErrorTypes {
         }
         String type = message.isEmpty() ? code : code + "/" + message;
         return type.isEmpty() ? UNNAMED : type;
+    }
+
+    private static String cut(String name) {
+        if (name.length() <= MAX_NAME) return name;
+        int end = MAX_NAME - CUT.length();
+        if (Character.isHighSurrogate(name.charAt(end - 1))) end--;   // an emoji is two chars: never half of it
+        return name.substring(0, end) + CUT;
     }
 
     private static String orEmpty(String s) {

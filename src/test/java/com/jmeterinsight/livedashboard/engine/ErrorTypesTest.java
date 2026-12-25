@@ -1,5 +1,6 @@
 package com.jmeterinsight.livedashboard.engine;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.jmeter.assertions.AssertionResult;
 import org.apache.jmeter.report.core.Sample;
 import org.apache.jmeter.report.core.SampleMetadata;
@@ -12,6 +13,7 @@ import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -151,5 +153,41 @@ class ErrorTypesTest {
         assertEquals(300L, byCode.get("Other errors"), "150 types beyond the first 100, twice each");
         assertEquals(500L, byCode.values().stream().mapToLong(Long::longValue).sum(), "no error is lost");
         assertTrue(List.copyOf(byCode.values()).stream().filter(v -> v == 2L).count() == 100, "the first 100 keep their own counts");
+    }
+
+    /**
+     * A JSON Assertion writes the whole value it found into its message. The names go to every open
+     * page with every update for the rest of the run: 300 failures on answers of 19 KB made each
+     * update 2 MB.
+     */
+    @Test
+    void aLongFailureTextDoesNotTravelWhole() throws Exception {
+        AtomicLong clock = new AtomicLong(1_700_000_000_000L);
+        LiveAggregator run = new LiveAggregator(2000, 60_000, 100, -1, -1, 500, new String[0], clock::get);
+        for (int i = 0; i < 300; i++) {
+            run.addSample(failed("GET /order", "200", "OK",
+                    "Value in json path '$.id' expected to be '0', but found '" + i + " " + "abcdefghi ".repeat(1900) + "'"));
+        }
+        clock.addAndGet(4000);
+        int bytes = new ObjectMapper().writeValueAsBytes(Columnar.wireMessage(run.flushCurrentBucket())).length;
+        assertTrue(bytes < 60_000, "100 types of 200 characters and 100 records, not " + bytes + " bytes");
+        assertEquals(300L, errorsBy(run, "byCode").values().stream().mapToLong(Long::longValue).sum(), "no error is lost");
+    }
+
+    @Test
+    void aNameIsCutAt200Characters() {
+        String fits = "x".repeat(200);
+        String begins = "Value in json path '$.items' expected to be '[]', but found '" + "y".repeat(200);
+        agg.addSample(failed("GET /a", "200", "OK", fits));
+        agg.addSample(failed("GET /a", "200", "OK", begins + " one"));
+        agg.addSample(failed("GET /a", "200", "OK", begins + " another"));
+        agg.addSample(failed("GET /a", "500", "m".repeat(300)));
+        agg.addSample(failed("GET /a", "200", "OK", "z".repeat(196) + "\uD83D\uDE00".repeat(10)));
+        assertEquals(new TreeMap<>(Map.of(
+                fits, 1L,
+                begins.substring(0, 197) + "...", 2L,   // alike up to the cut: one type
+                "500/" + "m".repeat(193) + "...", 1L,
+                "z".repeat(196) + "...", 1L)),          // never half of a character
+                new TreeMap<>(errorsBy(agg, "byCode")));
     }
 }

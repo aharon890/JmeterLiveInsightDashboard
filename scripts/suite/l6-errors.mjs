@@ -79,13 +79,15 @@ export function reportErrors(reportDir) {
 const isSuccessCode = (c) => /^[23]\d\d$/.test(c);   // JMeter's MetricUtils.isSuccessCode
 const isTransaction = (r) => (r.message || '').startsWith('Number of samples in transaction');   // report.core.Sample.isController
 // The type JMeter's ErrorsSummaryConsumer.getErrorKey gives a failed row: "code/message", or the failed
-// check's text when the code is a success code, or empty with such a text. LID names JMeter's empty type.
+// check's text when the code is a success code, or empty with such a text. LID names JMeter's empty type, and
+// cuts a name longer than 200 characters (ErrorTypes.MAX_NAME; docs/Tutorial/05-Errors-Tab.md).
 const NO_TYPE = 'No response code';
+const cutName = (t) => (t.length <= 200 ? t : t.slice(0, /[\uD800-\uDBFF]/.test(t[196]) ? 196 : 197) + '...');
 const typeOf = (r) => {
   if (isTransaction(r)) return null;
   const check = r.failureMessage || '';
-  if (isSuccessCode(r.code) || (!r.code && check.trim())) return check.trim() ? check : 'Assertion failed';
-  return `${r.code || ''}${r.message ? '/' + r.message : ''}` || NO_TYPE;
+  if (isSuccessCode(r.code) || (!r.code && check.trim())) return check.trim() ? cutName(check) : 'Assertion failed';
+  return cutName(`${r.code || ''}${r.message ? '/' + r.message : ''}` || NO_TYPE);
 };
 const TYPES_KEPT = 100;   // ErrorTypes.MAX_TYPES: a run with more has its later types counted as "Other errors"
 const noUrl = (u) => (u == null || u === '' || u === 'null' ? '' : u);
@@ -192,7 +194,8 @@ export function runL6(ctx) {
     if (report?.types && !manyTypes) {
       // The report writes a type escaped for HTML
       const plain = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
-      const table = new Map(report.types.map((t) => [plain(t.type) || NO_TYPE, t.count]));
+      const table = new Map();
+      for (const t of report.types) { const k = cutName(plain(t.type) || NO_TYPE); table.set(k, (table.get(k) ?? 0) + t.count); }
       for (const k of [...new Set([...table.keys(), ...Object.keys(byCode)])].sort()) {
         const want = table.get(k) ?? 0; const got = byCode[k] ?? 0;
         add({ checkId: id(9), where: `${src}: Errors by Response Code against the report's Errors table: '${k}'`, expected: want, actual: got,
