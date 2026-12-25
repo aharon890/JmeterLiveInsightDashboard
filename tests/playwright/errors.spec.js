@@ -1,7 +1,9 @@
 // @ts-check
 const { test, expect } = require('./fixtures');
 const fs = require('fs');
-const { openDashboard, sendToPage } = require('./setup/dashboard');
+const { pathToFileURL } = require('url');
+const { AxeBuilder } = require('@axe-core/playwright');
+const { openDashboard, sendToPage, settled } = require('./setup/dashboard');
 const { runCatchup } = require('./setup/run-data');
 
 test.describe('Errors Tab', () => {
@@ -99,4 +101,121 @@ test.describe('Errors CSV', () => {
     await expect(page.locator('#errorTableBody tr'), 'the table shows 50').toHaveCount(50);
     expectFile(await exportErrors(page), records);
   });
+});
+
+// What the page says about its own Errors tab: the help at "Recent Errors", and the names in the chart
+// "Errors by Response Code", which are JMeter's texts for the types of error and can be whole sentences.
+// Both are in the exported snapshot too, whose table shows more rows than the page's.
+test.describe('Errors Tab: the help at Recent Errors and the names of the error types', () => {
+  const LONG = 'Test failed: text expected to contain /the order <b id="made-by-a-type">number</b> & the total of the basket, in the currency of the shop/';
+  const TYPES = { '503/Service Unavailable': 4, [LONG]: 3, 'No response code': 1 };
+
+  function catchup() {
+    const c = runCatchup({ running: true, endedAgoMs: 0 });
+    c.recentErrors = Array.from({ length: 100 }, (_, i) => ({ timestamp: Date.UTC(2026, 11, 21, 9, 30, 0) - i * 1000, sampler: `GET /item/${i}`,
+      responseCode: '503', responseMessage: 'Service Unavailable', requestUrl: '' }));
+    c.errorSummary = { byCode: TYPES, bySampler: { 'GET /item/9': 8 } };
+    c.cumulativeStats.totalErrors = 8;
+    return c;
+  }
+  async function openPage(page) {
+    await openDashboard(page);
+    await sendToPage(page, 'catchup', catchup());
+    await page.click('.tab-btn[data-tab="errors"]');
+    await settled(page);
+  }
+  /** The exported snapshot of this page, opened from disk on its Errors tab. */
+  async function openSnapshot(page, testInfo) {
+    await openPage(page);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Export Snapshot")')]);
+    const file = testInfo.outputPath('snapshot.html');
+    await download.saveAs(file);
+    await page.goto(pathToFileURL(file).href);
+    await page.click('.tab-btn[data-tab="errors"]');
+    await settled(page);
+  }
+  const VIEWS = [
+    { name: 'the page', open: openPage, rows: 50 },
+    { name: 'the exported snapshot', open: openSnapshot, rows: 100 },
+  ];
+  const helpOf = (page) => page.getByRole('button', { name: 'About this table' });
+  const textFor = (rows) => `The table shows up to ${rows} results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors.`;
+
+  for (const view of VIEWS) {
+    test(`${view.name}: the help names the rows the table shows; pointer, keyboard, screen reader`, async ({ page }, testInfo) => {
+      await view.open(page, testInfo);
+      await expect(page.locator('#errorTableBody tr'), 'the most rows the table shows').toHaveCount(view.rows);
+      const help = helpOf(page); const tip = page.getByRole('tooltip');
+      await expect(help).toHaveAccessibleDescription(textFor(view.rows));
+      await expect(tip).toBeHidden();
+
+      await help.hover();
+      await expect(tip).toHaveText(textFor(view.rows));
+      await page.locator('#tab-errors button:has-text("Export CSV")').click({ trial: true }); // the open help does not cover it
+      await help.hover();
+      const glyph = await help.boundingBox(); const text = await tip.boundingBox();
+      for (let y = glyph.y + glyph.height / 2; y < text.y + 4; y += 2) { // straight down, slowly
+        await page.mouse.move(glyph.x + glyph.width / 2, y);
+        expect(await tip.isVisible(), `open with the pointer at ${y}`).toBe(true);
+      }
+      await tip.hover();
+      await expect(tip, 'it stays while the pointer is on it').toBeVisible();
+      await page.mouse.move(5, 5);
+      await expect(tip).toBeHidden();
+
+      // Tab stops: the help comes right before the table's own Export CSV
+      await page.locator('#tab-errors button:has-text("Export CSV")').focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect(help).toBeFocused();
+      await expect(tip).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(tip).toBeHidden();
+    });
+
+    for (const theme of ['light', 'dark']) {
+      test(`${view.name}: the open help is readable in the ${theme} theme and inside a phone's window, after a tap`, async ({ browser, baseURL }, testInfo) => {
+        const context = await browser.newContext({ baseURL, hasTouch: true, acceptDownloads: true });
+        await context.addInitScript((dark) => { try { localStorage.setItem('ld_darkMode', dark); } catch (e) { /* a file page may have none */ } }, String(theme === 'dark'));
+        const page = await context.newPage();
+        await view.open(page, testInfo);
+        await page.setViewportSize({ width: 390, height: 844 });
+        expect(await page.evaluate(() => document.body.classList.contains('dark-mode'))).toBe(theme === 'dark');
+        await helpOf(page).tap();
+        const tip = page.getByRole('tooltip');
+        await expect(tip).toBeVisible();
+        const box = await tip.boundingBox();
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(390);
+        const axe = await new AxeBuilder({ page }).include('.help-tip').analyze();
+        expect(axe.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+        expect(axe.passes.map((p) => p.id), 'the contrast was judged').toContain('color-contrast');
+        await page.locator('#errorTableBody').tap();
+        await expect(tip, 'a tap elsewhere closes it').toBeHidden();
+        await context.close();
+      });
+    }
+
+    test(`${view.name}: the chart names every type, a long one cut in the legend and whole, as text, in the tooltip`, async ({ page }, testInfo) => {
+      await view.open(page, testInfo);
+      const seen = await page.evaluate(() => {
+        const el = document.getElementById('errorPieChart'); const chart = echarts.getInstanceByDom(el); const o = chart.getOption();
+        const data = o.series[0].data;
+        const tips = data.map((d, i) => {
+          chart.dispatchAction({ type: 'showTip', seriesIndex: 0, dataIndex: i });
+          const tip = [...el.querySelectorAll('div')].find((e) => /z-index:\s*9999999/.test(e.getAttribute('style') || ''));
+          return { text: tip.textContent, inside: tip.offsetWidth <= el.clientWidth };
+        });
+        return { slices: Object.fromEntries(data.map((d) => [d.name, d.value])), tips, made: document.querySelectorAll('#made-by-a-type').length,
+          legend: data.map((d) => o.legend[0].formatter ? o.legend[0].formatter(d.name) : d.name),
+          labels: data.map((d) => typeof o.series[0].label.formatter === 'function' ? o.series[0].label.formatter({ name: d.name }) : d.name) };
+      });
+      expect(seen.slices).toEqual(TYPES);
+      const cut = LONG.substring(0, 27) + '...';
+      expect(seen.legend).toEqual(['503/Service Unavailable', cut, 'No response code']);
+      expect(seen.labels).toEqual(seen.legend);
+      expect(seen.tips.map((t) => t.text)).toEqual(['503/Service Unavailable: 4 (50%)', `${LONG}: 3 (37.5%)`, 'No response code: 1 (12.5%)']);
+      expect(seen.tips.map((t) => t.inside), 'no tooltip is wider than the chart').toEqual([true, true, true]);
+      expect(seen.made, 'markup in a message is text').toBe(0);
+    });
+  }
 });

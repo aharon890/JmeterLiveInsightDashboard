@@ -155,6 +155,15 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .table-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
 .table-search{padding:5px 12px;border:1px solid var(--color-border);border-radius:6px;font-size:.8rem;background:var(--color-bg-input);color:var(--color-text);outline:none;width:220px}
 .table-search:focus{border-color:var(--color-primary)}
+/* A help text behind an "i", the glyph of the header's idle notice. That one is a title, which only a hovering
+   mouse shows; this is a button, so Tab and a tap open it too, and a screen reader reads the text with it.
+   The text hangs from the whole heading line and not from the glyph: from there it fits a phone's window. The
+   glyph's box reaches down to it (stretch), so the pointer can move onto the text without closing it. */
+.help-line{position:relative}
+.help-tip{align-self:stretch;display:flex;align-items:center;margin-left:-8px;padding-bottom:12px}
+.help-tip button{min-width:24px;min-height:24px;border:0;border-radius:4px;background:none;font:inherit;font-size:.9rem;line-height:1;color:var(--color-text-secondary);cursor:help}
+.help-tip [role=tooltip]{display:none;position:absolute;left:0;top:100%;z-index:20;max-width:min(440px,100%);padding:8px 12px;border:1px solid var(--color-border);border-radius:6px;background:var(--color-bg-deep);color:#e2e8f0;font-size:.8rem;line-height:1.5;box-shadow:var(--shadow)}
+.help-tip:hover [role=tooltip],.help-tip button:focus+[role=tooltip]{display:block}
 .stats-table{width:100%;border-collapse:collapse;font-size:.8rem;table-layout:auto}
 .stats-table thead th{background:var(--color-bg-thead);border-bottom:2px solid var(--color-border);padding:8px 8px;text-align:left;font-weight:600;white-space:nowrap;font-size:.75rem;cursor:pointer;user-select:none}
 .stats-table thead th:hover{background:var(--color-bg-thead-hover)}
@@ -382,7 +391,8 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
         <div class="chart-section"><div class="chart-section-header"><h2>Errors by Sampler</h2></div><div class="chart-container" id="errorBarChart" style="height:280px"></div></div>
     </div>
     <div class="table-section">
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2>Recent Errors <span id="errorCount" style="font-size:.75rem;color:var(--color-text-secondary);font-weight:400"></span></h2><button class="footer-btn" onclick="exportTableCSV('error')" style="font-size:.75rem;padding:4px 12px">Export CSV</button></div>
+        <!-- The help's number is the most rows renderErrorTable draws; the snapshot's table has its own. -->
+        <div class="help-line" style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2>Recent Errors <span id="errorCount" style="font-size:.75rem;color:var(--color-text-secondary);font-weight:400"></span></h2><span class="help-tip"><button type="button" aria-label="About this table" aria-describedby="recentErrorsHelp" onclick="this.focus()" onkeydown="if(event.key==='Escape')this.blur()">&#9432;</button><span role="tooltip" id="recentErrorsHelp">The table shows up to 50 results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors.</span></span><button class="footer-btn" onclick="exportTableCSV('error')" style="font-size:.75rem;padding:4px 12px">Export CSV</button></div>
         <div style="overflow-x:auto">
             <table class="stats-table" id="errorTable">
                 <thead><tr><th>Time</th><th>Sampler</th><th>Code</th><th>Message</th><th>URL</th></tr></thead>
@@ -1320,10 +1330,12 @@ function loadLS(){try{var p=localStorage.getItem('ld_palette');if(p&&PALETTES[p]
 /* ===== Error Breakdown Charts ===== */
 function refreshErrorCharts(){
     var es=S.errorSummary;if(!es)return;
-    // Pie: errors by code
+    // Pie: errors by type, named as in the Errors table of JMeter's HTML report (ErrorTypes.java): a code and
+    // its message, or the text of the check that failed, which can be a whole sentence. So the legend and the
+    // labels cut a name as the other charts do, and the tooltip, wrapped, shows it whole.
     if(S.charts.errorPieChart){
         var byCode=es.byCode||{},pieData=[];for(var k in byCode)pieData.push({name:k,value:byCode[k]});
-        S.charts.errorPieChart.setOption({animation:false,tooltip:{trigger:'item',formatter:'{b}: {c} ({d}%)'},legend:{bottom:5,type:'scroll',textStyle:{color:getTheme().textColor,fontSize:10}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11},emphasis:{itemStyle:{shadowBlur:10}}}]},true);
+        S.charts.errorPieChart.setOption({animation:false,tooltip:{trigger:'item',confine:true,formatter:'{b}: {c} ({d}%)',extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:getTheme().textColor,fontSize:10},formatter:truncLegend,tooltip:{show:true,formatter:p=>escH(p.name)}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:p=>truncLegend(p.name)},emphasis:{itemStyle:{shadowBlur:10}}}]},true);
     }
     // Bar: errors by sampler
     if(S.charts.errorBarChart){
@@ -1566,7 +1578,7 @@ ${slaBadge}${apdexBadge}
 <div class="chart-section"><div class="chart-section-header"><h2>Errors by Response Code</h2></div><div class="chart-container" id="errorPieChart" style="height:280px"></div></div>
 <div class="chart-section"><div class="chart-section-header"><h2>Errors by Sampler</h2></div><div class="chart-container" id="errorBarChart" style="height:280px"></div></div>
 </div>
-<div class="table-section"><div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2>Recent Errors</h2>
+<div class="table-section"><div class="help-line" style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2>Recent Errors</h2><span class="help-tip"><button type="button" aria-label="About this table" aria-describedby="recentErrorsHelp" onclick="this.focus()" onkeydown="if(event.key==='Escape')this.blur()">&#9432;</button><span role="tooltip" id="recentErrorsHelp">The table shows up to 100 results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors.</span></span>
 <button class="footer-btn" onclick="exportCSV('error')" style="font-size:.75rem;padding:4px 12px">Export CSV</button></div>
 <div style="overflow-x:auto"><table class="stats-table"><thead><tr><th>Time</th><th>Sampler</th><th>Code</th><th>Message</th><th>URL</th></tr></thead><tbody id="errorTableBody"></tbody></table></div></div></div></div>
 <script>
@@ -1659,7 +1671,7 @@ var opts=commonOpts('Connect / Latency (ms)');opts.series=series;chart.setOption
 else if(id==='errorPieChart'){
 var es=D.errorSummary;if(!es||!es.byCode)return;
 var pieData=[];for(var k in es.byCode)pieData.push({name:k,value:es.byCode[k]});
-chart.setOption({animation:false,tooltip:{trigger:'item',formatter:'{b}: {c} ({d}%)'},legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11},emphasis:{itemStyle:{shadowBlur:10}}}]},true)}
+chart.setOption({animation:false,tooltip:{trigger:'item',confine:true,formatter:'{b}: {c} ({d}%)',extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10},formatter:tL,tooltip:{show:true,formatter:function(p){return eH(p.name)}}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:function(p){return tL(p.name)}},emphasis:{itemStyle:{shadowBlur:10}}}]},true)}
 
 else if(id==='errorBarChart'){
 var es=D.errorSummary;if(!es||!es.bySampler)return;
