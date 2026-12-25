@@ -26,11 +26,13 @@ test.describe('Test name', () => {
   });
 
   /** The text/html flavour of the clipboard: the plain-text one carries no name. Null
-   *  until there is one, so expect.poll waits for the write instead of failing. */
+   *  until there is one, so expect.poll waits for the write instead of failing. Chrome and Edge 159
+   *  refuse a read that the page's own write overtakes ("Clipboard data has changed"): not there yet. */
   const copiedCaption = page => page.evaluate(async () => {
     const [item] = await navigator.clipboard.read();
     if (!item || !item.types.includes('text/html')) return null;
-    const html = await (await item.getType('text/html')).text();
+    let html;
+    try { html = await (await item.getType('text/html')).text(); } catch (e) { if (e.name === 'InvalidStateError') return null; throw e; }
     return new DOMParser().parseFromString(html, 'text/html').querySelector('caption')?.textContent;
   });
 

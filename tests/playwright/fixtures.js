@@ -109,6 +109,7 @@ const test = base.test.extend({
     await use(errors);
     const views = [...viewContexts].filter((c) => !ownContexts.has(c)).flatMap((c) => c.pages());
     for (const page of [...context.pages(), ...views]) {
+      if (!page.url()) continue; // no address: the page an installed Edge adds for its own list of downloads, which never answers
       // no count (not the dashboard, or page.clock runs its timers): nothing to wait for
       await page.waitForFunction(() => !(window.__pendingShortTimers && window.__pendingShortTimers()), null, { timeout: 5_000 })
         .catch((e) => { if (!page.isClosed()) errors.push(`still busy when the test ended: ${e.message.split('\n')[0]}`); });
