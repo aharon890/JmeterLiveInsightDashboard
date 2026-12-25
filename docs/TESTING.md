@@ -162,7 +162,7 @@ drift had three different totals in three files. Everything else links here.
 | The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
 | The life of a run, LID suite L7 (release check) | 52 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
 | What the charts draw, LID suite L3 charts (release check) | 29 checks (LID-L3-062 to -090) over every line of the six charts at every metric and granularity, about 2,700 result lines a run (one real JMeter run; the page in headless Chromium, three tabs, two time zones); 2 data sets (`--data-set 2`); 20 planted page faults and 5 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l3-charts.mjs` |
-| The exported snapshot, LID suite L4 (release check) | 37 checks (LID-L4-001 to -037) over every card, cell, CSV line, error row, chart line, tooltip and label of the exported file against the page, about 1,400 result lines a run (one real JMeter run; the page and the file in headless Chromium; five exports: paused mid-run and four page states after the end); 2 data sets (`--data-set 2`); 33 planted page faults and 2 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l4-snapshot.mjs` |
+| The exported snapshot, LID suite L4 (release check) | 38 checks (LID-L4-001 to -038) over every card, cell, CSV line, error row, chart line, tooltip and label of the exported file against the page, about 1,400 result lines a run (one real JMeter run; the page and the file in headless Chromium; five exports: paused mid-run and four page states after the end); 2 data sets (`--data-set 2`); 34 planted page faults and 2 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l4-snapshot.mjs` |
 | Distributed runs, LID suite L1, L2, L3 and L7 (release check) | 9 checks (LID-L1-034 to -036, LID-L2-053 to -056, LID-L3-091, LID-L7-053) with the suite's own L1, L2 and L3, about 7,500 result lines over five real JMeter runs (two `jmeter-server` engines and a controller each, one a sample sender mode; the page in headless Chromium); 7 planted faults of the judge; added 2026-12-22 | `node scripts/suite/distributed-runs.mjs` |
 | What a stranger can do to a run, LID suite L10 (release check) | 24 checks (LID-L10-001 to -024) in 3 cases (3 real JMeter runs on the default bind; the page, the exported file and another site's frame in headless Chromium), 17 judged again on a control (the same call with the right token or Host, a local server that allows CORS, the page with its tooltips and table cells unescaped), 7 known differences (C-0378 framing, C-0379 CSV formulas) each judged on the state its fix would bring; 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l10-security.mjs` |
 | Hard conditions on one JMeter, LID suite L12 (release check) | 36 checks (LID-L12-001 to -056, numbered by case) in 4 cases (4 real JMeter runs; up to six pages in headless Chromium and five raw readers at once), each judged again on a control (another case, or a page or moment where the condition was not reached), 5 known differences (C-0400 the browser's clock, C-0401 a minute left out of Full, C-0404 the catch-up turns) each judged on the state a fix would bring; with the suite's own L1 and L2 over three of the runs, about 150,000 result lines a data set (most of them L2 over 500 samplers); 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l12-hard-conditions.mjs` |
@@ -388,8 +388,12 @@ If you add tests, update this table and nothing else.
       percentiles exactly; means, rates, error % and mean threads to the wire's
       7 digits. Each update's totals lie between the samples of the slots it had
       closed and the samples ended by the moment it was built; when the two agree,
-      the mean and percentiles are exact. Every slot arrived once. Each update's
-      byte totals, and each row's mean connect time and latency, lie within what the
+      the mean and percentiles are exact. Every slot arrived once, the quiet ones
+      after the last sample included: LID closes every slot while the test runs, so
+      they go on without a hole to the test's end, which `jmeter.log` gives when the
+      run folder has it (else the arrival of the final update), and none starts after
+      it (`--recording-fault quiet-slot-dropped` and `slot-after-the-end` show it on
+      a run with a quiet end). Each update's byte totals, and each row's mean connect time and latency, lie within what the
       update's own sample count allows: the closed slots' samples and that many more
       of those in flight, the smallest and the largest.
     - One result line per check, in the test system's format, in
@@ -618,7 +622,8 @@ If you add tests, update this table and nothing else.
     sort at one and two clicks, the search) are driven on both and compared after each step,
     and every page error of the snapshot is recorded. The documented differences (no Σ Total
     pill, 100 error rows against 50, every stored point at any granularity) are not counted;
-    the known ones (C-0180 to C-0185 of M-LID-DISPLAY-03, `docs/TODO.md` "A snapshot's
+    the known ones (C-0180 to C-0185 of M-LID-DISPLAY-03, C-0638: the file's table has no SLA badge
+    on its rows, `docs/TODO.md` "A snapshot's
     Throughput chart always draws Σ Total" and "The Clock/Elapsed toggle doesn't redraw the
     Errors table") each match only the lines they explain. `--data-set 2` has another zone and
     language, names with markup, quotes and non-ASCII letters over 30 characters, 150 error

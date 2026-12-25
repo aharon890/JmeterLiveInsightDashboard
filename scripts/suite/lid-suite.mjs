@@ -17,6 +17,7 @@
 //   jmeter-aggregate.json  JMeter's own calculator over results.jtl (scripts/perf/jmeter-aggregate.groovy);
 //                          when it is missing and JMETER_HOME names a JMeter folder, the suite runs it
 //   dashboard-final.json   (L3, L5) the catch-up a tab opened after the run's end received
+//   jmeter.log             (L2, optional) JMeter's log: when the test ended, for the slots after the last sample
 //   jmeter-report/         (L5) JMeter's HTML report of results.jtl (jmeter -g), made with the run's
 //                          Apdex properties; scripts/suite/run-local.sh makes it; --report names another
 // --children names the transaction steps: the sub-result labels of a Transaction Controller that
@@ -38,7 +39,10 @@
 //     a transaction's steps in their parent's slot, as LID documents (LiveAggregator.addSample; the
 //     gate's chart-vs-jmeter.mjs). Held exactly: counts, min, max, percentiles; to the 7 significant
 //     digits the wire carries: means, rates, error %, mean threads;
-//   - every slot from the first sample's to the last one's arrived once;
+//   - every slot from the first sample's to the last one's arrived once, and so did the quiet ones after it: LID
+//     closes every slot while the test runs, empty or not (LiveAggregator.closeDue), so a test whose last seconds have
+//     no sample goes on to its own end. None may start after that end, which jmeter.log gives (without the log: when
+//     the probe received the final update);
 //   - each update's totals while the test runs, between two bounds: at least every sample whose
 //     slot had closed (less the late samples the run counted), at most every sample that had
 //     ended by the moment the update was built (no later than the first counted sample's start + elapsedTime), give or
@@ -78,7 +82,8 @@
 // changed, and with L6 two counts, the records' order and one record's time changed; it exits 0 only when every family run catches it, and with L3 each fault. --page-fault plants the named faults (PAGE_FAULTS) instead and exits 0 only when L3 catches
 // each one: the red proof. --recording-fault
 // plants named faults in the recording, the final catch-up or its hierarchy, each on its own L1 or
-// L2 check (RECORDING_FAULTS; `all` plants the ten), and exits 0 only when each is caught.
+// L2 check (RECORDING_FAULTS; `all` plants the ten any run can show; quiet-slot-dropped and slot-after-the-end are
+// planted by name, one at a time, on a recording with quiet slots at its end), and exits 0 only when each is caught.
 //
 // A failed check on a documented difference, waiting for a decision or a fix, names it in its
 // `known` field (l3-display.mjs KNOWN). It still counts as failed in the summary; the exit code leaves
@@ -169,7 +174,7 @@ DEF['LID-L1-033'] = 'the final hierarchy names the parent of every sub-result ro
 SLOT_FIELDS.forEach(([f], i) => { DEF[id('L2', 1 + i)] = `closed slot TOTAL ${f} = the JTL's samples ending in it`; });
 ROW_SLOT_FIELDS.forEach(([f], i) => { DEF[id('L2', 17 + i)] = `closed slot sampler ${f} = the JTL's samples ending in it`; });
 DEF['LID-L2-032'] = "a closed slot's sampler rows are the labels with samples in it";
-DEF['LID-L2-033'] = "every slot from the first sample's to the last one's arrived once";
+DEF['LID-L2-033'] = "every slot from the first sample's to the last one's arrived once, and the quiet ones after it, to the test's end";
 BOUND_SUMS.forEach(([f], i) => { DEF[id('L2', 34 + i)] = `an update's TOTAL ${f} lies between its two bounds`; });
 DEF['LID-L2-038'] = "an update's TOTAL minResponseTime lies between its two bounds";
 DEF['LID-L2-039'] = "an update's TOTAL maxResponseTime lies between its two bounds";
@@ -429,6 +434,19 @@ if (mutant) {
 
 const evSse = rel(sseFile);
 const stamp = (t) => (isNum(t) ? new Date(t).toISOString().replace('.000Z', 'Z') : String(t));
+// When the test ended, in epoch ms (LID-L2-033): the line "Notifying test listeners of end of test" of jmeter.log. The
+// log's times name no zone; its line "Running test (<epoch ms>)" gives one moment both ways, and so the zone. A log
+// without the two lines (none kept, a remote run's) leaves the arrival of the final update at the probe.
+const testEnd = (() => {
+  let log = '';
+  try { log = fs.readFileSync(path.join(runDir, 'jmeter.log'), 'utf8'); } catch { /* the run kept no log */ }
+  const asUtc = (s) => Date.parse(s.replace(' ', 'T').replace(',', '.') + 'Z');
+  const began = log.match(/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3}) .*Running test \((\d+)\)/m);
+  const ended = [...log.matchAll(/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3}) .*Notifying test listeners of end of test/gm)].pop();
+  if (began && ended) return { at: asUtc(ended[1]) - asUtc(began[1]) + Number(began[2]), from: 'jmeter.log' };
+  const last = [...liveBuckets].reverse().find((e) => e.testRunning === false && isNum(e.t));
+  return last ? { at: last.t, from: "the final update's arrival" } : null;
+})();
 
 // The moment of an update while the test runs (LID-L2-034 to -052): the last slot it had closed, and the latest moment
 // it can have been built. elapsedTime runs from the first sample LID had received, which is no later than the earliest
@@ -474,9 +492,11 @@ const RECORDING_FAULTS = {
   'live-total-sent': { checks: ['LID-L2-050'], what: "one live update's totalSentBytes one byte under the least its count allows" },
   'live-row-connect': { checks: ['LID-L2-051'], what: "one live update's row avgConnectTime 0.5 ms over the most its count allows" },
   'live-row-latency': { checks: ['LID-L2-052'], what: "one live update's row avgLatency 1 ms under the least its count allows (or over the most)" },
+  'quiet-slot-dropped': { byName: true, checks: ['LID-L2-033'], what: 'the first slot after the last sample left out' },
+  'slot-after-the-end': { byName: true, checks: ['LID-L2-033'], what: "an empty slot that starts after the test's end" },
 };
 if (recordingFaultArg) {
-  const names = recordingFaultArg === 'all' ? Object.keys(RECORDING_FAULTS) : recordingFaultArg.split(',').map((x) => x.trim()).filter(Boolean);
+  const names = recordingFaultArg === 'all' ? Object.keys(RECORDING_FAULTS).filter((n) => !RECORDING_FAULTS[n].byName) : recordingFaultArg.split(',').map((x) => x.trim()).filter(Boolean);
   for (const n of names) if (!RECORDING_FAULTS[n]) { console.error(`lid suite: no recording fault named ${n}; known: all, ${Object.keys(RECORDING_FAULTS).join(', ')}`); process.exit(2); }
   const fin = [...liveBuckets].reverse().find((e) => e.testRunning === false && e.cumulative && e.samplerStats);
   const finals = [fin, lateCatchup].filter((x) => x?.cumulative && x.samplerStats);
@@ -485,6 +505,7 @@ if (recordingFaultArg) {
   const pick = (i) => (subs.length > i ? subs[i] : finRows[i % Math.max(1, finRows.length)]);
   const plant = (name, applied, where, why) => planted.push({ name, ...RECORDING_FAULTS[name], applied, where, why });
   const live = liveBuckets.filter(isLive);
+  const lastSampleSlot = Math.max(...top.map((r) => Math.floor(r.at / interval)));
   // An update and its two bounds, for the live faults: one whose count leaves room (so the old bounds still pass) first.
   const liveTarget = (key, rowLabel) => {
     let best = null;
@@ -502,6 +523,7 @@ if (recordingFaultArg) {
     }
     return best;
   };
+  const quiet = liveBuckets.filter((x) => x.ts != null && Math.floor(x.ts / interval) > lastSampleSlot);
   for (const name of names) {
     if (name.startsWith('final-') && !finals.length) { plant(name, false, null, 'no final update'); continue; }
     if (name === 'final-total-bytes') { for (const x of finals) x.cumulative = { ...x.cumulative, totalBytes: x.cumulative.totalBytes + 1 }; plant(name, true, 'TOTAL totalBytes'); }
@@ -528,6 +550,15 @@ if (recordingFaultArg) {
       if (!t || (key === 'sent' && t.bd.lo < 1)) { plant(name, false, null, 'no live update with its two bounds'); continue; }
       t.e.cumulative = { ...t.e.cumulative, [fld]: key === 'bytes' ? t.bd.hi + 1 : t.bd.lo - 1 };
       plant(name, true, `update received ${stamp(t.e.t)} `);
+    } else if (name === 'quiet-slot-dropped') {
+      const e = quiet.find((x) => Math.floor(x.ts / interval) === lastSampleSlot + 1);
+      if (!e || quiet.length < 2) { plant(name, false, null, 'the run has fewer than two slots after its last sample'); continue; }
+      liveBuckets.splice(liveBuckets.indexOf(e), 1);
+      plant(name, true, 'slots ');
+    } else if (name === 'slot-after-the-end') {
+      if (!quiet.length || !testEnd) { plant(name, false, null, 'the run has no slot after its last sample to copy'); continue; }
+      liveBuckets.push({ ...quiet[0], ts: (Math.floor(testEnd.at / interval) + 1) * interval });
+      plant(name, true, 'slots ');
     } else {
       const key = name === 'live-row-connect' ? 'connect' : 'latency'; const fld = key === 'connect' ? 'avgConnectTime' : 'avgLatency';
       let t = null; let label = null;
@@ -647,10 +678,15 @@ const fullSlots = slots.some((s) => Object.values(s.samplers).some((v) => v && '
 const seen = new Map();
 for (const s of slots) seen.set(s.k, (seen.get(s.k) || 0) + 1);
 const gaps = []; const twice = [];
-for (let k = firstSlot; k <= lastSlot; k++) if (!seen.has(k)) gaps.push(stamp(k * interval));
+// The quiet slots after the last sample. A slot closes two behind the clock, on a tick that comes once a slot, so the
+// ones up to three before the test's end must have arrived; the end itself closes no slot that is still empty.
+const endSlot = testEnd ? Math.max(lastSlot, Math.floor(testEnd.at / interval)) : lastSlot;
+const dueTo = Math.max(lastSlot, endSlot - 3, ...[...seen.keys()].filter((k) => k <= endSlot));
+for (let k = firstSlot; k <= dueTo; k++) if (!seen.has(k)) gaps.push(stamp(k * interval));
 for (const [k, c] of seen) if (c > 1) twice.push(stamp(k * interval));
-const outside = [...seen.keys()].filter((k) => k < firstSlot || k > lastSlot).map((k) => stamp(k * interval));
-add({ checkId: 'LID-L2-033', where: `slots ${stamp(firstSlot * interval)} to ${stamp(lastSlot * interval)} (${lastSlot - firstSlot + 1})`,
+const outside = [...seen.keys()].filter((k) => k < firstSlot || k > endSlot).map((k) => stamp(k * interval));
+add({ checkId: 'LID-L2-033', where: `slots ${stamp(firstSlot * interval)} to ${stamp(lastSlot * interval)} (${lastSlot - firstSlot + 1})`
+    + (dueTo > lastSlot ? `, ${dueTo - lastSlot} quiet to ${stamp(dueTo * interval)}` : '') + (testEnd ? `; the test's end ${stamp(testEnd.at)} (${testEnd.from})` : ''),
   expected: 'each once, none outside', actual: gaps.length || twice.length || outside.length
     ? `missing: ${gaps.join(', ') || 'none'}; twice: ${twice.join(', ') || 'none'}; outside: ${outside.join(', ') || 'none'}` : `each once (${slots.length})`,
   status: gaps.length || twice.length || outside.length ? 'fail' : 'pass', oracle: ORACLE.slot, evidence: evSse,
