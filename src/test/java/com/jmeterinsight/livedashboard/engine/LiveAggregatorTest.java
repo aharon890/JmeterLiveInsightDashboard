@@ -511,8 +511,8 @@ class LiveAggregatorTest {
         @SuppressWarnings("unchecked")
         Map<String, Long> bySampler = (Map<String, Long>) errorSummary.get("bySampler");
 
-        assertEquals(2L, byCode.get("500"));
-        assertEquals(1L, byCode.get("404"));
+        assertEquals(2L, byCode.get("500/Error"));
+        assertEquals(1L, byCode.get("404/Error"));
         assertEquals(2L, bySampler.get("GET /api/a"));
         assertEquals(1L, bySampler.get("GET /api/b"));
     }

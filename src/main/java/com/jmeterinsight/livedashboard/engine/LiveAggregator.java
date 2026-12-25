@@ -120,7 +120,7 @@ public class LiveAggregator {
     private final AtomicInteger recentErrorsCount = new AtomicInteger(0);
 
     // Error grouping for breakdown charts
-    private final ConcurrentHashMap<String, AtomicLong> errorsByCode = new ConcurrentHashMap<>();
+    private final ErrorTypes errorTypes = new ErrorTypes();
     private final ConcurrentHashMap<String, AtomicLong> errorsBySampler = new ConcurrentHashMap<>();
 
     // Known samplers (in discovery order)
@@ -384,10 +384,7 @@ public class LiveAggregator {
                 }
             }
             // Error grouping
-            String code = result.getResponseCode();
-            if (code != null && !code.isEmpty()) {
-                errorsByCode.computeIfAbsent(code, k -> new AtomicLong(0)).incrementAndGet();
-            }
+            errorTypes.add(result, 1);
             errorsBySampler.computeIfAbsent(label, k -> new AtomicLong(0)).incrementAndGet();
         }
 
@@ -922,9 +919,7 @@ public class LiveAggregator {
 
     private Map<String, Object> buildErrorSummary() {
         Map<String, Object> summary = new LinkedHashMap<>();
-        Map<String, Long> byCode = new LinkedHashMap<>();
-        errorsByCode.forEach((k, v) -> byCode.put(k, v.get()));
-        summary.put("byCode", byCode);
+        summary.put("byCode", errorTypes.toMap());
         Map<String, Long> bySampler = new LinkedHashMap<>();
         errorsBySampler.forEach((k, v) -> bySampler.put(k, v.get()));
         summary.put("bySampler", bySampler);
