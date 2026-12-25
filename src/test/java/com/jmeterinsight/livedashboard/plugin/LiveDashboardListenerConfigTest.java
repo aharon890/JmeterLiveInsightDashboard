@@ -546,6 +546,69 @@ class LiveDashboardListenerConfigTest {
             jp.remove(LiveDashboardListener.APDEX_THRESHOLD);
         }
     }
+
+    /**
+     * A T above F leaves no tolerating band: every sample over T would count as frustrated, though
+     * the badge names an F it never used. Such a pair is refused as the other invalid settings are,
+     * with a warning and the defaults: JMeter's own report thresholds, and where those are the pair
+     * that is upside down, the 500 and 1500 JMeter ships.
+     */
+    @Test
+    void anApdexTAboveFIsRefusedWithAWarningThatNamesBothSettings() throws Exception {
+        java.io.File props = java.io.File.createTempFile("jmeter-test", ".properties");
+        props.deleteOnExit();
+        org.apache.jmeter.util.JMeterUtils.loadJMeterProperties(props.getAbsolutePath());
+        java.util.Properties jp = org.apache.jmeter.util.JMeterUtils.getJMeterProperties();
+        String t = LiveDashboardListener.APDEX_THRESHOLD;
+        String jmeterT = LiveDashboardListener.JMETER_APDEX_SATISFIED;
+        String jmeterF = LiveDashboardListener.JMETER_APDEX_TOLERATED;
+        try {
+            jp.setProperty(t, "2000");
+            refused(new double[]{500, 1500}, t + "=2000", jmeterF + "=1500");
+
+            jp.setProperty(jmeterT, "800");
+            jp.setProperty(jmeterF, "1800");
+            refused(new double[]{800, 1800}, t + "=2000", jmeterF + "=1800");
+
+            jp.setProperty(jmeterF, "400");
+            refused(new double[]{500, 1500}, t + "=2000", jmeterF + "=400");
+
+            jp.remove(t);
+            refused(new double[]{500, 1500}, jmeterT + "=800", jmeterF + "=400");
+
+            // T = F is a pair (no tolerating band, as asked for), and so is a T that is off
+            jp.setProperty(jmeterF, "800");
+            assertArrayEquals(new double[]{800, 800}, taken(), 0.0);
+            assertEquals("", warnings);
+            jp.setProperty(t, "-1");
+            assertArrayEquals(new double[]{-1, 800}, taken(), 0.0);
+            assertEquals("", warnings);
+        } finally {
+            jp.remove(t);
+            jp.remove(jmeterT);
+            jp.remove(jmeterF);
+        }
+    }
+
+    private String warnings;
+
+    /** The thresholds a run takes from the settings as they are now; what it warned about is in {@link #warnings}. */
+    private double[] taken() throws Exception {
+        java.lang.reflect.Method m = LiveDashboardListener.class.getDeclaredMethod("getApdexConfig");
+        m.setAccessible(true);
+        double[][] pair = new double[1][];
+        warnings = String.join("\n", ListenerLog.during(() -> pair[0] = (double[]) m.invoke(new LiveDashboardListener())));
+        return pair[0];
+    }
+
+    private void refused(double[] used, String... named) throws Exception {
+        assertArrayEquals(used, taken(), 0.0);
+        assertTrue(warnings.contains("WARN"), "a warning: " + warnings);
+        for (String setting : named) assertTrue(warnings.contains(setting), "it names " + setting + ": " + warnings);
+        assertTrue(warnings.contains("T=" + (int) used[0]) && warnings.contains("F=" + (int) used[1]),
+                "it says what is used instead: " + warnings);
+    }
+
     /**
      * The SLA thresholds (live.dashboard.sla.default.p95 and .errorRate, map rows LID-P-007 and
      * LID-P-008) as LiveDashboardListener reads them: the element's value first, then -J, then

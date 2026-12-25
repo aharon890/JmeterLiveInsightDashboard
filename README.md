@@ -66,7 +66,7 @@ without editing the `.jmx`.
 | `live.dashboard.hide.patterns` | `JSR223*,Debug*,BeanShell*` | Wildcard patterns for samplers left unchecked in the charts by default |
 | `live.dashboard.sla.default.p95` | `-1` (off) | P95 SLA threshold (ms) |
 | `live.dashboard.sla.default.errorRate` | `-1` (off) | Error rate SLA threshold (%) |
-| `live.dashboard.apdex.threshold` | `500` | Apdex T (ms); defaults to JMeter's report threshold, and F is JMeter's `apdex_tolerated_threshold` |
+| `live.dashboard.apdex.threshold` | `500` | Apdex T (ms); defaults to JMeter's report threshold, and F is JMeter's `apdex_tolerated_threshold`; a T above F is refused with a warning |
 | `live.dashboard.error.samples.max` | `100` | Recent error samples kept (property only) |
 | `live.dashboard.idle.timeout` | `600` | Seconds without a dashboard tab before the server stops; `0` = never |
 | `live.dashboard.enabled` | `true` | `false` turns the listener off (property only) |

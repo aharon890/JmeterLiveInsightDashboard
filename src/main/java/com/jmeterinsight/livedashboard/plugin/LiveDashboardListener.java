@@ -618,13 +618,31 @@ public class LiveDashboardListener extends ResultCollector {
      * dashboard and the report agree out of the box and a user who tuned the report's
      * thresholds gets the same ones here. {@code live.dashboard.apdex.threshold} still
      * overrides T for the dashboard.
+     *
+     * <p>A T above F is refused as the other invalid settings are, with a warning and the
+     * defaults: no response time could be tolerating, and the badge would name an F that
+     * counts for nothing. The override's default is JMeter's own pair, so that comes first;
+     * 500 and 1500 are for a JMeter whose own pair is the wrong way round.
      */
     private double[] getApdexConfig() {
         double satisfied = getJMeterDouble(JMETER_APDEX_SATISFIED, DEFAULT_APDEX_THRESHOLD);
-        return new double[]{
-                getDoubleConfig(APDEX_THRESHOLD, satisfied),
-                getJMeterDouble(JMETER_APDEX_TOLERATED, DEFAULT_APDEX_TOLERATED_THRESHOLD)
-        };
+        double tolerated = getJMeterDouble(JMETER_APDEX_TOLERATED, DEFAULT_APDEX_TOLERATED_THRESHOLD);
+        double threshold = getDoubleConfig(APDEX_THRESHOLD, satisfied);
+        if (threshold <= tolerated) return new double[]{threshold, tolerated};
+
+        double[] used = satisfied <= tolerated
+                ? new double[]{satisfied, tolerated}
+                : new double[]{DEFAULT_APDEX_THRESHOLD, DEFAULT_APDEX_TOLERATED_THRESHOLD};
+        // T comes from the override, or from JMeter's own setting where there is none
+        String source = threshold == satisfied ? JMETER_APDEX_SATISFIED : APDEX_THRESHOLD;
+        log.warn("Ignoring invalid Apdex thresholds {}={} and {}={}: T must not be above F. Using T={} ms and F={} ms",
+                source, plain(threshold), JMETER_APDEX_TOLERATED, plain(tolerated), plain(used[0]), plain(used[1]));
+        return used;
+    }
+
+    /** 2000 for 2000.0: a setting as its user wrote it. */
+    private static String plain(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
     }
 
     private static double getJMeterDouble(String key, double defaultVal) {

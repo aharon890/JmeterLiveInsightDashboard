@@ -12,14 +12,6 @@
 
 ## Known Bugs
 
-### An Apdex threshold above 1500 ms leaves no tolerating band
-
-Found in the 1.6.0 review, not fixed. `live.dashboard.apdex.threshold` overrides T, but
-F stays JMeter's `jmeter.reportgenerator.apdex_tolerated_threshold` (1500 ms by default),
-so T above 1500 makes F < T and every sample over T counts as frustrated, with no
-warning. Before 1.6.0 the band was 4T. Candidate: warn at start when T > F, as JMeter's
-report generator would need the same pair set consistently.
-
 ### Each catch-up adds another window resize listener
 
 Found in the 1.6.0 review, older than 1.6.0. `initCharts()` adds a `resize` listener on
