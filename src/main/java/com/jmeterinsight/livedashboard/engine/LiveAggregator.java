@@ -377,7 +377,10 @@ public class LiveAggregator {
         // A summary is one record: it knows how many of its samples failed, not which.
         if (errors > 0) {
             Map<String, Object> errorRecord = new LinkedHashMap<>();
-            errorRecord.put("timestamp", now);
+            // The sample's own start, the timeStamp of its row in the results file, so an error can be
+            // found there. A step arrives with its transaction: by its arrival it read as the
+            // transaction's end.
+            errorRecord.put("timestamp", sampleStart > 0 ? sampleStart : now);
             errorRecord.put("sampler", label);
             errorRecord.put("responseCode", result.getResponseCode());
             errorRecord.put("responseMessage", result.getResponseMessage());
@@ -408,6 +411,17 @@ public class LiveAggregator {
                 addSample(sub, engine, false, end);
             }
         }
+    }
+
+    /**
+     * The error records in the order of the time they show. They are kept in the order they
+     * arrived, that is, in which their samples ended: a request that timed out after 30 s would
+     * stand above errors of requests that began after it. Those of one moment stay as they came.
+     */
+    private List<Map<String, Object>> errorsNewestFirst() {
+        List<Map<String, Object>> errors = new ArrayList<>(recentErrors);
+        errors.sort(Comparator.comparingLong((Map<String, Object> e) -> (Long) e.get("timestamp")).reversed());
+        return errors;
     }
 
     /**
@@ -565,7 +579,7 @@ public class LiveAggregator {
             newest.put("overview", CatchupSnapshot.historyOnly(minutes, slotNames).bucketList());
         }
         // Send all recent errors (client replaces its list)
-        newest.put("recentErrors", new ArrayList<>(recentErrors));
+        newest.put("recentErrors", errorsNewestFirst());
         newest.put("errorSummary", buildErrorSummary());
         newest.put("slaStatus", buildSlaStatus());
         newest.put("cumulative", buildCumulativeStats(now));
@@ -719,7 +733,7 @@ public class LiveAggregator {
         // Known samplers and config (after the recent buckets)
         Map<String, Object> tail = new LinkedHashMap<>();
         tail.put("knownSamplers", new ArrayList<>(knownSamplers));
-        tail.put("recentErrors", new ArrayList<>(recentErrors));
+        tail.put("recentErrors", errorsNewestFirst());
         tail.put("errorSummary", buildErrorSummary());
         tail.put("slaStatus", buildSlaStatus());
         tail.put("slaConfig", getSlaConfig());

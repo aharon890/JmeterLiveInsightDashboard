@@ -4,8 +4,9 @@
 // every failed result, sub-results included, adds one count under its sampler name and one under its
 // type, named as in the Errors table of JMeter's HTML report ("503/Service Unavailable", or the text of
 // the check that failed; a transaction's own row has no type, its failed step has), and one record {timestamp, sampler, responseCode,
-// responseMessage, requestUrl}, newest first; past live.dashboard.error.samples.max (100) the
-// oldest record is dropped. A record's timestamp is the moment the result reached the dashboard.
+// responseMessage, requestUrl}. A record's timestamp is the sample's own start, as in the results file, and
+// the list is in the order of that time, newest first; past live.dashboard.error.samples.max (100) the
+// record that arrived first is dropped.
 // Total Errors (LID-C-009) counts top-level results only. The oracle is the run's results file: its
 // failed rows, every row (a transaction's steps too), in the order JMeter wrote them. Checked:
 //   - the final counts by type and by sampler, against the failed rows, and each sampler's count
@@ -15,14 +16,12 @@
 //     JMeter's own two totals;
 //   - the counts by type against JMeter's HTML report's Errors table, name by name;
 //   - the records: as many as the failed rows, up to the limit (--error-limit, as the run was
-//     started with; default 100); the newest of them, newest first, each with the row's sampler,
+//     started with; default 100); the last of them to arrive, each with the row's sampler,
 //     code, message and URL (the results file writes "null" where a sample has no URL; LID sends
-//     ""). With one thread LID receives the rows in the order of the results file, so the list is
-//     the newest rows exactly; with several, as a set, cut by arrival time;
-//   - each record's time: no earlier than its sample's end (a step: its transaction's end) and no
-//     later than the first update that carried it (the documented rule: when the result arrived),
-//     and against the sample's own time in the results file (timeStamp), which Decision 11's
-//     question 3 takes as the working answer for an error's Time;
+//     ""). With one thread LID receives the rows in the order of the results file, so the list
+//     holds the newest rows exactly; with several, cut by arrival time;
+//   - each record's time: the sample's own time in the results file (timeStamp), a failed step's
+//     its own; never later than the first update that carried it; and the list in its order;
 //   - every update while the run went on: its counts by type and by sampler between the update's
 //     two bounds (the bounds of L2: at least the failed rows whose slot had closed, at most those
 //     ended by the moment it was built), and its records the newest of what it can have counted;
@@ -46,23 +45,20 @@ export const L6_DEF = {
   [id(10)]: 'the records kept = the failed rows, up to the limit',
   [id(11)]: "the records = the newest failed rows, newest first, with each row's sampler, code, message and URL",
   [id(12)]: "the records' times never increase down the list",
-  [id(13)]: "each record's time is when its result reached the dashboard: no earlier than the sample's end, no later than the first update that carried it",
-  [id(14)]: "each record's time = the sample's own time in the results file (Decision 11, question 3)",
+  [id(13)]: "each record's time is no later than the first update that carried it",
+  [id(14)]: "each record's time = the sample's own time in the results file, a failed step's its own",
   [id(15)]: "each update's counts by type lie between its two bounds",
   [id(16)]: "each update's counts by sampler lie between its two bounds",
   [id(17)]: "each update's records are the newest of the failed rows between its two bounds, up to the limit",
   [id(18)]: 'the run holds every kind of error the family needs to show its rules',
 };
-// A failed check on a difference that waits for a decision names its candidate (lid-suite.mjs
-// writes it into the line's `known` field; it still counts as failed).
-export const KNOWN_TIME = 'C-0112';
 const ORACLE = {
   jtl: 'results.jtl: its failed rows (success false), every row, a transaction\'s steps included; LID\'s documented rule (inventory LID-C-024, C-025)',
   agg: "JMeter's calculator (SamplingStatCalculator, file view) over results.jtl, scripts/perf/jmeter-aggregate.groovy",
   report: "JMeter's HTML report of results.jtl (jmeter -g): statistics.json and content/js/dashboard.js, Errors table",
   bounds: 'results.jtl up to the moment: at least the failed rows of the closed slots, at most those ended by the update\'s build time',
-  time: 'the documented rule (inventory LID-C-024: the moment the result arrived): no earlier than the row\'s end (a step: its transaction\'s), no later than the update that first carried the record',
-  own: "the results file's timeStamp of the row (Decision 11 question 3's working answer: an error's Time is the sample's own time)",
+  time: 'an error cannot be shown before its sample began',
+  own: "the results file's timeStamp of the row: docs/Tutorial/05-Errors-Tab.md, an error's Time is the start of its sample",
 };
 
 // --- JMeter's HTML report ------------------------------------------------------------------
@@ -115,7 +111,7 @@ export function runL6(ctx) {
 
   // The mutant: what the dashboard sent, with one final count by code and one live count by sampler
   // raised, the oldest final record dropped and the two newest swapped, and the newest record's time
-  // moved a minute back, before its sample ended. Each must turn a line red.
+  // moved a minute back. Each must turn a line red.
   if (ctx.mutant) {
     const fin = [...liveBuckets].reverse().find((e) => e.testRunning === false && e.errorSummary);
     const bump = (m) => { const k = m && Object.keys(m)[0]; if (k) m[k] += 1; };
@@ -209,7 +205,8 @@ export function runL6(ctx) {
 
   // --- L6-010 to 014: the records ------------------------------------------------------------
   // The rows LID can have recorded, in the order it received them: one thread, the order of the
-  // results file; several, by the moment each reached it (a step's is its transaction's end).
+  // results file; several, by the moment each reached it (a step's is its transaction's end). Which rows
+  // it keeps goes by that order; the list it sends goes by the rows' own times.
   const order = oneThread ? failed : [...failed].sort((a, b) => a.at - b.at || a.i - b.i);
   // The first update that carried each record (its time and fields), for the upper bound of L6-013.
   const firstSeen = new Map();
@@ -224,8 +221,8 @@ export function runL6(ctx) {
     }
     const wantN = Math.min(failed.length, limit);
     add({ checkId: id(10), where: `${src}: the records (limit ${limit})`, expected: `${wantN} (${failed.length} failed rows)`, actual: recs.length, status: recs.length === wantN ? 'pass' : 'fail', oracle: ORACLE.jtl, evidence: ev });
-    // The rows the records stand for: newest first.
-    const newest = [...order].reverse().slice(0, wantN);
+    // The rows the records stand for: the last to arrive, newest first.
+    const newest = [...order].reverse().slice(0, wantN).sort((a, b) => b.ts - a.ts);
     let match = [];   // record index -> row
     if (oneThread) {
       const bad = [];
@@ -235,16 +232,12 @@ export function runL6(ctx) {
     } else {
       // Several threads: the records as a set. Each is a failed row; every row that reached LID
       // after the cut (the oldest kept row's moment, less the two clocks' allowance) is among them.
-      // A record is paired with the row of its fields that reached LID last before the record's time
-      // (several rows can share sampler, code, message and URL).
+      // A record is paired with the row of its fields and its time, or, if none has its time, with the
+      // last such row to arrive (several rows can share sampler, code, message and URL).
       const pool = [...order]; const bad = [];
       recs.forEach((rec, j) => {
-        let best = -1;
-        for (let k = 0; k < pool.length; k++) {
-          if (!sameFields(rec, pool[k])) continue;
-          if (best < 0) best = k;
-          else if (pool[k].at <= rec.timestamp + clock && (pool[best].at > rec.timestamp + clock || pool[k].at >= pool[best].at)) best = k;
-        }
+        const same = pool.map((r, k) => k).filter((k) => sameFields(rec, pool[k]));
+        const best = same.filter((k) => pool[k].ts === rec.timestamp).pop() ?? same.pop() ?? -1;
         if (best < 0) { match[j] = null; bad.push(`not a failed row: ${show(fields(rec))}`); } else { match[j] = pool[best]; pool.splice(best, 1); }
       });
       const kept = match.filter(Boolean);
@@ -256,17 +249,14 @@ export function runL6(ctx) {
     }
     const up = recs.findIndex((rec, j) => j > 0 && rec.timestamp > recs[j - 1].timestamp);
     add({ checkId: id(12), where: `${src}: the ${recs.length} records' times`, expected: 'newest first: none later than the one above it', actual: up < 0 ? 'in order' : `#${up + 1} (${stamp(recs[up].timestamp)}) is later than #${up} (${stamp(recs[up - 1].timestamp)})`,
-      status: up < 0 ? 'pass' : 'fail', oracle: 'LiveAggregator.addSample: each record goes first in the list', evidence: ev });
+      status: up < 0 ? 'pass' : 'fail', oracle: 'docs/Tutorial/05-Errors-Tab.md: newest first, by the Time shown', evidence: ev });
     recs.forEach((rec, j) => {
       const r = match[j]; if (!r) return;
       const seen = firstSeen.get(JSON.stringify([rec.timestamp, ...fields(rec)]));
-      const lo = r.at - clock; const hi = seen != null ? seen + clock : null;
-      const ok = rec.timestamp >= lo && (hi == null || rec.timestamp <= hi);
-      add({ checkId: id(13), where: `${src}: record #${j + 1} '${r.label}' (${r.code || 'no code'})`, expected: `between ${stamp(r.at)}${r.top ? ' (the sample\'s end)' : ' (its transaction\'s end)'} and ${hi != null ? stamp(seen) + ' (the first update that carried it)' : 'the run\'s end'}`,
-        actual: stamp(rec.timestamp), status: ok ? 'pass' : 'fail', oracle: ORACLE.time, evidence: ev });
+      if (seen != null) add({ checkId: id(13), where: `${src}: record #${j + 1} '${r.label}' (${r.code || 'no code'})`, expected: `by ${stamp(seen)} (the first update that carried it)`,
+        actual: stamp(rec.timestamp), status: rec.timestamp <= seen + clock ? 'pass' : 'fail', oracle: ORACLE.time, evidence: ev });
       add({ checkId: id(14), where: `${src}: record #${j + 1} '${r.label}' (${r.code || 'no code'})`, expected: stamp(r.ts), actual: stamp(rec.timestamp), status: rec.timestamp === r.ts ? 'pass' : 'fail',
-        oracle: ORACLE.own, evidence: ev, known: rec.timestamp === r.ts ? null : KNOWN_TIME,
-        note: rec.timestamp === r.ts ? '' : `${rec.timestamp - r.ts} ms after the sample's own time: ${r.elapsed} ms of the sample${r.top ? '' : ' and the rest of its transaction'}, then the moment it reached the dashboard` });
+        oracle: ORACLE.own, evidence: ev, note: rec.timestamp === r.ts ? '' : `${rec.timestamp - r.ts} ms off the sample's own time` });
     });
   }
 
@@ -297,7 +287,7 @@ export function runL6(ctx) {
     if (oneThread) {
       const kLo = Math.max(0, A.length - lateN); const kHi = B.length; let hit = -1;
       for (let k = Math.min(kLo, kHi); k <= Math.max(kLo, kHi) && hit < 0; k++) {
-        const want = failed.slice(0, k).reverse().slice(0, limit);
+        const want = failed.slice(0, k).reverse().slice(0, limit).sort((a, b) => b.ts - a.ts);
         if (want.length === recs.length && recs.every((rec, j) => sameFields(rec, want[j]))) hit = k;
       }
       add({ checkId: id(17), where: `${where0}: its ${recs.length} records`, expected: `the newest of the first ${kLo === kHi ? kLo : kLo + ' to ' + kHi} failed rows, up to ${limit}`,
