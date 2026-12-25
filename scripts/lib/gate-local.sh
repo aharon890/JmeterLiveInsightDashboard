@@ -23,7 +23,7 @@
 #     because without TLS JMeter's server listens on every interface. Its name is its
 #     address, which is what a controller puts before its thread names.
 #
-#  Proven on macOS (2026-12-24, M-LID-COMPATIBILITY-01). Windows has not run it yet.
+#  Proven on macOS (2026-12-24) and on Windows 11 in Git Bash (2026-12-25), M-LID-COMPATIBILITY-01.
 # =============================================================================
 
 GATE_LOCAL_DIR="$RESULTS_DIR/gate-local/this-run"
@@ -90,6 +90,13 @@ _gate_local_build() {
     echo "[LOCAL] the gate runs on $("$GATE_LOCAL_JAVA" -version 2>&1 | sed -n 1p), $(uname -sm), in a copy of the installed JMeter"
 }
 
+# The calculator's class path. Java on Windows takes D:/ paths joined by ";", also when Git Bash starts it.
+_gate_local_class_path() {
+    local lib="$GATE_LOCAL_HOME/lib" sep=":"
+    if command -v cygpath >/dev/null 2>&1; then lib="$(cygpath -m "$lib")"; sep=";"; fi
+    printf '%s' "$lib/*$sep$lib/ext/*"
+}
+
 # `docker run`: reads the options the gate uses, turns the container's paths into this computer's, starts java.
 _gate_local_run() {
     local background=0 rmi=0 name="" port="" entry="" arg prefix
@@ -115,7 +122,7 @@ _gate_local_run() {
             case "$arg" in "${from[$k]}"|"${from[$k]}"/*) arg="${to[$k]}${arg#"${from[$k]}"}"; break ;; esac
         done
         case "$arg" in
-            /opt/apache-jmeter-*/lib/*) arg="$GATE_LOCAL_HOME/lib/*:$GATE_LOCAL_HOME/lib/ext/*" ;; # the calculator's class path
+            /opt/apache-jmeter-*/lib/*) arg="$(_gate_local_class_path)" ;;
             -Jlive.dashboard.bind=0.0.0.0) arg="-Jlive.dashboard.bind=$GATE_LOCAL_BIND" ;;
             -Jserver.rmi.ssl.disable=true|-Jserver.rmi.localport=*) continue ;;
             -s) server=1 ;;
