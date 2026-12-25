@@ -16,8 +16,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 /**
  * One result can stand for many samples. The remote engines of a distributed run send such
  * summaries when JMeter's sample sender is set to Statistical ({@code mode=Statistical}): the
- * samples of up to 100 results of one label, their times, bytes and errors added up. A JMS
- * Subscriber does it too, with the number of messages it read.
+ * samples of up to 100 results of one label, their times, bytes and errors added up.
+ *
+ * <p>Only such a summary counts as many. A JMS Subscriber's result carries a sample count too, the
+ * messages it read, and stays the one sample that its row in the results file is.
  *
  * <p>The reference is JMeter's own: every result given to the aggregator is given to
  * {@link SamplingStatCalculator}, the calculator behind the Aggregate Report, and the dashboard's
@@ -176,32 +178,81 @@ class ManySamplesInOneResultTest {
         assertEquals((4 + 3 / 2.0) / 8, num(map(agg.buildCatchupPayload("t"), "cumulativeStats"), "apdex"), 1e-12);
     }
 
-    /**
-     * A JMS Subscriber that got no message returns a failure of 0 samples. JMeter's calculator counts
-     * its error and no sample, and the run must still reach the page.
-     */
-    @Test
-    void aFailureOfNoSamplesCountsAsAnErrorAndNoSample() {
-        SampleResult nothingRead = sample("Subscribe", t0, 2000, false);
-        nothingRead.setSampleCount(0);
-        jmeterTotal.addSample(nothingRead);
-        agg.addSample(nothingRead);
-        clockMs.set(t0 + 2000);
-        assertNotNull(agg.flushCurrentBucket(), "an update goes out");
-        Map<String, Object> total = map(agg.buildCatchupPayload("t"), "cumulativeStats");
-        assertEquals(jmeterTotal.getCount(), num(total, "totalSamples"), 0.0);
-        assertEquals(jmeterTotal.getErrorCount(), num(total, "totalErrors"), 0.0);
-        assertEquals(jmeterTotal.getErrorPercentage(), num(total, "overallErrorRate"), 0.0);
+    private final LiveAggregator withSla =
+            new LiveAggregator(2000, 60_000, 100, 500, 5, 500, new String[0], clockMs::get);
+
+    /** What a JMS Subscriber makes of a read: its sample count is the number of messages it got. */
+    private static SampleResult read(long start, long elapsed, int messages, int expected) {
+        SampleResult r = sample("Subscribe", start, elapsed, messages == expected);
+        r.setResponseCode(messages == expected ? "200" : "404");
+        r.setResponseMessage(messages + " message(s) received successfully of " + expected + " expected");
+        r.setSampleCount(messages);
+        return r;
     }
 
-    /** A subscriber that read messages: the messages are the samples, and share its time. */
+    /** {@code n} failures, no success, 1,990 ms each: every number that judges the run must say so. */
+    private void assertAllFailed(int n) {
+        Map<String, Object> payload = withSla.buildCatchupPayload("t");
+        Map<String, Object> total = map(payload, "cumulativeStats");
+        assertEquals(n, num(total, "totalSamples"), 0.0);
+        assertEquals(n, num(total, "totalErrors"), 0.0);
+        assertEquals(100.0, num(total, "overallErrorRate"), 0.0);
+        assertEquals(0.0, num(total, "apdex"), 0.0);
+        assertEquals(1990.0, num(total, "p95"), 0.0);
+        Map<String, Object> row = map(map(payload, "samplerStats"), "Subscribe");
+        assertEquals(n, num(row, "samples"), 0.0);
+        assertEquals(100.0, num(row, "errorRate"), 0.0);
+        assertEquals(1990.0, num(row, "avgResponseTime"), 0.0);
+        assertEquals(Map.of("p95", "FAIL", "errorRate", "FAIL"), map(map(payload, "slaStatus"), "Subscribe"));
+    }
+
+    private static void assertSlotAllFailed(int n, Map<String, Object> slot) {
+        assertEquals(n, num(slot, "samples"), 0.0);
+        assertEquals(n, num(slot, "errors"), 0.0);
+        assertEquals(100.0, num(slot, "errorRate"), 0.0);
+        assertEquals(1990.0, num(slot, "avgResponseTime"), 0.0);
+        assertEquals(1990.0, num(slot, "p95"), 0.0);
+        assertEquals(n / 2.0, num(slot, "throughput"), 0.0);
+    }
+
+    /**
+     * A JMS Subscriber that got no message returns a failure with a sample count of 0. Taken by that
+     * count, twelve such reads were no samples and no error rate, and their SLA read PASS.
+     */
     @Test
-    void aResultOfSeveralMessagesCountsEachOfThem() {
-        SampleResult read = sample("Subscribe", t0, 1000, true);
-        read.setSampleCount(8);
-        give(read);
-        give(sample("Subscribe", t0 + 1000, 300, true));
-        assertEquals(9, jmeterTotal.getCount());
-        assertTheRunReadsAsInTheAggregateReport();
+    void aSubscriberThatGotNoMessageIsAFailedSample() {
+        for (int i = 0; i < 12; i++) withSla.addSample(read(t0 + i * 2000L, 1990, 0, 1));
+        clockMs.set(read(t0, 1990, 0, 1).getEndTime());   // closes the slot of the first read only
+        Map<String, Object> update = withSla.flushCurrentBucket();
+        assertSlotAllFailed(1, map(update, "overall"));
+        assertSlotAllFailed(1, map(map(update, "samplers"), "Subscribe"));
+        assertAllFailed(12);
+    }
+
+    /** As its row in the results file, and so JMeter's HTML report, has it: one read, its own time. */
+    @Test
+    void aSubscriberThatReadManyMessagesIsOneSample() {
+        for (int i = 0; i < 5; i++) agg.addSample(read(t0 + i * 4000L, 4000, 8, 8));
+        Map<String, Object> total = map(agg.buildCatchupPayload("t"), "cumulativeStats");
+        assertEquals(5.0, num(total, "totalSamples"), 0.0);
+        assertEquals(4000.0, num(total, "p95"), 0.0);
+        assertEquals(4000.0, num(total, "avgResponseTime"), 0.0);
+        assertEquals(0.0, num(total, "apdex"), 0.0, "4 s is past the tolerated threshold");
+    }
+
+    /**
+     * The Statistical sender adds up the sample counts of what it is given, so its summary of reads
+     * that got no message is one of 0 samples and 3 errors. JMeter shows it so, with an error rate
+     * of 0; a run in which everything failed must not read as passed.
+     */
+    @Test
+    void aSummaryOfFailuresHasAtLeastAsManySamples() {
+        StatisticalSampleResult summary = summaryOf(List.of(read(t0, 1990, 0, 1), read(t0, 1990, 0, 1), read(t0, 1990, 0, 1)));
+        assertEquals(0, summary.getSampleCount(), "what JMeter makes of them");
+        assertEquals(3, summary.getErrorCount());
+        withSla.addSample(summary);
+        clockMs.set(summary.getEndTime());
+        assertSlotAllFailed(3, map(withSla.flushCurrentBucket(), "overall"));
+        assertAllFailed(3);
     }
 }

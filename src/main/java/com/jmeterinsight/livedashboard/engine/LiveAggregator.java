@@ -1,6 +1,7 @@
 package com.jmeterinsight.livedashboard.engine;
 
 import org.apache.jmeter.samplers.SampleResult;
+import org.apache.jmeter.samplers.StatisticalSampleResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -257,9 +258,9 @@ public class LiveAggregator {
         String label = result.getSampleLabel();
         long elapsed = result.getTime();
         // How many samples this result stands for, and how many of them failed: 1 and 0 or 1,
-        // but for a summary (see timeOfEach)
-        int samples = result.getSampleCount();
+        // but for a summary (see samplesOf)
         int errors = result.getErrorCount();
+        int samples = samplesOf(result, errors);
         long each = timeOfEach(elapsed, samples);
         long bytes = result.getBytesAsLong();
         long sentBytes = result.getSentBytes();
@@ -425,16 +426,29 @@ public class LiveAggregator {
     }
 
     /**
+     * How many samples a result stands for: 1, but for the summaries that the remote engines of a
+     * distributed run send when their sample sender is Statistical (up to 100 samples of a label in
+     * one result). Taken as one sample each, 560 samples read as 27 with an average 20 times too long.
+     *
+     * <p>Only that class: other results use the sample count for something else. A JMS Subscriber
+     * puts the number of its messages there, so a read that got none was a failure of 0 samples, and
+     * twelve of them had an error rate of 0 and an SLA that passed. It is one row in the results
+     * file and one sample here.
+     *
+     * <p>Such reads can be in a summary too, which then has more errors than samples. It stands for
+     * at least as many samples as failed, so the error rate can't pass 100 % nor fall to 0.
+     */
+    private static int samplesOf(SampleResult result, int errors) {
+        if (!(result instanceof StatisticalSampleResult)) return 1;
+        return Math.max(1, Math.max(errors, result.getSampleCount()));
+    }
+
+    /**
      * The response time of each sample a result stands for, as JMeter's own calculator takes
      * it (StatCalculator.addValue): the result's own time for a normal result, and for a
      * summary of several samples its time, their sum, divided by their number in whole ms.
      * So the average of a summary is exact, and its minimum, maximum and percentiles are
      * those of averages: the single times stayed on the engine that measured them.
-     *
-     * <p>Summaries come from the remote engines of a distributed run whose sample sender is
-     * Statistical (up to 100 samples of a label in one result), and a JMS Subscriber counts
-     * its messages so. Taken as one sample, 560 samples read as 27 with an average 20 times
-     * too long.
      */
     static long timeOfEach(long elapsed, int samples) {
         return samples > 1 ? elapsed / samples : elapsed;
@@ -670,9 +684,8 @@ public class LiveAggregator {
                 bucketLock.writeLock().unlock();
             }
 
-            // Pre-traffic idle: nothing to store or broadcast yet. An error alone is traffic:
-            // a JMS Subscriber that got no message is a failure of 0 samples.
-            if (totalSamples.get() == 0 && totalErrors.get() == 0) return Collections.emptyList();
+            // Pre-traffic idle: nothing to store or broadcast yet
+            if (totalSamples.get() == 0) return Collections.emptyList();
             long first = from;
             if (!anyStored) {
                 if (data.isEmpty()) return Collections.emptyList();
