@@ -548,7 +548,8 @@ function jsonForScript(o){
         .replace(/\u2028/g,'\\u2028')
         .replace(/\u2029/g,'\\u2029');
 }
-function paletteColor(idx){var pal=PALETTES[S.currentPalette]||PALETTES['default'];return pal[idx%pal.length]}
+/* A sampler that is in the statistics before it is in the list (idx -1) takes the first colour until it is there. */
+function paletteColor(idx){var pal=PALETTES[S.currentPalette]||PALETTES['default'];return pal[Math.max(0,idx)%pal.length]}
 function getColor(name,idx){return S.customColors[name]||themeColor(name===TOTAL_NAME?TOTAL_COLOR:paletteColor(idx),darkMode())}
 function fmtMiniTime(ts){if(!S.testStartTime)return fmtTime(ts);var elapsed=(ts-S.testStartTime)/1000;if(elapsed<0)elapsed=0;if(elapsed<120)return Math.round(elapsed)+'s';var m=Math.floor(elapsed/60),s=Math.round(elapsed%60);if(elapsed<7200)return m+':'+String(s).padStart(2,'0');return fmtTime(ts)}
 /* The buttons group 1, 3, 5, 15 or 30 updates, so the time each stands for depends on
@@ -1168,10 +1169,11 @@ function buildFilterBar(){
     fitSamplerList();
 }
 /* The link under the list, and the list's place in the Tab order, only while the samplers need more than the three rows.
-   The snapshot runs this function and the next two as they are. */
+   Counted from the rows and not by folding an open list for a moment: the page got shorter then, and Safari moved the
+   reader up. The snapshot runs this function and the next two as they are. */
 function fitSamplerList(){
     var list=document.querySelector('.filter-sampler-list'),more=document.getElementById('samplerListMore'),all=list.classList.contains('all');
-    list.classList.remove('all');var over=list.scrollHeight>list.clientHeight+1;list.classList.toggle('all',all);
+    var rows=new Set();list.querySelectorAll('.sampler-pill').forEach(function(p){rows.add(p.offsetTop)});var over=rows.size>3;
     more.style.display=over?'':'none';more.setAttribute('aria-expanded',all);
     more.textContent=all?'Show fewer':'Show all ('+list.querySelectorAll('.sampler-pill:not(.total-pill)').length+')';
     if(over&&!all)list.tabIndex=0;else list.removeAttribute('tabindex');
@@ -1488,7 +1490,7 @@ function refreshErrorCharts(){
         var bySampler=es.bySampler||{},names=[],vals=[];
         var sorted=Object.entries(bySampler).sort((a,b)=>b[1]-a[1]).slice(0,15);
         sorted.forEach(e=>{names.push(e[0]);vals.push(e[1])});
-        var barColors=names.map(n=>{var idx=S.knownSamplers.indexOf(n);return getColor(n,idx>=0?idx:0)});
+        var barColors=names.map(n=>{var idx=S.knownSamplers.indexOf(n);return getColor(n,idx)});
         S.charts.errorBarChart.setOption({animation:false,tooltip:{trigger:'axis'},grid:{left:20,right:20,top:10,bottom:80},xAxis:{type:'category',data:names,axisLabel:{color:getTheme().textColor,fontSize:9,rotate:35,formatter:n=>n.length>25?n.substring(0,22)+'...':n}},yAxis:{type:'value',axisLabel:{color:getTheme().textColor,fontSize:10}},series:[{type:'bar',data:vals.map((v,i)=>({value:v,itemStyle:{color:barColors[i]}}))}]},true);
     }
 }
@@ -1737,7 +1739,7 @@ var LIGHT_SHADES=${JSON.stringify(LIGHT_SHADES)},DARK_SHADES=${JSON.stringify(DA
 var sortCol='name',sortAsc=true;
 
 /* ===== Utilities ===== */
-function gc(n,i){return D.customColors[n]||themeColor(COLORS[i%COLORS.length],darkMode())}
+function gc(n,i){return D.customColors[n]||themeColor(COLORS[Math.max(0,i)%COLORS.length],darkMode())}
 function gT(){var dk=darkMode();return{card:dk?'#1e293b':'#ffffff',text:dk?'#94a3b8':'#64748b',line:dk?'#374151':'#e2e8f0',split:dk?'#1e293b':'#f1f5f9'}}
 var NF_INT=new Intl.NumberFormat('en-US'),NF_1DP=new Intl.NumberFormat('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
 function fN(n){if(n==null||isNaN(n))return'0';return Number.isInteger(n)?NF_INT.format(n):NF_1DP.format(n)}
@@ -1838,7 +1840,7 @@ else if(id==='errorBarChart'){
 var es=D.errorSummary;if(!es||!es.bySampler)return;
 var bNames=[],bVals=[];var sorted=Object.entries(es.bySampler).sort(function(a,b){return b[1]-a[1]}).slice(0,15);
 sorted.forEach(function(e){bNames.push(e[0]);bVals.push(e[1])});
-var barCols=bNames.map(function(n){var idx=D.knownSamplers.indexOf(n);return gc(n,idx>=0?idx:0)});
+var barCols=bNames.map(function(n){var idx=D.knownSamplers.indexOf(n);return gc(n,idx)});
 chart.setOption({animation:false,tooltip:{trigger:'axis'},grid:{left:20,right:20,top:10,bottom:80},xAxis:{type:'category',data:bNames,axisLabel:{color:th.text,fontSize:9,rotate:35,formatter:function(n){return n.length>25?n.substring(0,22)+'...':n}}},yAxis:{type:'value',axisLabel:{color:th.text,fontSize:10}},series:[{type:'bar',data:bVals.map(function(v,i){return{value:v,itemStyle:{color:barCols[i]}}})}]},true)}
 }
 

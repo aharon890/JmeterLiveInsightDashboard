@@ -311,3 +311,34 @@ test.describe('Average truncates as the Aggregate Report does', () => {
     expect(await csvLine(view, 'POST /checkout')).toContain('"9.19","618","592","875"');
   });
 });
+
+// The statistics and the list of samplers are read one after the other while samples come in, so a new sampler can be in
+// the statistics of one update and in the list of the next. Its row is shown at once, with the first colour until it has
+// its own; the colour once stopped the whole update with an error.
+test.describe('A sampler that is in the statistics before it is in the list', () => {
+  const row = (page, name) => page.locator('#samplerTableBody tr:not(.total-sampler-row)', { hasText: name });
+  const colour = (page, name) => row(page, name).locator('.sampler-name-cell > span[style*="background"]').evaluate((e) => getComputedStyle(e).backgroundColor);
+  const early = () => { const run = runCatchup({ minutes: 1 }), all = run.knownSamplers; run.knownSamplers = all.slice(0, -1); return { run, late: all[all.length - 1] }; };
+
+  test('has its row, and the rest of the update arrives', async ({ page }) => {
+    const { run, late } = early();
+    await loadRun(page, run);
+    await page.click('.tab-btn[data-tab="samplers"]');
+    await expect(row(page, late)).toBeVisible();
+    expect(await colour(page, late)).toBe(await colour(page, run.knownSamplers[0]));
+    await expect(page.locator('#samplerTableBody tr:not(.total-sampler-row)')).toHaveCount(run.knownSamplers.length + 1);
+  });
+
+  test('and in the exported snapshot', async ({ page }, testInfo) => {
+    const { run, late } = early();
+    await loadRun(page, run);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Export Snapshot")')]);
+    const file = testInfo.outputPath('early.html');
+    await download.saveAs(file);
+    const view = await page.context().newPage();
+    await view.goto('file://' + file);
+    await view.click('.tab-btn[data-tab="samplers"]');
+    await expect(row(view, late)).toBeVisible();
+    expect(await colour(view, late)).toBe(await colour(view, run.knownSamplers[0]));
+  });
+});

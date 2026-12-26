@@ -123,6 +123,33 @@ test('a sampler far down the list can be scrolled to and ticked, and the list st
   await expect(more(page)).toHaveText('Show fewer');
 });
 
+// The bar is measured again each time something could change its rows. Folded for a moment to do so, the page got shorter
+// and Safari's engine moved the reader up, to where the short page ended (Chromium and Firefox did not).
+for (const where of ['the page', 'the snapshot']) {
+  test(`${where}: with every sampler shown, the page stays where the reader scrolled it to @smoke`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await loadRun(page, manySamplersCatchup());
+    const p = where === 'the page' ? page : await snapshotOf(page, testInfo);
+    await more(p).click();
+    // The last sampler at the window's lower edge: further down than the page with the short list goes.
+    const down = await p.evaluate(() => {
+      const last = [...document.querySelectorAll('.sampler-pill')].pop();
+      window.scrollTo(0, Math.round(last.getBoundingClientRect().bottom + scrollY));
+      return scrollY;
+    });
+    expect(down).toBeGreaterThan(1000);
+    const stays = async (after) => expect(await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(scrollY))))), after).toBe(down);
+    await p.evaluate(() => window.dispatchEvent(new Event('resize')));
+    await stays('after a resize');
+    await expect(more(p)).toHaveText('Show fewer');
+    if (where === 'the page') {
+      await sendToPage(page, 'catchup', runCatchup({ names: [...MANY_NAMES, 'one more'], minutes: 1 }));
+      await expect(page.locator('.sampler-pill .sampler-name[title="one more"]')).toHaveCount(1);
+      await stays('after a new sampler');
+    }
+  });
+}
+
 test('the keyboard reaches the list, scrolls it, and opens it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await loadRun(page, manySamplersCatchup());
