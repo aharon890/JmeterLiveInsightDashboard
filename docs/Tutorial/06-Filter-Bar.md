@@ -23,7 +23,7 @@ Three built-in color palettes for chart lines:
 
 | Palette | Colors | Description | Default |
 |---------|--------|-------------|---------|
-| **Default** | 20 | Standard ECharts palette (blue, green, gold, red, ...) | Yes |
+| **Default** | 20 | ECharts' own nine colors (blue, green, gold, red, ...), then eleven more | Yes |
 | **Okabe-Ito** | 10 | Colorblind-friendly (deuteranopia/protanopia safe) | No |
 | **High Contrast** | 10 | Maximum visual separation using primary colors | No |
 

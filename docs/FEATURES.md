@@ -245,11 +245,11 @@ Save and restore sampler visibility configurations:
 
 ### Palette Selection
 Three built-in palettes available via toggle buttons in the filter bar:
-- **Default** -- standard ECharts palette (20 colors)
+- **Default** -- 20 colors: ECharts' own nine, then eleven more
 - **Okabe-Ito** -- colorblind-friendly palette optimized for deuteranopia and protanopia (10 colors)
 - **High Contrast** -- maximum visual separation using primary colors (10 colors)
 
-A palette color that is too faint for the theme, under 3:1 against the chart card (WCAG 2.1, 1.4.11), is drawn in a stronger shade of itself: darker in the light theme, lighter in the dark one. This holds for the lines, their legend marks, the color dots and squares, the error charts and the Active Threads line, on the page and in the exported snapshot. The shades are the ones JMeter Web Insight Report uses. The color picker offers the palettes as they are published, and a color you pick yourself is drawn as you picked it.
+A palette color that is too faint for the theme, under 3:1 against the chart card (WCAG 2.1, 1.4.11), is drawn in a stronger shade of itself: darker in the light theme, lighter in the dark one. This holds for the lines, their legend marks, the color dots and squares, the error charts and the Active Threads line, on the page and in the exported snapshot. For every color that JMeter Web Insight Report has too, the shade is the one it uses. The color picker offers the palettes as they are published, and a color you pick yourself is drawn as you picked it.
 
 ### Per-Sampler Color Override
 Click the color dot next to any sampler name in the filter bar to open a color picker:

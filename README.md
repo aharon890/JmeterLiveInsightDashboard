@@ -118,7 +118,7 @@ repairs the executable bit on the scripts.
 
 ## Relationship to Web Insight Report Plugin
 
-This plugin is the **real-time complement** to the JMeter Web Insight Report plugin. Same design language, same color palette, same chart library. Monitor live, then generate the permanent report when the test ends.
+This plugin is the **real-time complement** to the JMeter Web Insight Report plugin. Same design language, same chart library, and the same Okabe-Ito and High Contrast palettes. The Default palette begins with the same ten colors and goes on to 20 here. A sampler can still get another color in the report: this dashboard gives its colors out in the order in which the samplers appear. Monitor live, then generate the permanent report when the test ends.
 
 ## Technology
 
