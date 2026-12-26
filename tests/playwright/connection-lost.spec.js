@@ -149,15 +149,143 @@ test.describe('The connection to JMeter is lost', () => {
     expect(await renewed(), 'after 30 s more').toBe(true);
   });
 
-  test('a connection that has opened is left alone while its catch-up is on the way', async ({ page }) => {
+  test.describe('the page gave up a silent connection, and the new one brings the same run', () => {
+    const SAME = { serverInstanceId: 'run-1' };
+    /** The run half a minute on: more samples, and slots that the page has not seen. */
+    const later = (more = {}) => {
+      const c = { ...run({ now: AT + 30_000, minutes: 3.5 }), ...SAME, ...more };
+      return { ...c, cumulativeStats: { ...c.cumulativeStats, totalSamples: 4000 } };
+    };
+    const lastSlot = (c) => c.recentBuckets[c.recentBuckets.length - 1].timestamp;
+    const lastDrawn = (page) => page.evaluate(() => S.charts.summaryRTChart.getOption().series.find((s) => s.name === 'GET /search').data.at(-1)[0]);
+    /** JMeter stands still for more than 30 s, so the page takes a new connection; then it answers with `catchup`. */
+    async function standStill(page, catchup) {
+      await page.evaluate(() => { window.__first = eventSource; });
+      await page.clock.runFor(31_500);
+      expect(await page.evaluate(() => eventSource !== window.__first), 'a new connection').toBe(true);
+      await post(page, '/test/next-connect-catchup', catchup);
+      await post(page, '/test/freeze', { on: false });
+      await expect(badge(page)).not.toHaveText('DISCONNECTED');
+    }
+    const pill = (page, name) => page.locator(`.sampler-pill:has(.sampler-name[title="${name}"])`);
+    const samples = (page) => page.locator('#valSamples');
+
+    test('the samplers, Σ Total, the zoom, an opened row and a pressed Stop Test stay, and the numbers are new', async ({ page }) => {
+      await openRun(page, { ...run(), ...SAME });
+      page.on('dialog', (d) => d.accept());
+      await pill(page, 'POST /token').locator('.sampler-name').click();
+      await pill(page, 'Σ Total').locator('.sampler-name').click();
+      await page.clock.runFor(500);
+      await page.click('.tab-btn[data-tab="samplers"]');
+      await page.locator('#samplerTableBody tr[data-sampler="GET /search"]').click();
+      await page.clock.runFor(500);
+      const small = (p) => p.evaluate(() => Object.values(S.detailCharts).map((c) => { const z = c.getOption().dataZoom[0]; return [Math.round(z.start), Math.round(z.end)]; }));
+      await page.evaluate(() => Object.values(S.detailCharts)[0].dispatchAction({ type: 'dataZoom', start: 20, end: 50 }));
+      expect(await small(page)).toEqual([[20, 50], [20, 50], [20, 50]]);
+      await page.click('.tab-btn[data-tab="summary"]');
+      await page.clock.runFor(500);
+      await page.evaluate(() => S.charts.summaryRTChart.dispatchAction({ type: 'dataZoom', start: 30, end: 60 }));
+      await expect(badge(page)).toHaveText('EXPLORING');
+      await stopTest(page).click();
+      await expect(status(page)).toHaveText('Stopping');
+
+      await standStill(page, later());
+      await expect(samples(page)).toHaveText('4,000');
+      await page.clock.runFor(500);
+      await expect(status(page)).toHaveText('Stopping');
+      await expect(stopTest(page)).toBeDisabled();
+      await expect(pill(page, 'POST /token')).not.toHaveClass(/checked/);
+      await expect(pill(page, 'GET /search')).toHaveClass(/checked/);
+      await expect(pill(page, 'Σ Total')).toHaveClass(/checked/);
+      await expect(badge(page)).toHaveText('EXPLORING');
+      expect(await page.evaluate(() => { const z = S.charts.summaryRTChart.getOption().dataZoom[0]; return [z.start, z.end]; }), 'the zoom').toEqual([30, 60]);
+      await page.click('.tab-btn[data-tab="samplers"]');
+      await expect(page.locator('#samplerTableBody tr.detail-row')).toHaveCount(1);
+      expect(await small(page), "the row's own zoom").toEqual([[20, 50], [20, 50], [20, 50]]);
+      // And back to live, the charts have what came meanwhile.
+      await page.click('.tab-btn[data-tab="summary"]');
+      await page.click('#returnLiveBtn');
+      await page.clock.runFor(500);
+      await expect(badge(page)).toHaveText('LIVE');
+      expect(await lastDrawn(page)).toBe(lastSlot(later()));
+    });
+
+    test('a paused page stays as it is, and Resume Updates shows everything since', async ({ page }) => {
+      const first = { ...run(), ...SAME };
+      await openRun(page, first);
+      await pill(page, 'POST /token').locator('.sampler-name').click();
+      await page.clock.runFor(500);
+      await page.click('#btnPause');
+      await standStill(page, later());
+      const next = AT + 32_000;
+      await hear(page, 'bucket', { timestamp: next, testRunning: true, overall: { samples: 1 }, samplers: { 'GET /search': { samples: 1, p95: 100 } } });
+      await page.clock.runFor(500);
+      await expect(status(page)).toHaveText('Running');
+      await expect(page.locator('#btnPause')).toHaveText('Resume Updates');
+      await expect(samples(page), 'the numbers stand still').toHaveText('3,276');
+      expect(await lastDrawn(page), 'and so do the charts').toBe(lastSlot(first));
+
+      await page.click('#btnPause');
+      await page.clock.runFor(500);
+      await expect(samples(page)).toHaveText('4,000');
+      expect(await lastDrawn(page), 'the catch-up and the update after it').toBe(next);
+      await expect(pill(page, 'POST /token')).not.toHaveClass(/checked/);
+    });
+
+    for (const paused of [false, true]) {
+      test(`the run ended in the silence${paused ? ', on a paused page' : ''}: Ended, with its last numbers`, async ({ page }) => {
+        await openRun(page, { ...run(), ...SAME });
+        if (paused) await page.click('#btnPause');
+        const ended = later({ testRunning: false, testEndTime: AT + 28_000 });
+        await standStill(page, ended);
+        await expect(status(page)).toHaveText('Ended');
+        await expect(badge(page)).toHaveText('ENDED');
+        await expect(stopTest(page)).toBeDisabled();
+        if (paused) { await expect(samples(page)).toHaveText('3,276'); await page.click('#btnPause'); }
+        await page.clock.runFor(500);
+        await expect(status(page)).toHaveText('Ended');
+        await expect(elapsed(page)).toHaveText('00:03:28');
+        await expect(samples(page)).toHaveText('4,000');
+        expect(await lastDrawn(page)).toBe(lastSlot(ended));
+      });
+    }
+
+    test('another run on the new connection starts afresh, and the page says so', async ({ page }) => {
+      await openRun(page, { ...run(), ...SAME });
+      await pill(page, 'POST /token').locator('.sampler-name').click();
+      await page.clock.runFor(500);
+      await standStill(page, later({ serverInstanceId: 'run-2' }));
+      await expect(page.locator('#differentRunNotice')).toBeVisible();
+      await expect(pill(page, 'POST /token')).toHaveClass(/checked/);
+    });
+  });
+
+  // The clock of a computer can be set while a run goes on (a time server, the tester): only the time that passed counts.
+  test('a clock set back by an hour changes neither the 15 s nor the 30 s', async ({ page }) => {
+    await openRun(page);
+    await page.evaluate(() => { window.__first = eventSource; });
+    await page.clock.runFor(5_000);
+    await page.clock.setSystemTime(AT - 3_600_000);
+    await page.clock.runFor(9_500);
+    await expect(badge(page)).toHaveText('LIVE');
+    await page.clock.runFor(1_500);
+    await expect(status(page)).toHaveText(/^Connection lost, last update 13:44:54, 1[56] seconds ago$/);
+    await page.clock.runFor(15_500);
+    expect(await page.evaluate(() => eventSource !== window.__first), 'a new connection after 30 s').toBe(true);
+  });
+
+  test('a connection that has opened is left alone while its catch-up is on the way, for 2 minutes', async ({ page }) => {
     await openRun(page);
     await post(page, '/test/freeze', { on: 'before-catchup' });
     await page.clock.runFor(31_500);
     await expect.poll(() => page.evaluate(() => eventSource.readyState), 'the new connection opened').toBe(1);
     await page.evaluate(() => { window.__second = eventSource; });
-    await page.clock.runFor(120_000);
-    expect(await page.evaluate(() => eventSource === window.__second), 'the same connection 2 minutes later').toBe(true);
+    await page.clock.runFor(115_000);
+    expect(await page.evaluate(() => eventSource === window.__second), 'the same connection after 1:55').toBe(true);
     await expect(status(page)).toHaveText('Connection lost, last update 13:44:54, 2 minutes ago');
+    // One that died in between never brings it, and the browser does not say so: the next try.
+    await page.clock.runFor(8_000);
+    expect(await page.evaluate(() => eventSource !== window.__second), 'a new one after 2 minutes').toBe(true);
     await post(page, '/test/next-connect-catchup', run());
     await post(page, '/test/freeze', { on: false });
     await expectRunning(page);

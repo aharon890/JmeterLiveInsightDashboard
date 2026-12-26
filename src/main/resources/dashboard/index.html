@@ -457,8 +457,8 @@ var LD_TOKEN='__LD_STOP_TOKEN__'; // injected per server instance; guards the st
 
 /* ===== State ===== */
 var S={overview:[],ovHead:0,overviewInterval:60000,
-    connected:false,heardAt:0,hearing:false,lost:false,lostAt:0,connectAt:0, // the line to JMeter: see checkLine
-    paused:false,pauseBuffer:[],testRunning:false,stopRequested:false,shutdownRequested:false,testEndedEvent:false,testStartTime:0,testName:'',
+    connected:false,heardAt:0,heardTick:0,hearing:false,lost:false,lostAt:0,connectAt:0,renewed:false, // the line to JMeter: see checkLine
+    paused:false,pauseBuffer:[],heldCatchup:null,testRunning:false,stopRequested:false,shutdownRequested:false,testEndedEvent:false,testStartTime:0,testName:'',
     currentPalette:'default',lineThickness:2,selectedMetric:'p95',windowSeconds:0,timeDisplay:'clock',granularity:0,
     samplerVisibility:{},knownSamplers:[],hiddenSamplers:[],customColors:{},
     timestamps:[],overall:{},samplers:{},samplerStats:{},recentErrors:[],slaStatus:{},slaConfig:{},
@@ -673,10 +673,10 @@ function connectSSE(){
     if(S.serverClosed)return;
     if(eventSource)eventSource.close();
     eventSource=new EventSource('/api/events');
-    S.connectAt=Date.now();S.hearing=false;
+    S.connectAt=performance.now();S.hearing=false;
     ['catchup','bucket','event','heartbeat'].forEach(t=>eventSource.addEventListener(t,heard)); // first, so a message is never handled as lost
     eventSource.addEventListener('catchup',e=>handleCatchup(decodeColumnar(JSON.parse(e.data))));
-    eventSource.addEventListener('bucket',e=>{var d=decodeColumnar(JSON.parse(e.data));if(S.paused){S.pauseBuffer.push(d);var cap=maxSeriesPoints();if(S.pauseBuffer.length>cap)S.pauseBuffer.splice(0,S.pauseBuffer.length-cap).forEach(x=>{if(x.overview)Array.prototype.push.apply(S.overview,x.overview);var f=S.pauseBuffer[0];if(f){if(x.knownSamplers&&!f.knownSamplers){f.knownSamplers=x.knownSamplers;f.hiddenSamplers=x.hiddenSamplers}if(x.hierarchy&&!f.hierarchy)f.hierarchy=x.hierarchy}})}else{handleBucket(d)}}); // a dropped slot is in the overview's minutes, but the minutes themselves, and the sampler list, hidden list and hierarchy (sent only when they change), must not be dropped
+    eventSource.addEventListener('bucket',e=>{var d=decodeColumnar(JSON.parse(e.data));if(S.paused){S.pauseBuffer.push(d);var cap=maxSeriesPoints();if(S.pauseBuffer.length>cap)S.pauseBuffer.splice(0,S.pauseBuffer.length-cap).forEach(x=>{if(x.overview)Array.prototype.push.apply(S.heldCatchup&&S.heldCatchup.overviewBuckets||S.overview,x.overview);var f=S.pauseBuffer[0];if(f){if(x.knownSamplers&&!f.knownSamplers){f.knownSamplers=x.knownSamplers;f.hiddenSamplers=x.hiddenSamplers}if(x.hierarchy&&!f.hierarchy)f.hierarchy=x.hierarchy}})}else{handleBucket(d)}}); // a dropped slot is in the overview's minutes, but the minutes themselves, and the sampler list, hidden list and hierarchy (sent only when they change), must not be dropped
     eventSource.addEventListener('event',e=>handleEvent(JSON.parse(e.data)));
     eventSource.onopen=()=>{S.connected=true;if(reconnTimer){clearTimeout(reconnTimer);reconnTimer=null}document.getElementById('liveLabel').textContent='CONNECTED';document.getElementById('liveIndicator').classList.remove('disconnected')};
     eventSource.onerror=()=>{S.connected=false;lineLost();updateConnectionUI();eventSource.close();reconnTimer=setTimeout(()=>{reconnTimer=null;connectSSE()},3000)};
@@ -689,26 +689,33 @@ function connectSSE(){
    collection or on a computer at 100 % is slow for some seconds, not gone.
    RENEW_AFTER: a line that went quiet without closing is never reported by the browser, so
    the page then takes a new one, and again every 30 s. Not at once: a new line begins with a
-   catch-up, which puts the choice of samplers back, and a JMeter that only stood still
-   goes on in the old one. */
-var LOST_AFTER_MS=15000,RENEW_AFTER_MS=30000;
+   catch-up, megabytes in a long run, and a JMeter that only stood still goes on in the old one.
+   CATCHUP_WAIT: how long a new line that has opened may take for its catch-up. After an hour of
+   100 samplers that is 6 MB, which 0.4 Mbit/s bring in this time; a line that died in between
+   never brings it.
+   The waits are counted with performance.now(): Date.now() jumps when the computer's clock is set. */
+var LOST_AFTER_MS=15000,RENEW_AFTER_MS=30000,CATCHUP_WAIT_MS=120000;
 function heard(){
-    S.heardAt=Date.now();S.hearing=true;
+    S.heardAt=Date.now();S.heardTick=performance.now();S.hearing=true;
     if(S.lost){S.lost=false;renderElapsed();updateTestStatusUI()}
 }
+/* How long nothing has come. On some computers performance.now() stands still while they sleep: there the clock knows. */
+function silentFor(){return Math.max(performance.now()-S.heardTick,Date.now()-S.heardAt)}
 function lineLost(){
     if(S.lost||!S.heardAt)return;
-    S.lost=true;S.lostAt=Date.now();
+    S.lost=true;S.lostAt=performance.now();
     renderElapsed();updateTestStatusUI();
 }
 function checkLine(){
     if(!S.heardAt)return;
-    if(!S.lost){if(Date.now()-S.heardAt>=LOST_AFTER_MS)lineLost();return}
+    if(!S.lost){if(silentFor()>=LOST_AFTER_MS)lineLost();return}
     renderTestStatus(); // "5 minutes ago" goes on
     // A line that opened and still waits for its catch-up is not a quiet one: a long run's is
     // large, and on a slow network it would be cut off again and again.
-    var catchingUp=eventSource.readyState===1&&!S.hearing;
-    if(!catchingUp&&!reconnTimer&&Date.now()>=Math.max(S.lostAt+RENEW_AFTER_MS-LOST_AFTER_MS,S.connectAt+RENEW_AFTER_MS)){S.connected=false;connectSSE()}
+    var now=performance.now(),catchingUp=eventSource.readyState===1&&!S.hearing&&now<S.connectAt+CATCHUP_WAIT_MS;
+    if(catchingUp||reconnTimer||now<Math.max(S.lostAt+RENEW_AFTER_MS-LOST_AFTER_MS,S.connectAt+RENEW_AFTER_MS))return;
+    if(S.hearing)S.renewed=true; // the page itself gives up a line that had not closed: see handleCatchup
+    S.connected=false;connectSSE();
 }
 /* The moment the page knows the run up to: its end, the last sign of life, or now. */
 function knownUntil(){return S.testEndTime>0?S.testEndTime:S.lost?S.heardAt:Date.now()}
@@ -717,13 +724,15 @@ function knownUntil(){return S.testEndTime>0?S.testEndTime:S.lost?S.heardAt:Date
 // DOMContentLoaded and from every catchup (initial connect AND reconnect): the
 // reconnect may be to a NEW server on the same port (GUI re-run, laptop wake),
 // so sampler names, visibility, trends and error state must not leak between
-// runs — only user prefs (customColors, palette, hiddenCols) survive.
-function resetSeriesState(){
+// runs — only user prefs (customColors, palette, hiddenCols) survive. sameRun: the
+// rows a tester opened stay too, with their charts.
+function resetSeriesState(sameRun){
     S.timestamps=[];S.overall={};OVERALL_METRICS.forEach(m=>S.overall[m]=[]);
     S.overview=[];S.ovHead=0;
-    S.samplers={};S.pauseBuffer=[];S.overallSamples=[];S.samplerSamples={};
+    S.samplers={};S.pauseBuffer=[];S.heldCatchup=null;S.overallSamples=[];S.samplerSamples={};
     S.knownSamplers=[];S.samplerVisibility={};S.prevCum=null;S.hierarchy={};
     S.recentErrors=[];S.errorSummary={byCode:{},bySampler:{}};S.slaStatus={};
+    if(sameRun)return;
     Object.keys(S.detailCharts).forEach(k=>{try{S.detailCharts[k].dispose()}catch(e){}});
     S.detailCharts={};S.detailRows={};S.expandedSamplers=new Set();
 }
@@ -762,13 +771,25 @@ function handleCatchup(d){
     // so reset all series state before appending — otherwise a transient drop
     // duplicates every charted point and merges old runs into new ones (ghost
     // samplers in the filter bar, trend arrows against the previous run).
-    resetSeriesState();
+    // When the page itself gave up a silent line and the same run answers on the new one,
+    // only the data starts over. The tester did nothing, so what they chose stays: the
+    // samplers and Σ Total, opened rows, a zoom, Pause, a pressed Stop Test or Shutdown.
+    var sameRun=S.renewed&&!!d.serverInstanceId&&d.serverInstanceId===S.serverInstanceId;S.renewed=false;
+    if(sameRun&&S.paused){
+        // The numbers stand still until Resume Updates (togglePause); that the run ended does not wait.
+        S.pauseBuffer=[];S.heldCatchup=d;
+        if(d.testRunning===false&&S.testRunning)handleEvent({event:'testEnded',data:{endTime:d.testEndTime}});
+        return;
+    }
+    var visibility=S.samplerVisibility,wasRunning=S.testRunning,lastSlot=S.timestamps[S.timestamps.length-1];
+    resetSeriesState(sameRun);
     applyServerIdentity(d);
     S.testName=d.testName||'JMeter Load Test';S.testStartTime=d.testStartTime||Date.now();
     // A catchup may come from a NEW server on this port, so drop any stale
     // "Stopping" latch. If it is a reconnect during the same run's wind-down,
     // the button briefly re-enables — harmless, a second stop is a no-op.
-    S.testRunning=d.testRunning!==false;S.testEndTime=d.testEndTime||0;S.stopRequested=false;S.shutdownRequested=false;S.testEndedEvent=false;S.slaConfig=d.slaConfig||{};S.hiddenSamplers=d.hiddenSamplers||[];
+    if(!sameRun){S.testEndTime=0;S.stopRequested=false;S.shutdownRequested=false;S.testEndedEvent=false}
+    S.testRunning=d.testRunning!==false&&!S.testEndedEvent;S.testEndTime=d.testEndTime||S.testEndTime;S.slaConfig=d.slaConfig||{};S.hiddenSamplers=d.hiddenSamplers||[];
     // Before renderSamplerTable below: drawn without it, children lost their indent on a
     // reconnect with the Samplers tab open.
     if(d.hierarchy)S.hierarchy=d.hierarchy;
@@ -782,9 +803,15 @@ function handleCatchup(d){
     if(d.recentBuckets)d.recentBuckets.forEach(b=>appendBucket(b));
     if(d.overviewBuckets){S.overview=d.overviewBuckets;if(d.overviewInterval)S.overviewInterval=d.overviewInterval}
     syncOverviewHead();
+    if(sameRun)Object.assign(S.samplerVisibility,visibility);
     if(d.recentErrors){S.recentErrors=d.recentErrors;renderErrorTable()}
     if(d.errorSummary)S.errorSummary=d.errorSummary;
-    buildFilterBar();initCharts();try{refreshChartsForce();refreshErrorCharts()}catch(e){console.error('refreshCharts:',e)}updateConnectionUI();updateTestStatusUI();startElapsedTimer();updateSlaBadge();
+    buildFilterBar();if(!sameRun)initCharts();
+    try{
+        if(!sameRun){refreshChartsForce();refreshErrorCharts()}
+        else if(wasRunning||S.timestamps[S.timestamps.length-1]!==lastSlot)refreshAfterBucket(); // an ended run brings nothing new, and a redraw would end a zoom
+    }catch(e){console.error('refreshCharts:',e)}
+    updateConnectionUI();updateTestStatusUI();startElapsedTimer();updateSlaBadge();
     if(!S.testRunning)document.getElementById('idleInfo').style.display='';
 }
 function handleBucket(d){
@@ -1382,7 +1409,9 @@ function togglePause(){
     if(S.paused){
         btn.textContent='Resume Updates';btn.classList.add('paused-active');
     }else{
-        // Replay buffered buckets
+        // Replay what came meanwhile: a catch-up of the same run, then the buffered buckets
+        var held=S.heldCatchup,later=S.pauseBuffer;
+        if(held){S.renewed=true;handleCatchup(held);S.pauseBuffer=later}
         S.pauseBuffer.forEach(b=>handleBucket(b));S.pauseBuffer=[];
         btn.textContent='Pause Updates';btn.classList.remove('paused-active');
     }
@@ -1412,7 +1441,7 @@ var STATE_COLOR={'Running':'--color-success','Connection lost':'--badge-fail-tex
 function fmtAgo(ms){var s=Math.max(0,Math.floor(ms/1e3)),n=s<60?s:s<3600?Math.floor(s/60):Math.floor(s/3600);return n+' '+(s<60?'second':s<3600?'minute':'hour')+(n===1?'':'s')+' ago'}
 function renderTestStatus(){
     var st=document.getElementById('testStatus'),state=runState();
-    setText('testStatus',state==='Connection lost'?state+', last update '+fmtClock(S.heardAt)+', '+fmtAgo(Date.now()-S.heardAt):state);
+    setText('testStatus',state==='Connection lost'?state+', last update '+fmtClock(S.heardAt)+', '+fmtAgo(silentFor()):state);
     st.style.color='var('+(STATE_COLOR[state]||'--color-warning')+')';
     // Neither button reaches a JMeter the page cannot reach. A press stays pressed until a
     // catch-up says otherwise.
