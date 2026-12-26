@@ -22,7 +22,7 @@ Per-sampler error rate percentage with semi-transparent area fill beneath each l
 
 ### 4. Bytes Throughput Over Time
 
-Per-sampler received bytes per second, displayed in KB/s.
+Per-sampler received bytes per second, in KB/sec. Each line is named after its sampler with "(Received)".
 
 ### 5. Connect Time and Latency Over Time
 

@@ -83,7 +83,7 @@ Per-sampler throughput lines (req/s) on the primary Y-axis. An "Active Threads" 
 Per-sampler error rate percentage with semi-transparent area fill beneath each line. When SLA error rate thresholds are configured, a horizontal red dashed markline shows the SLA limit.
 
 ### Bytes Throughput Over Time
-Per-sampler received bytes per second, displayed in KB/s.
+Per-sampler received bytes per second, in KB/sec. Each line is named after its sampler with "(Received)".
 
 ### Connect Time and Latency Over Time
 Per-sampler latency (solid lines) and connect time (dashed lines with reduced thickness), both in milliseconds. Uses the same color for both latency and connect of the same sampler.
@@ -411,7 +411,7 @@ The buttons stand for 1, 3, 5, 15 or 30 updates, and each is labelled with the t
 
 At a 5 s interval the same buttons read 5s, 15s, 25s, 1m15s and 2m30s.
 
-**What a point holds:** rates (throughput, KB/s), means, error % and max are exact for its period. A rate is the period's samples over its length, as JMeter's report divides, the run's partial first and last periods included; a sampler that ran in only some of the period's 2 s slots counts as having no samples in the others. A mean is weighted by sample count. A percentile cannot be rebuilt from 2 s percentiles: at 1m the chart draws each closed minute's exact value from the server's 1-minute slots, and at 6s, 10s and 30s it is the 2 s values averaged by sample count, an approximation. While the test runs, the newest point covers its period so far, and at 1m its percentiles are the average until that minute closes.
+**What a point holds:** rates (throughput, KB/sec), means, error % and max are exact for its period. A rate is the period's samples over its length, as JMeter's report divides, the run's partial first and last periods included; a sampler that ran in only some of the period's 2 s slots counts as having no samples in the others. A mean is weighted by sample count. A percentile cannot be rebuilt from 2 s percentiles: at 1m the chart draws each closed minute's exact value from the server's 1-minute slots, and at 6s, 10s and 30s it is the 2 s values averaged by sample count, an approximation. While the test runs, the newest point covers its period so far, and at 1m its percentiles are the average until that minute closes.
 
 The Summary tab's Response Time chart and the per-sampler charts in the Samplers tab are grouped the same way.
 

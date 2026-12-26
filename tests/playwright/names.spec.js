@@ -5,7 +5,8 @@
  * Recent Errors table and its CSV, and the same places in the exported snapshot.
  *
  * WORDS is copied from JMeter 5.6.3's messages.properties (aggregate_report_count, _error%, _median, _xx_pct1_line,
- * _min, _max, _rate, _bandwidth, _sent_bytes_per_sec, average, delete), never from the page.
+ * _min, _max, _rate, _bandwidth, _sent_bytes_per_sec, average, delete), never from the page. "(Received)" on the lines
+ * of the Bytes chart is JMeter Web Insight Report's word: JMeter's own chart has one line for the whole run.
  */
 const { test, expect } = require('./fixtures');
 const { openDashboard, dashboardReady, allowClipboard } = require('./setup/dashboard');
@@ -44,6 +45,20 @@ for (const where of ['the page', 'the exported snapshot']) {
       await view.click('.tab-btn[data-tab="samplers"]');
       expect(await texts(view, '#samplerTable thead th')).toEqual(HEADS);
       expect(await csvHead(view, 'samplers')).toEqual(HEADS);
+    });
+
+    test('the lines and the unit of the Bytes chart', async ({ page }, testInfo) => {
+      const view = await open(page, where, testInfo);
+      const names = await view.evaluate(() => (typeof S === 'undefined' ? D : S).knownSamplers);
+      await view.click('.tab-btn[data-tab="timeline"]');
+      const chart = await view.waitForFunction(() => {
+        const c = echarts.getInstanceByDom(document.getElementById('bytesChart')), o = c && c.getOption();
+        return o && o.series && o.series.length ? { lines: o.series.map((s) => s.name), axis: o.yAxis[0].name } : null;
+      }).then((h) => h.jsonValue());
+      expect(chart).toEqual({ lines: names.map((n) => `${n} (Received)`), axis: 'KB/sec' });
+      if (where !== 'the page') return; // the snapshot's tooltip gives the bare number
+      const tip = await view.evaluate(() => { const o = echarts.getInstanceByDom(document.getElementById('bytesChart')).getOption(); return o.tooltip[0].formatter([{ seriesName: o.series[0].name, color: '#000', value: [Date.now(), 12] }]); });
+      expect(tip).toContain('>12 KB/sec</span>');
     });
 
     test('the Recent Errors table and its CSV', async ({ page }, testInfo) => {

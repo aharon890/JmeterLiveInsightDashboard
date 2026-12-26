@@ -111,7 +111,7 @@ export const L3C_DEF = {
   [id(64)]: "Throughput Over Time: each sampler's line and Σ Total = the period's samples over its length",
   [id(65)]: "Throughput Over Time: Active Threads = the mean thread count of the period's samples",
   [id(66)]: "Error Rate Over Time: each sampler's line = the period's errors over its samples",
-  [id(67)]: "Bytes Throughput Over Time: each '<name> (recv)' line = the period's received bytes over its length, in KB/s",
+  [id(67)]: "Bytes Throughput Over Time: each '<name> (Received)' line = the period's received bytes over its length, in KB/sec",
   [id(68)]: "Connect Time & Latency: each '(latency)' line = the period's mean latency",
   [id(69)]: "Connect Time & Latency: each '(connect)' line = the period's mean connect time",
   [id(70)]: 'each chart draws exactly the documented lines, by name',
@@ -269,7 +269,7 @@ function tipTexts(kind, v) {
     case 'rt': case 'latency': case 'connect': return [FMT.short(v)];
     case 'rate': return [FMT.rate(v)];
     case 'error': return [FMT.pct(v)];
-    case 'bytes': return [NF_2.format(v) + ' KB/s', NF_1.format(v) + ' KB/s'];
+    case 'bytes': return [NF_2.format(v) + ' KB/sec', NF_1.format(v) + ' KB/sec'];
     case 'threads': { const one = NF_1.format(v); return Math.abs(v - Math.round(v)) < 0.05 ? [String(Math.round(v)), one] : [one]; }
     default: return [];
   }
@@ -618,7 +618,7 @@ function judgeReads(reads, ctx) {
     if (v.chart === 'summaryRTChart' || v.chart === 'responseTimeChart') wantNames = [...visible, TOTAL];
     else if (v.chart === 'throughputChart') wantNames = [...visible, TOTAL, 'Active Threads'];
     else if (v.chart === 'errorRateChart') wantNames = [...visible];
-    else if (v.chart === 'bytesChart') wantNames = visible.map((n) => `${n} (recv)`);
+    else if (v.chart === 'bytesChart') wantNames = visible.map((n) => `${n} (Received)`);
     else wantNames = visible.flatMap((n) => [`${n} (latency)`, `${n} (connect)`]);
     if (v.chart === 'throughputChart' || v.chart === 'errorRateChart' || v.chart === 'bytesChart' || v.chart === 'connectLatencyChart' || v.metric === 'p95') {
       chk(70, W(at + ': its lines'), [...wantNames].sort().join(' | '), [...sNames].sort().join(' | '), [...wantNames].sort().join('|') === [...sNames].sort().join('|'), DOCS, { evidence });

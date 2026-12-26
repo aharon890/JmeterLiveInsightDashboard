@@ -24,7 +24,7 @@ async function lineStyles(page) {
   });
 }
 
-/** The series of one sampler on one chart: its own name, or its name with a suffix ("(recv)", "(latency)"). */
+/** The series of one sampler on one chart: its own name, or its name with a suffix ("(Received)", "(latency)"). */
 function seriesOf(charts, chartId, sampler) {
   const all = charts[chartId] || {};
   return Object.entries(all).filter(([name]) => name === sampler || name.startsWith(sampler + ' ('));

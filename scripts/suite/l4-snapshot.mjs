@@ -621,7 +621,7 @@ function localDateTime(t, zone) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
 }
-// A value as the page prints it ("1,234 ms", "1.2 s", "2.50%", "1.23 KB/s") as a number and the half step it was rounded
+// A value as the page prints it ("1,234 ms", "1.2 s", "2.50%", "1.23 KB/sec") as a number and the half step it was rounded
 // to; the snapshot's raw value must fall within it. A rate ("16.7/sec") is none: the snapshot writes it in the page's words.
 function pageValue(text) {
   const m = /^(-?[\d,]*\.?\d+)\s*(min|ms|s|%|KB\/s)?(?!\S)/.exec(String(text).trim());

@@ -1068,11 +1068,11 @@ function refreshCharts(){
         // Keep a real 0 KB/s interval as 0 (not null) so connectNulls doesn't
         // bridge across it and paint bandwidth where there was none
         var kbData=data.map(v=>v!=null?v/1024:null);
-        bySeries.push({name:name+' (recv)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:S.lineThickness},
+        bySeries.push({name:name+' (Received)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:S.lineThickness},
             data:downsample(times,kbData,'receivedBytesPerSec',null,minuteOf(name,'receivedBytesPerSec',1/1024)),itemStyle:{color:getColor(name,idx)},stack:null});
     });
-    var byOpts=commonOpts('KB/s');byOpts.series=bySeries;
-    byOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null)h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+fmtN(p.value[1])+' KB/s</span></div>'});return h};
+    var byOpts=commonOpts('KB/sec');byOpts.series=bySeries;
+    byOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null)h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+fmtN(p.value[1])+' KB/sec</span></div>'});return h};
     S.charts.bytesChart.setOption(byOpts,true);
     }
 
@@ -1820,8 +1820,8 @@ var opts=commonOpts('Error Rate (%)');opts.series=series;chart.setOption(opts,tr
 
 else if(id==='bytesChart'){
 var series=[];names.forEach(function(n){var data=D.samplers[n]?.receivedBytesPerSec||[];var kbData=data.map(function(v){return v!=null?v/1024:null});
-series.push({name:n+' (recv)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,kbData[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))}})});
-var opts=commonOpts('KB/s');opts.series=series;chart.setOption(opts,true)}
+series.push({name:n+' (Received)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,kbData[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))}})});
+var opts=commonOpts('KB/sec');opts.series=series;chart.setOption(opts,true)}
 
 else if(id==='connectLatencyChart'){
 var series=[];names.forEach(function(n){var ct=D.samplers[n]?.avgConnectTime||[],lt=D.samplers[n]?.avgLatency||[];var col=gc(n,D.knownSamplers.indexOf(n));
