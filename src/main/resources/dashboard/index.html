@@ -172,8 +172,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .stats-table tbody td{padding:8px 8px;border-bottom:1px solid var(--color-border);white-space:nowrap}
 /* 14 columns beside a long name: with 8px the last one is cut off in a 1280px window */
 #samplerTable tr:not(.detail-row)>*{padding-left:6px;padding-right:6px}
-/* and with the Aggregate Report's names in one line each it is cut off in any window: a name may take two */
-#samplerTable thead th{white-space:normal}
+/* and with the Aggregate Report's names in one line each it is cut off in any window: from Average on a name may take two ("# Samples" and "Error %" would leave a sign alone) */
+#samplerTable thead th:nth-child(n+5){white-space:normal}
 .stats-table tbody tr:nth-child(even){background:var(--color-bg-row-even)}
 .stats-table tbody tr:hover{background:var(--color-bg-row-hover)}
 .sampler-name-cell{display:flex;align-items:center;gap:4px;max-width:350px}
