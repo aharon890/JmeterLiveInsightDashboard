@@ -19,8 +19,8 @@ const bar = (page) => page.evaluate(() => {
   const tops = [...l.querySelectorAll('.sampler-pill')].map((p) => p.getBoundingClientRect());
   const row = (r) => Math.round(r.top);
   return { rows: new Set(tops.map(row)).size, inView: new Set(tops.filter((r) => r.top >= box.top - 1 && r.bottom <= box.bottom + 1).map(row)).size,
-    scrolls: l.scrollHeight > l.clientHeight + 1 && getComputedStyle(l).overflowY === 'auto', bar: document.querySelector('.filter-bar').getBoundingClientRect().height,
-    cards: document.querySelector('.summary-cards').getBoundingClientRect().top + scrollY };
+    scrolls: l.scrollHeight > l.clientHeight + 1 && getComputedStyle(l).overflowY === 'auto', bar: Math.round(document.querySelector('.filter-bar').getBoundingClientRect().height),
+    cards: Math.round(document.querySelector('.summary-cards').getBoundingClientRect().top + scrollY) };
 });
 /** Exported at a computer's size, where the button is in reach, and opened at `size`. */
 async function snapshotOf(page, testInfo, size = page.viewportSize()) {
@@ -62,9 +62,10 @@ test('4 samplers: the bar as it always was, with no link', async ({ page }) => {
   const b = await bar(page);
   expect(b.rows).toBe(1);
   expect(b.scrolls).toBe(false);
-  expect(Math.round(b.bar), 'its height before the list could scroll').toBe(116);
   await expect(more(page)).toBeHidden();
   await expect(list(page)).not.toHaveAttribute('tabindex', /.*/);
+  await list(page).evaluate((l) => { l.style.maxHeight = 'none'; l.style.overflow = 'visible'; });
+  expect((await bar(page)).bar, 'as high as without the limit').toBe(b.bar);
 });
 
 test(`the edge: ${ROWS} rows show whole and without a link; one row more scrolls, from a sampler that arrives or a window made narrower`, async ({ page }) => {
@@ -100,10 +101,14 @@ test('a sampler far down the list can be scrolled to and ticked, and the list st
   await loadRun(page, manySamplersCatchup());
   const last = page.locator('.sampler-pill').last();
   await last.scrollIntoViewIfNeeded();
-  const at = await list(page).evaluate((l) => l.scrollTop);
-  expect(at).toBeGreaterThan(100);
   await last.locator('.sampler-name').click();
   await expect(last).not.toHaveClass(/checked/);
+  const middle = page.locator('.sampler-pill').nth(200);
+  await middle.scrollIntoViewIfNeeded();
+  const at = await list(page).evaluate((l) => l.scrollTop);
+  expect(at).toBeGreaterThan(100);
+  await middle.locator('.sampler-name').click();
+  await expect(middle).not.toHaveClass(/checked/);
   await settled(page);
   expect(await list(page).evaluate((l) => l.scrollTop), 'after a click').toBe(at);
   // The list is built anew by None, by a palette and by a new sampler: it keeps its place then too.

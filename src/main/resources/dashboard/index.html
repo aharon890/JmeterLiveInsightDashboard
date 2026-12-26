@@ -1132,13 +1132,13 @@ function setText(id,v){var el=document.getElementById(id);if(el&&el.textContent!
 
 /* ===== Filter Bar ===== */
 function buildFilterBar(){
-    var c=document.getElementById('samplerFilterList'),at=c.scrollTop;c.innerHTML='';
+    var c=document.getElementById('samplerFilterList');c.innerHTML='';
     // Σ Total entry
     if(S.samplerVisibility[TOTAL_NAME]===undefined)S.samplerVisibility[TOTAL_NAME]=false;
     c.appendChild(buildSamplerLabel(TOTAL_NAME,-1,true));
     var sep=document.createElement('span');sep.className='sampler-total-separator';c.appendChild(sep);
     S.knownSamplers.forEach((name,idx)=>c.appendChild(buildSamplerLabel(name,idx,false)));
-    fitSamplerList();c.scrollTop=at;
+    fitSamplerList();
 }
 /* The link under the list, and the list's place in the Tab order, only while the samplers need more than the three rows.
    The snapshot runs this function and the next two as they are. */
