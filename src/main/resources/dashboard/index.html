@@ -102,7 +102,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .filter-toggle-btn.active{background:var(--color-toggle-active-bg);color:var(--color-toggle-active-text)}
 
 /* Sampler checkbox pills (matches report exactly) */
-.filter-sampler-list{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+/* Three rows (a pill is 1.2rem of text and 10px of padding and border, with 6px between rows), then a scroll bar of its
+   own: with 300 samplers the list pushed the cards three screens down */
+.filter-sampler-list{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-height:calc(3*(1.2rem + 10px) + 12px);overflow-y:auto}
+.filter-sampler-list.all{max-height:none}
 .filter-sampler-list .sampler-pill{display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--color-text);cursor:pointer;padding:4px 10px;border-radius:12px;border:1px solid var(--color-border);background:var(--color-bg);transition:background .15s,border-color .15s;white-space:nowrap}
 .filter-sampler-list .sampler-pill:hover{background:var(--color-bg-accent);border-color:var(--color-primary)}
 .filter-sampler-list .sampler-pill.checked{background:var(--color-bg);border-color:var(--color-border);font-weight:500}
@@ -116,7 +119,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .sampler-total-separator{display:inline-block;width:1px;height:20px;background:var(--color-border);margin:0 4px}
 
 /* Color picker popup */
-.color-picker-popup{display:none;position:absolute;top:18px;left:-5px;z-index:200;background:var(--color-surface);border:1px solid var(--color-border);border-radius:8px;padding:10px;box-shadow:0 4px 16px rgba(0,0,0,.2);grid-template-columns:repeat(8,26px);gap:4px;width:auto}
+.color-picker-popup{display:none;position:fixed;z-index:200;background:var(--color-surface);border:1px solid var(--color-border);border-radius:8px;padding:10px;box-shadow:0 4px 16px rgba(0,0,0,.2);grid-template-columns:repeat(8,26px);gap:4px;width:auto}
 .color-picker-popup.open{display:grid}
 .color-swatch{width:26px;height:26px;border-radius:4px;cursor:pointer;border:2px solid transparent;transition:transform .1s,border-color .1s}
 .color-swatch:hover{border-color:var(--color-text);transform:scale(1.15)}
@@ -314,7 +317,8 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
             <button class="filter-link-btn" onclick="savePreset()">Save</button>
             <button class="filter-link-btn" onclick="deletePreset()">Delete</button>
         </span>
-        <div class="filter-sampler-list" id="samplerFilterList"></div>
+        <div class="filter-sampler-list" id="samplerFilterList" role="group" aria-label="Samplers"></div>
+        <button class="filter-link-btn" id="samplerListMore" onclick="toggleSamplerList()" style="display:none"></button>
     </div>
 </div>
 
@@ -1127,18 +1131,39 @@ function setText(id,v){var el=document.getElementById(id);if(el&&el.textContent!
 
 /* ===== Filter Bar ===== */
 function buildFilterBar(){
-    var c=document.getElementById('samplerFilterList');c.innerHTML='';
+    var c=document.getElementById('samplerFilterList'),at=c.scrollTop;c.innerHTML='';
     // Σ Total entry
     if(S.samplerVisibility[TOTAL_NAME]===undefined)S.samplerVisibility[TOTAL_NAME]=false;
     c.appendChild(buildSamplerLabel(TOTAL_NAME,-1,true));
     var sep=document.createElement('span');sep.className='sampler-total-separator';c.appendChild(sep);
     S.knownSamplers.forEach((name,idx)=>c.appendChild(buildSamplerLabel(name,idx,false)));
+    fitSamplerList();c.scrollTop=at;
 }
+/* The link under the list, and the list's place in the Tab order, only while the samplers need more than the three rows.
+   The snapshot runs this function and the next two as they are. */
+function fitSamplerList(){
+    var list=document.querySelector('.filter-sampler-list'),more=document.getElementById('samplerListMore'),all=list.classList.contains('all');
+    list.classList.remove('all');var over=list.scrollHeight>list.clientHeight+1;list.classList.toggle('all',all);
+    more.style.display=over?'':'none';more.setAttribute('aria-expanded',all);
+    more.textContent=all?'Show fewer':'Show all ('+list.querySelectorAll('.sampler-pill:not(.total-pill)').length+')';
+    if(over&&!all)list.tabIndex=0;else list.removeAttribute('tabindex');
+}
+function toggleSamplerList(){document.querySelector('.filter-sampler-list').classList.toggle('all');fitSamplerList()}
+/* The list scrolls, and would cut off a popup inside it: the picker is placed on the window, under its dot and inside the
+   window's edges, follows the dot when the page scrolls, and closes once the dot has scrolled out of the list. */
+function placeColorPicker(){
+    var popup=document.querySelector('.color-picker-popup.open');if(!popup)return;
+    var dot=popup.parentNode.getBoundingClientRect(),list=popup.closest('.filter-sampler-list').getBoundingClientRect();
+    if(dot.bottom<=list.top||dot.top>=list.bottom){popup.classList.remove('open');return}
+    popup.style.left=Math.max(8,Math.min(dot.left-5,document.documentElement.clientWidth-popup.offsetWidth-8))+'px';popup.style.top=(dot.top+18)+'px';
+}
+window.addEventListener('resize',fitSamplerList);
+window.addEventListener('scroll',placeColorPicker,true);
 function buildSamplerLabel(name,idx,isTotal){
     var pill=document.createElement('div');pill.className='sampler-pill';
     pill.setAttribute('data-sampler-name',name.toLowerCase());
     if(S.samplerVisibility[name])pill.classList.add('checked');
-    if(isTotal)pill.style.fontWeight='700';
+    if(isTotal){pill.style.fontWeight='700';pill.classList.add('total-pill')}
     var box=document.createElement('span');box.className='sampler-checkbox-box';box.textContent='\u2713';
     var dotWrap=document.createElement('span');dotWrap.style.cssText='position:relative;display:inline-block';
     var dot=document.createElement('span');dot.className='sampler-color-dot';dot.style.background=getColor(name,idx);
@@ -1156,7 +1181,7 @@ function debouncedRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout((
 var PICKER_COLORS=(function(){var all=[];for(var k in PALETTES)all=all.concat(PALETTES[k]);all=all.concat(['#000000','#333333','#666666','#999999','#CCCCCC','#FF0000','#FF4444','#FF8800','#FFCC00','#00FF00','#00CC66','#0088FF','#0000FF','#8800FF','#FF00FF']);var seen={};return all.filter(function(c){var k=c.toUpperCase();if(seen[k])return false;seen[k]=true;return true})})();
 function openColorPicker(parent,name,idx,dotEl){
     document.querySelectorAll('.color-picker-popup.open').forEach(p=>p.classList.remove('open'));
-    var existing=parent.querySelector('.color-picker-popup');if(existing){existing.classList.add('open');return}
+    var existing=parent.querySelector('.color-picker-popup');if(existing){existing.classList.add('open');placeColorPicker();return}
     var popup=document.createElement('div');popup.className='color-picker-popup open';
     PICKER_COLORS.forEach(color=>{var sw=document.createElement('div');sw.className='color-swatch';sw.style.background=color;
         if((S.customColors[name]||paletteColor(idx)).toUpperCase()===color.toUpperCase())sw.classList.add('selected');
@@ -1165,7 +1190,7 @@ function openColorPicker(parent,name,idx,dotEl){
     var ci=document.createElement('input');ci.type='color';ci.value=getColor(name,idx);ci.style.cssText='width:28px;height:28px;border:none;cursor:pointer;padding:0';
     ci.addEventListener('input',()=>{S.customColors[name]=ci.value;dotEl.style.background=ci.value;saveLS();debouncedRefresh()});
     row.appendChild(ci);var cl=document.createElement('span');cl.textContent='Custom...';cl.style.cssText='font-size:.75rem;color:#64748b';row.appendChild(cl);popup.appendChild(row);
-    parent.appendChild(popup);
+    parent.appendChild(popup);placeColorPicker();
     setTimeout(()=>{document.addEventListener('click',function h(e){if(!popup.contains(e.target)&&e.target!==dotEl){popup.classList.remove('open');document.removeEventListener('click',h)}})},10);
 }
 
@@ -1643,7 +1668,8 @@ ${slaBadge}${apdexBadge}
 <label class="filter-label">Samplers:</label>
 <button class="filter-link-btn" onclick="selAll(true)">All</button>
 <button class="filter-link-btn" onclick="selAll(false)">None</button>
-<div class="filter-sampler-list" id="samplerFilters">${samplerChecks}</div>
+<div class="filter-sampler-list" id="samplerFilters" role="group" aria-label="Samplers">${samplerChecks}</div>
+<button class="filter-link-btn" id="samplerListMore" onclick="toggleSamplerList()" style="display:none"></button>
 </div>
 </div>
 <div class="tab-pane active" id="tab-summary"><div class="content">
@@ -1693,6 +1719,9 @@ ${fmtDec}
 ${darkMode}
 ${themeColor}
 ${sliceColors}
+${fitSamplerList}
+${toggleSamplerList}
+${placeColorPicker}
 ${fmtRate}
 ${fmtRateCSV}
 ${tipRate}
@@ -1798,7 +1827,7 @@ function selAll(on){D.knownSamplers.forEach(function(n){D.samplerVisibility[n]=o
 
 function openCP(parent,name,idx,dotEl){
 document.querySelectorAll('.color-picker-popup.open').forEach(function(p){p.classList.remove('open')});
-var existing=parent.querySelector('.color-picker-popup');if(existing){existing.classList.add('open');return}
+var existing=parent.querySelector('.color-picker-popup');if(existing){existing.classList.add('open');placeColorPicker();return}
 var popup=document.createElement('div');popup.className='color-picker-popup open';
 var allColors=[];for(var k in PALETTES)allColors=allColors.concat(PALETTES[k]);
 allColors=allColors.concat(['#000000','#333333','#666666','#999999','#CCCCCC','#FF0000','#FF4444','#FF8800','#FFCC00','#00FF00','#00CC66','#0088FF','#0000FF','#8800FF','#FF00FF']);
@@ -1810,7 +1839,7 @@ var row=document.createElement('div');row.style.cssText='grid-column:1/-1;displa
 var ci=document.createElement('input');ci.type='color';ci.value=gc(name,idx);ci.style.cssText='width:28px;height:28px;border:none;cursor:pointer;padding:0';
 ci.addEventListener('input',function(){D.customColors[name]=ci.value;dotEl.style.background=ci.value;reRenderAll()});
 row.appendChild(ci);var cl=document.createElement('span');cl.textContent='Custom...';cl.style.cssText='font-size:.75rem;color:#64748b';row.appendChild(cl);popup.appendChild(row);
-parent.appendChild(popup);
+parent.appendChild(popup);placeColorPicker();
 setTimeout(function(){document.addEventListener('click',function h(e){if(!popup.contains(e.target)&&e.target!==dotEl){popup.classList.remove('open');document.removeEventListener('click',h)}})},10)}
 
 function reRenderAll(){
@@ -1893,7 +1922,8 @@ var text=vals.map(function(r){return r[0]+': '+r[1]}).join('\\n');
 try{navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([text],{type:'text/plain'})})]).then(function(){}).catch(function(){navigator.clipboard.writeText(text)})}catch(e){navigator.clipboard.writeText(text)}}
 
 /* ===== Init ===== */
-renderCards();renderTable();renderErrors();initTab('summary');
+window.addEventListener('resize',fitSamplerList);window.addEventListener('scroll',placeColorPicker,true);
+renderCards();renderTable();renderErrors();fitSamplerList();initTab('summary');
 <\/script></body></html>`;
 
     // Download
