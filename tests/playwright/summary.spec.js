@@ -33,7 +33,7 @@ test.describe('Summary Tab', () => {
     await expect(canvas.first()).toBeVisible();
   });
 
-  test('avg response time card shows ms or s', async ({ page }) => {
+  test('average response time card shows ms or s', async ({ page }) => {
     const text = await page.locator('#valAvgRT').textContent();
     expect(text).toMatch(/\d+\s*(ms|s|min)/);
   });
@@ -63,10 +63,10 @@ test.describe('Copy Summary copies the eight cards', () => {
   const DATA = [
     { name: 'data set 1, the fixture', load: (page) => openDashboard(page), caption: 'Smoke Test — Live Dashboard Summary',
       cards: [['Total Samples', '500'], ['Error Rate', '1.00%'], ['Duration', '00:00:30'], ['Max Threads', '5'],
-        ['Avg Response Time', '234 ms'], ['P95', '450 ms'], ['Throughput', '16.7/sec'], ['Total Errors', '5']] },
+        ['Average Response Time', '234 ms'], ['P95', '450 ms'], ['Throughput', '16.7/sec'], ['Total Errors', '5']] },
     { name: 'data set 2, a run', load: (page) => loadRun(page, runCatchup()), caption: 'Run Data — Live Dashboard Summary',
       cards: [['Total Samples', '3,276'], ['Error Rate', '3.45%'], ['Duration', '00:05:02'], ['Max Threads', '10'],
-        ['Avg Response Time', '314 ms'], ['P95', '713 ms'], ['Throughput', '10.8/sec'], ['Total Errors', '113']] },
+        ['Average Response Time', '314 ms'], ['P95', '713 ms'], ['Throughput', '10.8/sec'], ['Total Errors', '113']] },
   ];
   for (const ds of DATA) {
     test(`as text and as a table (${ds.name})`, async ({ page, context }) => {

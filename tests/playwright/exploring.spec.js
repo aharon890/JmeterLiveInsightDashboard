@@ -5,7 +5,7 @@
  * planted fault of the page before it was kept (tmp/master-test-plan/evidence/M-LID-EXPLORING-01/l13/ in the workbook).
  *
  *   LID-L13-001  what is left after a preset is deleted: the others, in the list and in localStorage, after a reload too;
- *                Del with "--" selected deletes nothing (docs/FEATURES.md "Filter Presets")
+ *                Delete with "--" selected deletes nothing (docs/FEATURES.md "Filter Presets")
  *   LID-L13-002  the Samplers search takes the term as text: brackets, parentheses and dots match themselves, ".*"
  *                matches no name; the Σ Total row stays first with the run's own numbers (FEATURES.md lines 137, 142-144)
  *   LID-L13-003  the Recent Errors Time column is the browser's clock, 13 hours ahead of UTC and 12 behind as at UTC,
@@ -34,11 +34,11 @@ test.describe('L13: found right by exploring', () => {
     expect(await presetState(page), 'three saved').toEqual({ options: ['--', ...names], stored: names, selected: '' });
 
     await page.selectOption('#presetSelect', '');
-    await page.click('#filterBar button:has-text("Del")');
-    expect(await presetState(page), 'Del with "--" selected deletes nothing').toEqual({ options: ['--', ...names], stored: names, selected: '' });
+    await page.click('#filterBar button:has-text("Delete")');
+    expect(await presetState(page), 'Delete with "--" selected deletes nothing').toEqual({ options: ['--', ...names], stored: names, selected: '' });
 
     await page.selectOption('#presetSelect', names[1]);
-    await page.click('#filterBar button:has-text("Del")');
+    await page.click('#filterBar button:has-text("Delete")');
     const left = [names[0], names[2]];
     expect(await presetState(page), 'the selected one is gone, the other two stay').toEqual({ options: ['--', ...left], stored: left, selected: '' });
 

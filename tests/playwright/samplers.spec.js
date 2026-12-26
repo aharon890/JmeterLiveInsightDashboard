@@ -43,7 +43,7 @@ test.describe('Samplers Tab', () => {
 
   test('a header click sorts the rows, and the sorted column shows its direction', async ({ page }) => {
     const sampler = page.locator('#samplerTable thead th', { hasText: 'Sampler' });
-    const samples = page.locator('#samplerTable thead th', { hasText: /^Samples$/ });
+    const samples = page.locator('#samplerTable thead th', { hasText: /^# Samples$/ });
     const counts = async () => (await page.locator('#samplerTableBody tr.expandable td:nth-child(2)').allTextContents())
       .map((t) => Number(t.replace(/,/g, '')));
     await expect(sampler, 'by name, ascending, on load').toHaveClass(/sorted-asc/);
@@ -60,7 +60,7 @@ test.describe('Samplers Tab', () => {
   });
 
   // Each row's badge is its own sampler's SLA status, and stays with the row when the table is sorted or searched.
-  // The test this replaces counted the badges on data with no SLA results, where every row says OK (docs/TODO.md;
+  // The test this replaces counted the badges on data with no SLA results, where every row said OK (docs/TODO.md;
   // repaired and shown red by M-LID-SELFTEST-02). The statuses arrive while the tab is closed: with the tab open, a
   // catch-up is drawn before its statuses are read (F-110, held by the LID suite's L3 as a known difference).
   test('SLA badges display per row', async ({ page }) => {
@@ -77,7 +77,7 @@ test.describe('Samplers Tab', () => {
       rows.map((r) => [r.dataset.sampler, r.querySelector('.sla-badge-mini').textContent])));
     const expected = { 'GET /api/products': 'PASS', 'POST /api/cart': 'FAIL', 'GET /api/checkout': 'WARN' };
     expect(await badgeOf()).toEqual(expected);
-    await page.locator('#samplerTable thead th', { hasText: /^Samples$/ }).click();
+    await page.locator('#samplerTable thead th', { hasText: /^# Samples$/ }).click();
     expect(await badgeOf(), 'sorted: each badge with its own row').toEqual(expected);
     await page.fill('#samplerSearch', 'checkout');
     await expect.poll(badgeOf, 'searched: the one row keeps its badge').toEqual({ 'GET /api/checkout': 'WARN' });
@@ -126,11 +126,11 @@ test.describe('Samplers table precision', () => {
       });
       return rows;
     });
-    expect(table['POST /checkout']).toMatchObject({ 'Mean (ms)': '618', 'P95 (ms)': '1,077', 'P99 (ms)': '1,256',
-      'Max (ms)': '1,350', 'Recv KB/s': '0.08', 'Sent KB/s': '0.77' });
-    expect(table['GET /search']).toMatchObject({ 'Max (ms)': '1,048', 'Recv KB/s': '0.09' });
-    expect(table['POST /token']).toMatchObject({ 'Sent KB/s': '0.38' });
-    expect(table['TOTAL']).toMatchObject({ 'P99 (ms)': '1,030', 'Max (ms)': '1,350', 'Recv KB/s': '0.54', 'Sent KB/s': '2.01' });
+    expect(table['POST /checkout']).toMatchObject({ 'Average (ms)': '618', '95% Line (ms)': '1,077', '99% Line (ms)': '1,256',
+      'Max (ms)': '1,350', 'Received KB/sec': '0.08', 'Sent KB/sec': '0.77' });
+    expect(table['GET /search']).toMatchObject({ 'Max (ms)': '1,048', 'Received KB/sec': '0.09' });
+    expect(table['POST /token']).toMatchObject({ 'Sent KB/sec': '0.38' });
+    expect(table['TOTAL']).toMatchObject({ '99% Line (ms)': '1,030', 'Max (ms)': '1,350', 'Received KB/sec': '0.54', 'Sent KB/sec': '2.01' });
   });
 
   test('the CSV export keeps two decimals of KB/s too', async ({ page }) => {
@@ -195,8 +195,8 @@ test.describe("Median and throughput as JMeter's Aggregate Report has them", () 
       const view = await open(page, where, testInfo);
       await view.click('.tab-btn[data-tab="samplers"]');
       const t = await table(view);
-      expect(t.heads).toEqual(['Sampler', 'Samples', 'Errors', 'Error %', 'Mean (ms)', 'Median (ms)', 'P90 (ms)', 'P95 (ms)',
-        'P99 (ms)', 'Min (ms)', 'Max (ms)', 'Throughput', 'Recv KB/s', 'Sent KB/s']);
+      expect(t.heads).toEqual(['Sampler', '# Samples', 'Errors', 'Error %', 'Average (ms)', 'Median (ms)', '90% Line (ms)', '95% Line (ms)',
+        '99% Line (ms)', 'Min (ms)', 'Max (ms)', 'Throughput', 'Received KB/sec', 'Sent KB/sec']);
       expect(t.rows).toEqual([['\u03A3 Total', '258', '50.0/sec'], ['GET /search', '398', '57.4/hour'],
         ['POST /checkout', '592', '13.6/sec'], ['POST /token', '352', '46.3/min']]);
       // By the rate, not by the text: 57.4/hour is the slowest. Which way the first click goes differs between the two.
@@ -213,7 +213,7 @@ test.describe("Median and throughput as JMeter's Aggregate Report has them", () 
       const view = await open(page, where, testInfo);
       await view.click('.tab-btn[data-tab="samplers"]');
       const [heads, ...rows] = await csv(view);
-      expect(heads.slice(4, 7)).toEqual(['Mean (ms)', 'Median (ms)', 'P90 (ms)']);
+      expect(heads.slice(4, 7)).toEqual(['Average (ms)', 'Median (ms)', '90% Line (ms)']);
       expect(rows.map((r) => [r[0], r[heads.indexOf('Median (ms)')], r[heads.indexOf('Throughput')]])).toEqual([
         ['GET /search', '398', '.01593'], ['POST /checkout', '592', '13.59470'], ['POST /token', '352', '.77131']]);
     });
@@ -259,11 +259,11 @@ test.describe("Median and throughput as JMeter's Aggregate Report has them", () 
 // A mean prints as JMeter's Aggregate Report prints it, truncated to whole milliseconds
 // ((long) mean; the Summariser's "Avg:" too). Rounded, about half of all rows read 1 ms
 // above JMeter's: 618.9 showed "619" and the run's 314.95 showed "315".
-test.describe('Mean truncates as the Aggregate Report does', () => {
-  // Mean cells by row; the snapshot's rows carry no data-sampler, so match the name cell
+test.describe('Average truncates as the Aggregate Report does', () => {
+  // Average cells by row; the snapshot's rows carry no data-sampler, so match the name cell
   const means = (p) => p.evaluate(() => {
     const heads = [...document.querySelectorAll('#samplerTable thead th')].map(t => t.textContent.trim());
-    const col = heads.indexOf('Mean (ms)');
+    const col = heads.indexOf('Average (ms)');
     const rows = {};
     document.querySelectorAll('#samplerTableBody > tr').forEach(r => {
       if (r.children.length !== heads.length) return;
@@ -272,7 +272,7 @@ test.describe('Mean truncates as the Aggregate Report does', () => {
     });
     return rows;
   });
-  const avgCard = (p) => p.locator('.summary-card:has(.card-label:text-is("Avg Response Time")) .card-value');
+  const avgCard = (p) => p.locator('.summary-card:has(.card-label:text-is("Average Response Time")) .card-value');
   const csvLine = async (p, sampler) => {
     const [download] = await Promise.all([
       p.waitForEvent('download'),

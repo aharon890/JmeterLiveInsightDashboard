@@ -99,7 +99,7 @@ const colours = (n) => {
 const ACCENT = '#3b82f6'; // --color-primary, light theme (also the colorblind "success")
 const STATUS = ['#22c55e', '#f59e0b', '#ef4444', '#f87171', '#f97316', '#fb923c', ACCENT]; // success, warning, error, their dark and colorblind forms
 const KNOWN = [
-  { candidate: 'C-0194', rule: 'color-contrast', what: "the light theme's blue (#3b82f6) as small text, and behind white text: the active toggles, All, None, Save, Del and the active tab",
+  { candidate: 'C-0194', rule: 'color-contrast', what: "the light theme's blue (#3b82f6) as small text, and behind white text: the active toggles, All, None, Save, Delete and the active tab",
     match: (n, w) => LIGHT(w) && /^button\[data-(palette|thickness|metric|gran|window|tab)=|^button\[onclick="(selectAllSamplers\((true|false)\)|savePreset\(\)|deletePreset\(\))"\]$/.test(n.target) &&
       [colours(n).fg, colours(n).bg].includes(ACCENT) },
   { candidate: 'C-0195', rule: 'color-contrast', what: 'the status colours as small text, and behind white text: Running and Ended in the header, the live label, a non-zero Error %, Stop Test and Shutdown, the Error Rate card\'s label',

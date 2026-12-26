@@ -172,6 +172,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .stats-table tbody td{padding:8px 8px;border-bottom:1px solid var(--color-border);white-space:nowrap}
 /* 14 columns beside a long name: with 8px the last one is cut off in a 1280px window */
 #samplerTable tr:not(.detail-row)>*{padding-left:6px;padding-right:6px}
+/* and with the Aggregate Report's names in one line each it is cut off in any window: a name may take two */
+#samplerTable thead th{white-space:normal}
 .stats-table tbody tr:nth-child(even){background:var(--color-bg-row-even)}
 .stats-table tbody tr:hover{background:var(--color-bg-row-hover)}
 .sampler-name-cell{display:flex;align-items:center;gap:4px;max-width:350px}
@@ -272,7 +274,7 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
         </div>
         <label class="filter-label">Metric:</label>
         <div class="filter-btn-group" id="metricToggle">
-            <button class="filter-toggle-btn" data-metric="avgResponseTime">Mean</button>
+            <button class="filter-toggle-btn" data-metric="avgResponseTime">Average</button>
             <button class="filter-toggle-btn" data-metric="p50">P50</button>
             <button class="filter-toggle-btn" data-metric="p90">P90</button>
             <button class="filter-toggle-btn active" data-metric="p95">P95</button>
@@ -306,7 +308,7 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
             <label class="filter-label">Preset:</label>
             <select id="presetSelect" style="font-size:.75rem;padding:2px 6px;border:1px solid var(--color-border);border-radius:4px;background:var(--color-bg-input);color:var(--color-text)" onchange="loadPreset()"><option value="">--</option></select>
             <button class="filter-link-btn" onclick="savePreset()">Save</button>
-            <button class="filter-link-btn" onclick="deletePreset()">Del</button>
+            <button class="filter-link-btn" onclick="deletePreset()">Delete</button>
         </span>
         <div class="filter-sampler-list" id="samplerFilterList"></div>
     </div>
@@ -320,7 +322,7 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
         <div class="summary-card" id="cardErrorRate"><div class="card-value" id="valErrorRate">0%</div><div class="card-label">Error Rate</div><div class="card-trend" id="trendErrorRate"></div></div>
         <div class="summary-card" id="cardDuration"><div class="card-value" id="valDuration">00:00:00</div><div class="card-label">Duration</div></div>
         <div class="summary-card" id="cardThreads"><div class="card-value" id="valThreads">0</div><div class="card-label">Max Threads</div></div>
-        <div class="summary-card" id="cardAvgRT"><div class="card-value" id="valAvgRT">0 ms</div><div class="card-label">Avg Response Time</div><div class="card-trend" id="trendAvgRT"></div></div>
+        <div class="summary-card" id="cardAvgRT"><div class="card-value" id="valAvgRT">0 ms</div><div class="card-label">Average Response Time</div><div class="card-trend" id="trendAvgRT"></div></div>
         <div class="summary-card" id="cardP95"><div class="card-value" id="valP95">0 ms</div><div class="card-label">P95</div><div class="card-trend" id="trendP95"></div></div>
         <div class="summary-card" id="cardThroughput"><div class="card-value" id="valThroughput">.0/hour</div><div class="card-label">Throughput</div><div class="card-trend" id="trendThroughput"></div></div>
         <div class="summary-card" id="cardTotalErrors"><div class="card-value" id="valTotalErrors">0</div><div class="card-label">Total Errors</div><div class="card-trend" id="trendErrors"></div></div>
@@ -372,11 +374,11 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
         <div style="overflow-x:auto">
             <table class="stats-table" id="samplerTable">
                 <thead><tr>
-                    <th onclick="doSort('name')">Sampler</th><th onclick="doSort('samples')">Samples</th><th onclick="doSort('errors')">Errors</th>
-                    <th onclick="doSort('errorRate')">Error %</th><th onclick="doSort('avg')">Mean (ms)</th><th onclick="doSort('p50')">Median (ms)</th><th onclick="doSort('p90')">P90 (ms)</th>
-                    <th onclick="doSort('p95')">P95 (ms)</th><th onclick="doSort('p99')">P99 (ms)</th><th onclick="doSort('min')">Min (ms)</th>
+                    <th onclick="doSort('name')">Sampler</th><th onclick="doSort('samples')"># Samples</th><th onclick="doSort('errors')">Errors</th>
+                    <th onclick="doSort('errorRate')">Error %</th><th onclick="doSort('avg')">Average (ms)</th><th onclick="doSort('p50')">Median (ms)</th><th onclick="doSort('p90')">90% Line (ms)</th>
+                    <th onclick="doSort('p95')">95% Line (ms)</th><th onclick="doSort('p99')">99% Line (ms)</th><th onclick="doSort('min')">Min (ms)</th>
                     <th onclick="doSort('max')">Max (ms)</th><th onclick="doSort('throughput')">Throughput</th>
-                    <th onclick="doSort('receivedKBs')">Recv KB/s</th><th onclick="doSort('sentKBs')">Sent KB/s</th>
+                    <th onclick="doSort('receivedKBs')">Received KB/sec</th><th onclick="doSort('sentKBs')">Sent KB/sec</th>
                 </tr></thead>
                 <tbody id="samplerTableBody"><tr><td colspan="14" class="no-data">Waiting for data...</td></tr></tbody>
             </table>
@@ -397,7 +399,7 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
         <div class="help-line" style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2>Recent Errors <span id="errorCount" style="font-size:.75rem;color:var(--color-text-secondary);font-weight:400"></span></h2><span class="help-tip"><button type="button" aria-label="About this table" aria-describedby="recentErrorsHelp" onclick="this.focus()" onkeydown="if(event.key==='Escape')this.blur()">&#9432;</button><span role="tooltip" id="recentErrorsHelp">The table shows up to 50 results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors.</span></span><button class="footer-btn" onclick="exportTableCSV('error')" style="font-size:.75rem;padding:4px 12px">Export CSV</button></div>
         <div style="overflow-x:auto">
             <table class="stats-table" id="errorTable">
-                <thead><tr><th>Time</th><th>Sampler</th><th>Code</th><th>Message</th><th>URL</th></tr></thead>
+                <thead><tr><th>Time</th><th>Sampler</th><th>Response Code</th><th>Response Message</th><th>URL</th></tr></thead>
                 <tbody id="errorTableBody"><tr><td colspan="5" class="no-data">No errors</td></tr></tbody>
             </table>
         </div>
@@ -473,7 +475,7 @@ function fmtMs(n){if(n==null||isNaN(n))return'0 ms';if(n>=60000)return(n/60000).
    decimal turned 0.08 and 0.09 KB/s into the same "0.1". Whole milliseconds are
    truncated, not rounded: the Aggregate Report shows a mean as (long) mean, and so
    does the Summariser's "Avg:"; rounded, about half of all rows read 1 ms high. The
-   Avg card and the CSV truncate the mean the same way. */
+   Average card and the CSV truncate the mean the same way. */
 var NF_2DP=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 function fmtCellMs(n){return NF_INT.format(Math.trunc(n||0))}
 function fmtKB(n){return NF_2DP.format(n||0)}
@@ -894,7 +896,7 @@ function refreshCharts(){
     if(!Object.keys(S.charts).length)return;
     var wStart=groupedWindowStart(),times=S.timestamps.slice(wStart),metric=S.selectedMetric;
     function wSlice(arr){return arr?arr.slice(wStart):[]}
-    var metricLabels={avgResponseTime:'Mean',p50:'P50',p90:'P90',p95:'P95',p99:'P99',maxResponseTime:'Max'};
+    var metricLabels={avgResponseTime:'Average',p50:'P50',p90:'P90',p95:'P95',p99:'P99',maxResponseTime:'Max'};
     // Build and draw only the charts on screen; a hidden tab's charts are
     // drawn when it is shown (switchTab). Each chart has a series per sampler,
     // and building all six on every update, whatever the tab, cost ~0.8 s per
@@ -1395,7 +1397,7 @@ function saveChartOrder(){var container=document.getElementById('timelineContent
 function restoreChartOrder(){try{var order=JSON.parse(localStorage.getItem('ld_chartOrder'));if(!order)return;var container=document.getElementById('timelineContent');if(!container)return;order.forEach(id=>{var el=container.querySelector('[data-chart-id="'+id+'"]');if(el)container.appendChild(el)})}catch(e){}}
 
 /* ===== Column Visibility ===== */
-var COL_DEFS=[{key:'samples',label:'Samples'},{key:'errors',label:'Errors'},{key:'errorRate',label:'Error %'},{key:'avg',label:'Mean'},{key:'p50',label:'Median'},{key:'p90',label:'P90'},{key:'p95',label:'P95'},{key:'p99',label:'P99'},{key:'min',label:'Min'},{key:'max',label:'Max'},{key:'throughput',label:'Throughput'},{key:'receivedKBs',label:'Recv KB/s'},{key:'sentKBs',label:'Sent KB/s'}];
+var COL_DEFS=[{key:'samples',label:'# Samples'},{key:'errors',label:'Errors'},{key:'errorRate',label:'Error %'},{key:'avg',label:'Average'},{key:'p50',label:'Median'},{key:'p90',label:'90% Line'},{key:'p95',label:'95% Line'},{key:'p99',label:'99% Line'},{key:'min',label:'Min'},{key:'max',label:'Max'},{key:'throughput',label:'Throughput'},{key:'receivedKBs',label:'Received KB/sec'},{key:'sentKBs',label:'Sent KB/sec'}];
 function toggleColMenu(){var m=document.getElementById('colMenu');if(m.style.display==='none'){m.style.display='block';m.innerHTML='';COL_DEFS.forEach(c=>{var lbl=document.createElement('label');lbl.style.cssText='display:flex;align-items:center;gap:6px;font-size:.75rem;padding:2px 0;cursor:pointer';var cb=document.createElement('input');cb.type='checkbox';cb.checked=!S.hiddenCols[c.key];cb.addEventListener('change',()=>{if(cb.checked)delete S.hiddenCols[c.key];else S.hiddenCols[c.key]=true;localStorage.setItem('ld_hiddenCols',JSON.stringify(S.hiddenCols));applyColVisibility();renderSamplerTable()});lbl.appendChild(cb);lbl.appendChild(document.createTextNode(c.label));m.appendChild(lbl)});setTimeout(()=>{document.addEventListener('click',function h(e){if(!m.contains(e.target)&&!e.target.textContent.includes('Columns')){m.style.display='none';document.removeEventListener('click',h)}})},10)}else m.style.display='none'}
 function applyColVisibility(){var ths=document.querySelectorAll('#samplerTable thead th');ths.forEach((th,i)=>{if(i===0)return;var key=COL_DEFS[i-1]?.key;if(key)th.style.display=S.hiddenCols[key]?'none':''})}
 
@@ -1429,7 +1431,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 /* The button is passed in: window.event is gone by the time the write resolves. Reading
    it threw into .catch, whose plain-text fallback overwrote the table just written. */
 function copySummary(b){
-    var vals=[['Total Samples',document.getElementById('valSamples').textContent],['Error Rate',document.getElementById('valErrorRate').textContent],['Duration',document.getElementById('valDuration').textContent],['Max Threads',document.getElementById('valThreads').textContent],['Avg Response Time',document.getElementById('valAvgRT').textContent],['P95',document.getElementById('valP95').textContent],['Throughput',document.getElementById('valThroughput').textContent],['Total Errors',document.getElementById('valTotalErrors').textContent]];
+    var vals=[['Total Samples',document.getElementById('valSamples').textContent],['Error Rate',document.getElementById('valErrorRate').textContent],['Duration',document.getElementById('valDuration').textContent],['Max Threads',document.getElementById('valThreads').textContent],['Average Response Time',document.getElementById('valAvgRT').textContent],['P95',document.getElementById('valP95').textContent],['Throughput',document.getElementById('valThroughput').textContent],['Total Errors',document.getElementById('valTotalErrors').textContent]];
     var html='<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-family:sans-serif;font-size:13px"><caption style="font-weight:bold;font-size:15px;margin-bottom:8px">'+escH(S.testName)+' \u2014 Live Dashboard Summary</caption><tbody>';
     vals.forEach(r=>{html+='<tr><td style="font-weight:600;background:#f0f4ff">'+r[0]+'</td><td>'+escH(r[1])+'</td></tr>'});
     html+='</tbody></table>';
@@ -1441,10 +1443,10 @@ function copySummary(b){
 function exportTableCSV(type){
     var rows=[],ts=new Date().toISOString().replace(/[:.]/g,'-').substring(0,19);
     if(type==='sampler'){
-        rows.push(['Sampler','Samples','Errors','Error %','Mean (ms)','Median (ms)','P90 (ms)','P95 (ms)','P99 (ms)','Min (ms)','Max (ms)','Throughput','Recv KB/s','Sent KB/s']);
+        rows.push(['Sampler','# Samples','Errors','Error %','Average (ms)','Median (ms)','90% Line (ms)','95% Line (ms)','99% Line (ms)','Min (ms)','Max (ms)','Throughput','Received KB/sec','Sent KB/sec']);
         Object.keys(S.samplerStats).sort().forEach(n=>{var s=S.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0),Math.round(s.p50||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),fmtRateCSV(s.throughput),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])});
     }else{
-        rows.push(['Time','Sampler','Code','Message','URL']);
+        rows.push(['Time','Sampler','Response Code','Response Message','URL']);
         S.recentErrors.forEach(e=>{rows.push([new Date(e.timestamp).toISOString(),e.sampler||'',e.responseCode||'',e.responseMessage||'',e.requestUrl||''])});
     }
     var csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
@@ -1565,7 +1567,7 @@ ${slaBadge}${apdexBadge}
 </div>
 <label class="filter-label">Metric:</label>
 <div class="filter-btn-group" id="metricToggle">
-<button class="filter-toggle-btn${snap.metric==='avgResponseTime'?' active':''}" onclick="setMetric('avgResponseTime')">Mean</button>
+<button class="filter-toggle-btn${snap.metric==='avgResponseTime'?' active':''}" onclick="setMetric('avgResponseTime')">Average</button>
 <button class="filter-toggle-btn${snap.metric==='p50'?' active':''}" onclick="setMetric('p50')">P50</button>
 <button class="filter-toggle-btn${snap.metric==='p90'?' active':''}" onclick="setMetric('p90')">P90</button>
 <button class="filter-toggle-btn${snap.metric==='p95'?' active':''}" onclick="setMetric('p95')">P95</button>
@@ -1597,7 +1599,7 @@ ${slaBadge}${apdexBadge}
 <button class="footer-btn" onclick="exportCSV('sampler')" style="font-size:.75rem;padding:4px 12px">Export CSV</button>
 <button class="footer-btn" onclick="copySummary()" style="font-size:.75rem;padding:4px 12px">Copy Summary</button></div>
 <div style="overflow-x:auto"><table class="stats-table" id="samplerTable"><thead><tr>
-<th onclick="doSort('name')">Sampler</th><th onclick="doSort('samples')">Samples</th><th onclick="doSort('errors')">Errors</th><th onclick="doSort('errorRate')">Error %</th><th onclick="doSort('avg')">Mean (ms)</th><th onclick="doSort('p50')">Median (ms)</th><th onclick="doSort('p90')">P90 (ms)</th><th onclick="doSort('p95')">P95 (ms)</th><th onclick="doSort('p99')">P99 (ms)</th><th onclick="doSort('min')">Min (ms)</th><th onclick="doSort('max')">Max (ms)</th><th onclick="doSort('throughput')">Throughput</th><th onclick="doSort('receivedKBs')">Recv KB/s</th><th onclick="doSort('sentKBs')">Sent KB/s</th>
+<th onclick="doSort('name')">Sampler</th><th onclick="doSort('samples')"># Samples</th><th onclick="doSort('errors')">Errors</th><th onclick="doSort('errorRate')">Error %</th><th onclick="doSort('avg')">Average (ms)</th><th onclick="doSort('p50')">Median (ms)</th><th onclick="doSort('p90')">90% Line (ms)</th><th onclick="doSort('p95')">95% Line (ms)</th><th onclick="doSort('p99')">99% Line (ms)</th><th onclick="doSort('min')">Min (ms)</th><th onclick="doSort('max')">Max (ms)</th><th onclick="doSort('throughput')">Throughput</th><th onclick="doSort('receivedKBs')">Received KB/sec</th><th onclick="doSort('sentKBs')">Sent KB/sec</th>
 </tr></thead><tbody id="samplerTableBody"></tbody></table></div></div></div></div>
 <div class="tab-pane" id="tab-errors"><div class="content">
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
@@ -1606,7 +1608,7 @@ ${slaBadge}${apdexBadge}
 </div>
 <div class="table-section"><div class="help-line" style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2>Recent Errors</h2><span class="help-tip"><button type="button" aria-label="About this table" aria-describedby="recentErrorsHelp" onclick="this.focus()" onkeydown="if(event.key==='Escape')this.blur()">&#9432;</button><span role="tooltip" id="recentErrorsHelp">The table shows up to 100 results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors.</span></span>
 <button class="footer-btn" onclick="exportCSV('error')" style="font-size:.75rem;padding:4px 12px">Export CSV</button></div>
-<div style="overflow-x:auto"><table class="stats-table"><thead><tr><th>Time</th><th>Sampler</th><th>Code</th><th>Message</th><th>URL</th></tr></thead><tbody id="errorTableBody"></tbody></table></div></div></div></div>
+<div style="overflow-x:auto"><table class="stats-table"><thead><tr><th>Time</th><th>Sampler</th><th>Response Code</th><th>Response Message</th><th>URL</th></tr></thead><tbody id="errorTableBody"></tbody></table></div></div></div></div>
 <script>
 var D=${jsonForScript(snap)};
 var PALETTES=${JSON.stringify(PALETTES)};
@@ -1661,7 +1663,7 @@ dataZoom:[{type:'inside',xAxisIndex:0},{type:'slider',xAxisIndex:0,bottom:38,hei
 
 function renderChart(chart,id){
 var ts=D.timestamps,metric=D.metric,names=visNames();
-var mLabels={avgResponseTime:'Mean',p50:'P50',p90:'P90',p95:'P95',p99:'P99',maxResponseTime:'Max'};
+var mLabels={avgResponseTime:'Average',p50:'P50',p90:'P90',p95:'P95',p99:'P99',maxResponseTime:'Max'};
 var th=gT();
 
 if(id==='summaryRTChart'||id==='responseTimeChart'){
@@ -1765,7 +1767,7 @@ document.getElementById('summaryCards').innerHTML=
 '<div class="summary-card'+(tER>0?' card-error':'')+'"><div class="card-value">'+fPct(tER)+'</div><div class="card-label">Error Rate</div></div>'+
 '<div class="summary-card"><div class="card-value">'+fDur(D.elapsed)+'</div><div class="card-label">Duration</div></div>'+
 '<div class="summary-card"><div class="card-value">'+(maxTh||0)+'</div><div class="card-label">Max Threads</div></div>'+
-'<div class="summary-card"><div class="card-value">'+fMs(Math.trunc(tAvg))+'</div><div class="card-label">Avg Response Time</div></div>'+
+'<div class="summary-card"><div class="card-value">'+fMs(Math.trunc(tAvg))+'</div><div class="card-label">Average Response Time</div></div>'+
 '<div class="summary-card"><div class="card-value">'+fMs(p95)+'</div><div class="card-label">P95</div></div>'+
 '<div class="summary-card"><div class="card-value">'+fmtRate(tTP)+'</div><div class="card-label">Throughput</div></div>'+
 '<div class="summary-card"><div class="card-value">'+fN(tE)+'</div><div class="card-label">Total Errors</div></div></div>'}
@@ -1804,9 +1806,9 @@ document.getElementById('errorTableBody').innerHTML=h}
 function exportCSV(type){
 var rows=[],ts=new Date().toISOString().replace(/[:.]/g,'-').substring(0,19);
 if(type==='sampler'){
-rows.push(['Sampler','Samples','Errors','Error %','Mean (ms)','Median (ms)','P90 (ms)','P95 (ms)','P99 (ms)','Min (ms)','Max (ms)','Throughput','Recv KB/s','Sent KB/s']);
+rows.push(['Sampler','# Samples','Errors','Error %','Average (ms)','Median (ms)','90% Line (ms)','95% Line (ms)','99% Line (ms)','Min (ms)','Max (ms)','Throughput','Received KB/sec','Sent KB/sec']);
 Object.keys(D.samplerStats).sort().forEach(function(n){var s=D.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0),Math.round(s.p50||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),fmtRateCSV(s.throughput),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])})}
-else{rows.push(['Time','Sampler','Code','Message','URL']);
+else{rows.push(['Time','Sampler','Response Code','Response Message','URL']);
 D.recentErrors.forEach(function(e){rows.push([new Date(e.timestamp).toISOString(),e.sampler||'',e.responseCode||'',e.responseMessage||'',e.requestUrl||''])})}
 var csv=rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(',')}).join('\\n');
 var blob=new Blob([csv],{type:'text/csv'});var url=URL.createObjectURL(blob);

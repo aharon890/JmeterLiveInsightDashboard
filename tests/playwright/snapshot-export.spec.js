@@ -154,7 +154,7 @@ test.describe('Snapshot Export', () => {
       const row = [...document.querySelectorAll('#samplerTableBody tr')].find(r => r.children[0].textContent.includes('POST /api/cart'));
       return Object.fromEntries(heads.map((h, i) => [h, row.children[i].textContent.trim()]));
     });
-    expect(cart).toMatchObject({ 'P99 (ms)': '1,100', 'Max (ms)': '1,200', 'Recv KB/s': '42.10', 'Sent KB/s': '15.70' });
+    expect(cart).toMatchObject({ '99% Line (ms)': '1,100', 'Max (ms)': '1,200', 'Received KB/sec': '42.10', 'Sent KB/sec': '15.70' });
   });
 
   test('sampler table has data rows', async () => {
@@ -250,10 +250,10 @@ test.describe('Snapshot Export', () => {
     const mean = { 'GET /api/products': 180, 'GET /api/checkout': 210, 'POST /api/cart': 320 }; // the fixture's samplerStats
     const byMean = Object.keys(mean).sort((a, b) => mean[a] - mean[b]);
     expect(await names(), 'by name on load').toEqual(['GET /api/checkout', 'GET /api/products', 'POST /api/cart']);
-    const header = snapshotPage.locator('#samplerTable thead th', { hasText: 'Mean (ms)' });
+    const header = snapshotPage.locator('#samplerTable thead th', { hasText: 'Average (ms)' });
     await header.click();
     const first = await names();
-    expect([byMean, [...byMean].reverse()], 'sorted by Mean, one way or the other').toContainEqual(first);
+    expect([byMean, [...byMean].reverse()], 'sorted by Average, one way or the other').toContainEqual(first);
     await header.click();
     expect(await names(), 'the second click reverses it').toEqual([...first].reverse());
     await snapshotPage.locator('#samplerTable thead th', { hasText: 'Sampler' }).click();

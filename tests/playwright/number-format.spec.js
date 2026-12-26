@@ -26,7 +26,7 @@ test.describe('Numbers on a German-language machine', () => {
     await loadRun(page, runCatchup());
     await expect(page.locator('#valSamples')).toHaveText('3,276');
     await page.click('.tab-btn[data-tab="samplers"]');
-    await expect.poll(async () => (await table(page))['POST /checkout']).toMatchObject({ 'Max (ms)': '1,350', 'P95 (ms)': '1,077', 'Recv KB/s': '0.08' });
+    await expect.poll(async () => (await table(page))['POST /checkout']).toMatchObject({ 'Max (ms)': '1,350', '95% Line (ms)': '1,077', 'Received KB/sec': '0.08' });
   });
 
   test('so does the exported snapshot', async ({ page }, testInfo) => {
@@ -42,6 +42,6 @@ test.describe('Numbers on a German-language machine', () => {
     await view.goto('file://' + file);
     await view.click('.tab-btn[data-tab="samplers"]');
     expect(Object.values(await table(view)).find((r) => r.Sampler && r.Sampler.includes('POST /checkout')))
-      .toMatchObject({ 'Max (ms)': '1,350', 'P95 (ms)': '1,077', 'Recv KB/s': '0.08' });
+      .toMatchObject({ 'Max (ms)': '1,350', '95% Line (ms)': '1,077', 'Received KB/sec': '0.08' });
   });
 });
