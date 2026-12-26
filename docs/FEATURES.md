@@ -53,14 +53,14 @@ Eight cards arranged in a 4x2 grid, each updating in real-time from cumulative s
 | Error Rate | Percentage with 2 decimal places |
 | Duration | HH:MM:SS elapsed time |
 | Max Threads | Peak concurrent thread count |
-| Avg Response Time | Mean response time in ms/s/min |
+| Average Response Time | Average response time in ms/s/min |
 | P95 | The exact 95th percentile of all samples (the Aggregate Report's TOTAL row) |
 | Throughput | Overall request rate, in the units and format of JMeter's Aggregate Report: "49.8/sec", "46.3/min", ".5/hour" |
 | Total Errors | Running error count |
 
 **Duration and Throughput calculation:** Throughput divides by the time from the first sample's start to the last sample's end, as JMeter's Aggregate Report does. Duration counts from the first sample: up to now while the test runs, and to the last sample's end once it has ended.
 
-**Trend arrows:** Six cards (Total Samples, Error Rate, Avg Response Time, P95, Throughput, Total Errors) show directional trend arrows comparing the current cumulative value to the previous update. Arrows are color-coded: green for favorable change, red for unfavorable change. The "good direction" varies by metric -- increasing throughput is good, increasing error rate is bad.
+**Trend arrows:** Six cards (Total Samples, Error Rate, Average Response Time, P95, Throughput, Total Errors) show directional trend arrows comparing the current cumulative value to the previous update. Arrows are color-coded: green for favorable change, red for unfavorable change. The "good direction" varies by metric -- increasing throughput is good, increasing error rate is bad.
 
 **Error card highlight:** The Error Rate card switches to a red-tinted error style when the error rate exceeds 0%.
 
@@ -74,7 +74,7 @@ A duplicated copy of the Timeline response time chart for quick reference withou
 Five time-series charts, each with a drag grip handle for reordering:
 
 ### Response Time Over Time
-Per-sampler response time lines with the configurable metric (Mean, P50, P90, P95, P99, or Max). When the P95 SLA threshold is set, a horizontal red dashed markline shows it while the metric is P95 or P99.
+Per-sampler response time lines with the configurable metric (Average, P50, P90, P95, P99, or Max). When the P95 SLA threshold is set, a horizontal red dashed markline shows it while the metric is P95 or P99.
 
 ### Throughput Over Time
 Per-sampler throughput lines (req/s) on the primary Y-axis. An "Active Threads" dashed line on a secondary Y-axis shows thread ramp-up and ramp-down: the mean active threads per interval, as JMeter's HTML report computes it.
@@ -118,16 +118,16 @@ Full table with the following columns:
 | # Samples | Total request count |
 | Errors | Total error count |
 | Error % | Error rate as percentage |
-| Mean (ms) | Average response time |
+| Average (ms) | Average response time |
 | Median (ms) | 50th percentile response time |
-| P90 (ms) | 90th percentile response time |
-| P95 (ms) | 95th percentile response time |
-| P99 (ms) | 99th percentile response time |
+| 90% Line (ms) | 90th percentile response time |
+| 95% Line (ms) | 95th percentile response time |
+| 99% Line (ms) | 99th percentile response time |
 | Min (ms) | Minimum response time |
 | Max (ms) | Maximum response time |
 | Throughput | Request rate as JMeter's Aggregate Report writes it: per second, per minute below 1 a second, per hour below 1 a minute |
-| Recv KB/s | Received kilobytes per second |
-| Sent KB/s | Sent kilobytes per second |
+| Received KB/sec | Received kilobytes per second |
+| Sent KB/sec | Sent kilobytes per second |
 
 **Cumulative statistics:** The table always shows full-test cumulative values, not windowed data. This ensures consistent reporting regardless of the selected time window.
 
@@ -142,7 +142,7 @@ A "Columns" dropdown with checkboxes for each data column. Hidden columns are re
 
 ### Sigma Total Row
 A synthetic aggregate row pinned at the top of the table with bold styling:
-- **Exact, not derived from the rows:** every value is the server's cumulative statistic over all top-level samples, as JMeter's Aggregate Report computes its TOTAL row. Mean, Median, P90, P95 and P99 are over all samples (averaging the samplers' percentiles would not give a percentile), throughput and KB/s divide by the run's duration, and transaction children are not counted twice.
+- **Exact, not derived from the rows:** every value is the server's cumulative statistic over all top-level samples, as JMeter's Aggregate Report computes its TOTAL row. Average, Median, 90% Line, 95% Line and 99% Line are over all samples (averaging the samplers' percentiles would not give a percentile), throughput and KB/s divide by the run's duration, and transaction children are not counted twice.
 
 ### SLA Badges
 When an SLA is set, each sampler row shows an inline SLA badge. Without one nothing is judged, and the rows have no badge:
@@ -193,12 +193,12 @@ Two charts displayed side by side:
 - Charts refresh automatically on tab switch
 
 ### Error Details Table
-A table of individual error records with columns: Time, Sampler, Code, Message, URL.
+A table of individual error records with columns: Time, Sampler, Response Code, Response Message, URL.
 - **Time** -- the failed sample's own start, as in JMeter's results file (a transaction's failed step has its own); newest first
 - **Error count** displayed in both the section header and the Errors tab label (e.g., "Errors (42)")
 - **Error code badges** -- colored badges for response codes
 - **Sampler name truncation** -- names capped at 250px with hover tooltip
-- **Message and URL truncation** -- capped at 60 characters
+- **Response Message and URL truncation** -- capped at 60 characters
 - **CSV export** -- "Export CSV" button downloads every error record the server keeps (up to 100 by default), not only the 50 shown
 
 The server retains up to 100 recent error samples (configurable). The table shows up to 50 results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors; the ⓘ beside the heading says both.
@@ -264,7 +264,7 @@ The Sigma Total line is always 1px thicker than the selected thickness.
 
 ### Percentile Metric Toggle
 Switch the response time charts between metrics:
-- **Mean** -- average response time
+- **Average** -- average response time
 - **P50** -- 50th percentile (median)
 - **P90** -- 90th percentile
 - **P95** -- 95th percentile (default)
@@ -470,7 +470,7 @@ Downloads a self-contained HTML file with all current dashboard data embedded as
 ### CSV Export
 Two CSV export buttons:
 - **Sampler Statistics CSV** -- exports all samplers with 14 columns (header row + data rows); the Σ Total row is not included. Throughput is per second with five decimals, as the Aggregate Report saves its table
-- **Error Details CSV** -- exports the error records the server keeps (up to `live.dashboard.error.samples.max`, default 100) with 5 columns (Time, Sampler, Code, Message, URL)
+- **Error Details CSV** -- exports the error records the server keeps (up to `live.dashboard.error.samples.max`, default 100) with 5 columns (Time, Sampler, Response Code, Response Message, URL)
 
 CSV files use UTF-8 encoding with quoted fields and escaped double quotes.
 

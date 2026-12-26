@@ -45,7 +45,7 @@ Switches the response time metric displayed on charts:
 
 | Option | Data Shown | Default |
 |--------|------------|---------|
-| **Mean** | Average response time | No |
+| **Average** | Average response time | No |
 | **P50** | 50th percentile (median) | No |
 | **P90** | 90th percentile | No |
 | **P95** | 95th percentile | Yes |

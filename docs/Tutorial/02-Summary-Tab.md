@@ -21,7 +21,7 @@ Eight cards arranged in a 4x2 grid. All update in real-time from cumulative serv
 
 | Card | Value | Format |
 |------|-------|--------|
-| **Avg Response Time** | Mean response time | ms/s/min auto-adapted |
+| **Average Response Time** | Average response time | ms/s/min auto-adapted |
 | **P95** | The exact 95th percentile of all samples (the Aggregate Report's TOTAL row) | ms/s/min auto-adapted |
 | **Throughput** | Overall request rate, in the unit JMeter's Aggregate Report picks: per second, per minute below 1 a second, per hour below 1 a minute | One decimal, written as JMeter writes it ("49.8/sec", "46.3/min", ".5/hour") |
 | **Total Errors** | Running error count | Integer |
@@ -38,7 +38,7 @@ Six cards show directional trend arrows comparing the current cumulative value t
 |------|---------------|
 | Total Samples | Up |
 | Error Rate | Down |
-| Avg Response Time | Down |
+| Average Response Time | Down |
 | P95 | Down |
 | Throughput | Up |
 | Total Errors | Down |

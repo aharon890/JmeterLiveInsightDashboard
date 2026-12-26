@@ -10,7 +10,7 @@ Five charts are displayed in this default order:
 
 ### 1. Response Time Over Time
 
-Per-sampler response time lines with the configurable metric (Mean, P50, P90, P95, P99, or Max). When the P95 SLA threshold is set (`live.dashboard.sla.default.p95`), a horizontal red dashed markline shows it while the metric is P95 or P99.
+Per-sampler response time lines with the configurable metric (Average, P50, P90, P95, P99, or Max). When the P95 SLA threshold is set (`live.dashboard.sla.default.p95`), a horizontal red dashed markline shows it while the metric is P95 or P99.
 
 ### 2. Throughput Over Time
 
@@ -90,7 +90,7 @@ All chart series use smooth interpolation. The `connectNulls` option bridges gap
 
 ## Metric Toggle Impact
 
-Changing the **Metric** toggle in the filter bar (Mean/P50/P90/P95/P99/Max) affects:
+Changing the **Metric** toggle in the filter bar (Average/P50/P90/P95/P99/Max) affects:
 - Chart 1 (Response Time Over Time)
 - The Summary tab response time chart
 - Per-sampler detail charts in the Samplers tab

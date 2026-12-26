@@ -51,8 +51,8 @@ A table of individual error records:
 |--------|-------------|
 | **Time** | When the failed sample started: its own time in JMeter's results file, to find it there. A failed step inside a transaction has the step's own time |
 | **Sampler** | Request label (truncated at 250px, hover for full name) |
-| **Code** | HTTP response code with colored badge |
-| **Message** | Response message text (truncated at 60 characters) |
+| **Response Code** | HTTP response code with colored badge |
+| **Response Message** | Response message text (truncated at 60 characters) |
 | **URL** | The request URL that failed (truncated at 60 characters) |
 
 ### Error Count Display
@@ -69,7 +69,7 @@ Failed steps inside a transaction are listed too, beside the transaction itself,
 
 ### CSV Export
 
-Click **"Export CSV"** to download `live-errors_<timestamp>.csv` with 5 columns (Time, Sampler, Code, Message, URL). It holds the error records the server keeps (up to 100 by default), not every error of the run. Uses UTF-8 encoding with quoted fields.
+Click **"Export CSV"** to download `live-errors_<timestamp>.csv` with 5 columns (Time, Sampler, Response Code, Response Message, URL). It holds the error records the server keeps (up to 100 by default), not every error of the run. Uses UTF-8 encoding with quoted fields.
 
 ## Sampler Filter Integration
 

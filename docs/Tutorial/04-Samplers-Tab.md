@@ -14,16 +14,16 @@ Detailed per-sampler statistics table with sorting, filtering, column control, a
 | **# Samples** | Total request count | Integer with comma separator |
 | **Errors** | Failed request count | Integer |
 | **Error %** | Error rate | Percentage (e.g., "4.05%") |
-| **Mean (ms)** | Average response time | Whole ms with comma separator (e.g., "1,077"), truncated as JMeter's Aggregate Report shows it |
+| **Average (ms)** | Average response time | Whole ms with comma separator (e.g., "1,077"), truncated as JMeter's Aggregate Report shows it |
 | **Median (ms)** | 50th percentile: half of the requests were at least this fast | Whole ms with comma separator |
-| **P90 (ms)** | 90th percentile | Whole ms with comma separator |
-| **P95 (ms)** | 95th percentile | Whole ms with comma separator |
-| **P99 (ms)** | 99th percentile | Whole ms with comma separator |
+| **90% Line (ms)** | 90th percentile | Whole ms with comma separator |
+| **95% Line (ms)** | 95th percentile | Whole ms with comma separator |
+| **99% Line (ms)** | 99th percentile | Whole ms with comma separator |
 | **Min (ms)** | Minimum response time | Whole ms with comma separator |
 | **Max (ms)** | Maximum response time | Whole ms with comma separator |
 | **Throughput** | Request rate, in the unit JMeter's Aggregate Report picks: per second, per minute below 1 a second, per hour below 1 a minute | One decimal, written as JMeter writes it ("15.2/sec", "46.3/min", ".5/hour") |
-| **Recv KB/s** | Received kilobytes per second | Two decimals (e.g., "12.34") |
-| **Sent KB/s** | Sent kilobytes per second | Two decimals |
+| **Received KB/sec** | Received kilobytes per second | Two decimals (e.g., "12.34") |
+| **Sent KB/sec** | Sent kilobytes per second | Two decimals |
 
 **Cumulative statistics:** The table always shows full-test cumulative values, not windowed data. This ensures consistent reporting regardless of the selected time window.
 
@@ -33,12 +33,12 @@ A synthetic aggregate row pinned at the top of the table with bold styling. Its 
 
 | Metric Type | Calculation |
 |-------------|-------------|
-| Samples, Errors | Counted over all top-level samples |
-| Mean | Mean of all top-level samples |
-| Median, P90, P95, P99 | Exact percentile of all top-level samples (not an average of the samplers' percentiles) |
+| # Samples, Errors | Counted over all top-level samples |
+| Average | Average of all top-level samples |
+| Median, 90% Line, 95% Line, 99% Line | Exact percentile of all top-level samples (not an average of the samplers' percentiles) |
 | Min, Max | Overall minimum and maximum |
 | Error % | Total errors / total samples |
-| Throughput, Recv KB/s, Sent KB/s | Totals divided by the run's duration |
+| Throughput, Received KB/sec, Sent KB/sec | Totals divided by the run's duration |
 
 ### SLA Badges
 
@@ -46,7 +46,6 @@ When an SLA is set, each sampler row shows an inline badge. Without one nothing 
 
 | Badge | Condition |
 |-------|-----------|
-| **OK** (green) | No SLA configured |
 | **PASS** (green) | All metrics under 80% of threshold |
 | **WARN** (amber) | At least one metric between 80% and 100% of threshold |
 | **FAIL** (red) | At least one metric exceeds threshold |
