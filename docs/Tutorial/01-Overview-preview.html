@@ -82,8 +82,8 @@ cp target/jmeter-live-dashboard-1.7.0.jar $JMETER_HOME/lib/ext/
 <p>Displays (left to right):</p>
 <ul>
 <li><strong>Test name</strong> — from the JMeter test plan</li>
-<li><strong>Elapsed time</strong> — live timer that freezes when the test ends</li>
-<li><strong>Test status</strong> — Running, Stopping or Ended</li>
+<li><strong>Elapsed time</strong> — live timer that freezes when the test ends, and stops at the last update when the connection is lost</li>
+<li><strong>Test status</strong> — Running, Stopping or Ended, or &quot;Connection lost, last update 13:44:54, 5 minutes ago&quot;</li>
 <li><strong>Thread count</strong> — active/max threads</li>
 <li><strong>SLA badge</strong> — SLA PASS, WARN or FAIL, shown only when an SLA threshold is set</li>
 <li><strong>Apdex badge</strong> — the Apdex score, colored by its value</li>

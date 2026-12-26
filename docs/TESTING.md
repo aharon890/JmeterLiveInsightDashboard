@@ -154,15 +154,15 @@ drift had three different totals in three files. Everything else links here.
 | Layer | Count | Command |
 |---|---|---|
 | The page's functions in Node (smoke and regression) | 76 tests in 7 files: 36 laws, 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
-| Java, fast tier (smoke) | 299 | `mvn test -DexcludedGroups=slow` |
-| Java, full (regression) | 305 across 16 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
-| Playwright `@smoke` | 29 | `npm run test:smoke` |
-| Playwright full | 335 across 29 specs | `npm test` |
+| Java, fast tier (smoke) | 301 | `mvn test -DexcludedGroups=slow` |
+| Java, full (regression) | 308 across 16 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
+| Playwright `@smoke` | 30 | `npm run test:smoke` |
+| Playwright full | 351 across 30 specs | `npm test` |
 | Docker E2E | 33 checks, D1–D26 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
-| The life of a run, LID suite L7 (release check) | 52 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
+| The life of a run, LID suite L7 (release check) | 53 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
 | What the charts draw, LID suite L3 charts (release check) | 29 checks (LID-L3-062 to -090) over every line of the six charts at every metric and granularity, about 2,700 result lines a run (one real JMeter run; the page in headless Chromium, three tabs, two time zones); 2 data sets (`--data-set 2`); 20 planted page faults and 5 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l3-charts.mjs` |
-| The exported snapshot, LID suite L4 (release check) | 38 checks (LID-L4-001 to -038) over every card, cell, CSV line, error row, chart line, tooltip and label of the exported file against the page, about 1,400 result lines a run (one real JMeter run; the page and the file in headless Chromium; five exports: paused mid-run and four page states after the end); 2 data sets (`--data-set 2`); 36 planted page faults and 2 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l4-snapshot.mjs` |
+| The exported snapshot, LID suite L4 (release check) | 38 checks (LID-L4-001 to -038) over every card, cell, CSV line, error row, chart line, tooltip and label of the exported file against the page, about 1,400 result lines a run (one real JMeter run; the page and the file in headless Chromium; five exports: paused mid-run and four page states after the end); 2 data sets (`--data-set 2`); 37 planted page faults and 2 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l4-snapshot.mjs` |
 | Distributed runs, LID suite L1, L2, L3 and L7 (release check) | 9 checks (LID-L1-034 to -036, LID-L2-053 to -056, LID-L3-091, LID-L7-053) with the suite's own L1, L2 and L3, about 7,500 result lines over five real JMeter runs (two `jmeter-server` engines and a controller each, one a sample sender mode; the page in headless Chromium); 7 planted faults of the judge; added 2026-12-22 | `node scripts/suite/distributed-runs.mjs` |
 | What a stranger can do to a run, LID suite L10 (release check) | 24 checks (LID-L10-001 to -024) in 3 cases (3 real JMeter runs on the default bind; the page, the exported file and another site's frame in headless Chromium), 17 judged again on a control (the same call with the right token or Host, a local server that allows CORS, the page with its tooltips and table cells unescaped), 7 known differences (C-0378 framing, C-0379 CSV formulas) each judged on the state its fix would bring; 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l10-security.mjs` |
 | Hard conditions on one JMeter, LID suite L12 (release check) | 36 checks (LID-L12-001 to -056, numbered by case) in 4 cases (4 real JMeter runs; up to six pages in headless Chromium and five raw readers at once), each judged again on a control (another case, or a page or moment where the condition was not reached), 5 known differences (C-0400 the browser's clock, C-0401 a minute left out of Full, C-0404 the catch-up turns) each judged on the state a fix would bring; with the suite's own L1 and L2 over three of the runs, about 150,000 result lines a data set (most of them L2 over 500 samplers); 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l12-hard-conditions.mjs` |
@@ -170,7 +170,7 @@ drift had three different totals in three files. Everything else links here.
 | The package, LID suite L90 (on demand, after a release) | 40 checks (LID-L90-001 to -071, numbered by group) in 7 groups: the released jar against GitHub's digest and a build of its tag (9), the licences inside it (4), the README's install on a clean JMeter (12, 14 or more real JMeter runs), `build.sh` from the source archive (3), the README's Docker command (6, 2 runs in a container), GitHub's side and every link (4), the documentation site in headless Chromium (2); each check judged again with its own fact spoiled and the 5 known differences as if repaired (`--self-test <dir>`); added 2026-12-24 | `node scripts/suite/l90-package.mjs` |
 | Versions and systems, LID suite L91 (on demand) | 14 checks (LID-L91-001 to -014) over one cell a version: 8 on a gate cell (`java-<n>`, `installed`), 7 on a `plain-<n>` cell, 3 on a browser cell; each check shown failing on its own planted fault (`--self-test`); added 2026-12-24 | `node scripts/suite/l91-versions.mjs` |
 | Coverage and mutation testing of `engine` and `server` (on demand only, like the perf harness) | JaCoCo's lines and branches per class, and PIT's mutants: killed, survived and not covered, per class; every engine mutant that survives has its reading in the design notes ("Coverage and mutation testing"); added 2026-12-23 | `node scripts/mutation-test.mjs` |
-| **Total automated** | **716** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **735** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged); `StartLineContractTest` (4) added
@@ -824,9 +824,8 @@ engine. The tests allow for what differs there without asking less:
 - In a container without a default route, where L91 runs Firefox on a Mac, Firefox takes its own start for
   a change of the network and ends every connection that then stays silent for 5 seconds. The mock server
   is silent until a test asks, so `playwright.config.js` raises that time (6 of 6 streams lost without a
-  route, 0 of 6 with one, 2026-12-24). With the real server, a real change of the network during a silence
-  of 5 seconds or more gives DISCONNECTED for 3 s, as `FEATURES.md` describes under "Auto-Reconnect"
-  (C-9026, a wish for a sign of life every few seconds).
+  route, 0 of 6 with one, 2026-12-24). LID's server, and the mock with it, now give a sign of life every 2 s,
+  which leaves Firefox no such silence; the setting stays for the tests that hold the mock silent.
 - Firefox writes an error of its own when a page is left (opened again, reloaded) with its stream open.
   `fixtures.js` lets one pass for each time a page was left; a stream lost otherwise fails the test.
 
@@ -875,10 +874,10 @@ the stop is sent in the click handler, so the record is complete once the click 
 — its tests share one exported snapshot built once in `beforeAll`, which
 only makes sense within a single worker.
 
-**`@Tag("slow")`** marks six tests in `DashboardServerTest`, five of them
+**`@Tag("slow")`** marks seven tests in `DashboardServerTest`, five of them
 idle-timeout tests.
 Their waits *are* the assertion — the behaviour under test is how long the
-server takes to give up — so they cannot be mocked away, and they cost ~28s.
+server takes to give up — so they cannot be mocked away, and they cost ~36s.
 Smoke skips them; regression runs them. They guard the path that decides
 whether a headless JMeter run ever exits, so don't delete them to save time.
 
@@ -897,7 +896,7 @@ node scripts/mutation-test.mjs --packages server --threads 6               # abo
 ```
 
 It writes `test-results/mutation/`: `coverage.json` and `mutation.json` per class, `survivors.md` (every mutant
-that survived or was not covered), and the tools' own reports. `--skip-slow` leaves the six `@Tag("slow")` waits
+that survived or was not covered), and the tools' own reports. `--skip-slow` leaves the seven `@Tag("slow")` waits
 out of the mutation run: they test the idle timeout, and they cost about 28 s for every engine mutant they reach. For
 `server` keep them: they are its only tests of the idle timeout. PIT runs six test JVMs at once, and
 `DashboardServerTest` binds ports that `findFreePort` found free a moment before, so another of those JVMs can take one

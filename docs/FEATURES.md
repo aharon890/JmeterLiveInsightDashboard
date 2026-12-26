@@ -21,8 +21,8 @@ The dashboard is organized into **4 tabs**:
 ### Header
 A sticky header displays (ordered left to right):
 - **Test name** -- the Test Plan's name: from the GUI tree, or in non-GUI mode from the `.jmx` being run (its file name if the plan has no name). `-JtestPlanName=...` overrides it
-- **Elapsed time** -- live timer that freezes when the test ends
-- **Test status** -- Running / Stopping / Ended
+- **Elapsed time** -- live timer that freezes when the test ends, and stops at the last update when the connection is lost
+- **Test status** -- Running / Stopping / Ended, or "Connection lost, last update 13:44:54, 5 minutes ago"
 - **Thread count** -- active/max threads
 - **SLA badge** -- SLA PASS / SLA WARN / SLA FAIL (hidden when no SLA configured)
 - **Apdex badge** -- color-coded score (hidden until data arrives)
@@ -376,7 +376,7 @@ A rolling window selector in the filter bar controls how much time-series data i
 | 30m | Last 30 minutes |
 | Full | The whole run since test start (default) |
 
-**On a finished run:** the window is the last minutes *of the run*. While the test runs it ends now; once it has ended it ends where the run ended, so 1m on a finished run shows its last minute however long ago that was.
+**On a finished run:** the window is the last minutes *of the run*. While the test runs it ends now; once it has ended it ends where the run ended, so 1m on a finished run shows its last minute however long ago that was. While the connection to JMeter is lost it ends at the last update.
 
 **Default is Full:** The window defaults to Full, showing all data since the test started. This changed from the previous default of 5m to provide a complete view by default.
 
@@ -435,7 +435,9 @@ requests carry a per-server token so a foreign page cannot trigger them.
 Sends a graceful stop request (`POST /api/stop`): currently running samplers
 finish before the test ends. Once the request is accepted the button is disabled
 and the header status shows "Stopping" until the test actually ends -- data
-updates that arrive during the wind-down do not re-enable it.
+updates that arrive during the wind-down do not re-enable it. While the
+connection to JMeter is lost, Stop Test and Shutdown are disabled: neither would
+reach it.
 
 ### Shutdown
 Sends `POST /api/stop-now`, which stops the test immediately (in-flight samplers
@@ -466,6 +468,7 @@ Downloads a self-contained HTML file with all current dashboard data embedded as
 - Works offline with no server and no network connection — the charting library is embedded, not linked
 - Filename includes a timestamp: `live-dashboard-snapshot_2026-03-31T14-30-50.html`
 - Preserves the current dark mode setting
+- Says under the test's name what state the run was in: "Status when saved: Running", Stopping, Ended or Connection lost. Only the numbers of an Ended run are final
 
 ### CSV Export
 Two CSV export buttons:
@@ -478,7 +481,7 @@ CSV files use UTF-8 encoding with quoted fields and escaped double quotes.
 The Summary response time chart and the five Timeline charts include a save-as-image button in the ECharts toolbox (download icon; hover shows "Save PNG"). Downloads a PNG at 2x pixel ratio for retina clarity. The error charts and the per-sampler mini-charts have none.
 
 ### Copy Summary as HTML
-The "Copy Summary" button in the footer copies an HTML table to the clipboard containing all 8 metric card values, formatted for pasting into:
+The "Copy Summary" button in the footer copies an HTML table to the clipboard containing the state of the run ("Status when saved: Running", as in the snapshot) and all 8 metric card values, formatted for pasting into:
 - Confluence pages
 - SharePoint documents
 - Email reports
@@ -610,10 +613,11 @@ A plan saved from the JMeter GUI always holds Port, Update Interval, Chart Histo
 ## Connection Resilience
 
 ### Server-Sent Events (SSE)
-The dashboard communicates with the JMeter server via a single SSE connection (`/api/events`). Three event types are handled:
+The dashboard communicates with the JMeter server via a single SSE connection (`/api/events`). Four event types are handled:
 - **catchup** -- full state payload sent on initial connection or reconnect
 - **bucket** -- incremental time-series data pushed at the configured interval
 - **event** -- lifecycle events (testStarted, testEnded, serverClosing)
+- **heartbeat** -- a sign of life every 2 seconds, from the start of the server until it stops, whatever the update interval is
 
 ### Auto-Reconnect
 When the SSE connection drops (server restart, network interruption), the dashboard:
@@ -622,6 +626,15 @@ When the SSE connection drops (server restart, network interruption), the dashbo
 3. Automatically reconnects
 
 **Exception:** When a new test starts, the server broadcasts a `serverClosing` event before shutting down. The browser receives this and permanently disables auto-reconnect, showing "CLOSED" status. This prevents the old tab from connecting to the new test's server. The old tab preserves all data from the previous test.
+
+### Connection Lost
+The page says what the run is doing only while it hears from JMeter. When the connection ends, or stays open but brings nothing for 15 seconds:
+- The status reads "Connection lost, last update 13:44:54, 5 minutes ago" in place of "Running" or "Stopping"
+- The elapsed timer and the 1m to 30m windows stop at that last update
+- Stop Test and Shutdown are disabled
+- An ended run stays "Ended": only the badge shows DISCONNECTED
+
+A busy JMeter is not called lost: 15 seconds are seven signs of life in a row, and neither the update interval nor the first sample plays a part. When JMeter is back, everything goes on by itself. After 30 seconds of silence the page also takes a new connection, and again every 30 seconds, since a browser does not report a line that went quiet without closing. After a short network break the timer jumps to the present.
 
 ### Catch-Up Payload
 On reconnect, the server sends a full `catchup` event containing:
@@ -646,7 +659,7 @@ Status meanings:
 - **LIVE** -- connected and test is running
 - **ENDED** -- connected, test has finished
 - **EXPLORING** -- connected, test running, user has zoomed into charts
-- **DISCONNECTED** -- SSE connection lost, auto-reconnecting every 3s
+- **DISCONNECTED** -- connection lost: ended (auto-reconnecting every 3s), or silent for 15 seconds
 - **CONNECTING** -- initial connection attempt
 - **CLOSED** -- server shut down because a new test started; this tab preserves the old test data and will not reconnect
 
