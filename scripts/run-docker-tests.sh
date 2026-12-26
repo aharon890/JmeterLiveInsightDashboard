@@ -483,7 +483,7 @@ fi
 # The same reads of a page with two planted faults (l3-display.mjs GATE_FAULTS: the Max
 # Threads card shows the active threads, the Average cells are rounded instead of cut): L3
 # must fail on each, or D19's PASS would say nothing. scripts/suite/l3-display.mjs holds
-# 29 such faults for a red proof run by hand (--page-fault).
+# 30 such faults for a red proof run by hand (--page-fault).
 if [[ ! -s "$DASH_FINAL" || ! -s "$DOCKER_RESULTS/jmeter-aggregate.json" ]]; then
     record D20 "L3 fails a page with two planted faults" FAIL "no final catch-up or no output of JMeter's calculator (see D13)"
 else

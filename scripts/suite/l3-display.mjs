@@ -244,6 +244,7 @@ export const PAGE_FAULTS = {
   'duration-rounded': ['the duration rounded to the nearest second', [["function fmtDur(ms){var s=Math.floor(ms/1e3)", "function fmtDur(ms){var s=Math.round(ms/1e3)"]], [4]],
   'seconds-from-1001': ['the "s" form from 1001 ms', [["if(n>=1000)return(n/1000).toFixed(1)+' s'", "if(n>1000)return(n/1000).toFixed(1)+' s'"]], [6, 7]],
   'name-sort-code-units': ['the name sort by code units, not the locale', [["return S.sortAsc?va.localeCompare(vb):vb.localeCompare(va);", "return S.sortAsc?(va<vb?-1:va>vb?1:0):(vb<va?-1:vb>va?1:0);"]], [49]],
+  'rates-sorted-as-printed': ['Received KB/sec sorted by its two printed decimals', [["va=sa.receivedKBs||0;vb=sb.receivedKBs||0;", "va=+(sa.receivedKBs||0).toFixed(2);vb=+(sb.receivedKBs||0).toFixed(2);"]], [49]],
   'search-case-sensitive': ['the search case-sensitive', [["if(search&&!name.toLowerCase().includes(search))return;", "if(search&&!name.includes(document.getElementById('samplerSearch').value))return;"]], [50]],
   'children-never-hidden': ['Hide Children hides nothing', [["if(isChild&&!S.showChildren)return;", ""]], [48]],
   'csv-mean-rounded': ['the CSV\'s mean rounded', [["var s=S.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0)", "var s=S.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.round(s.avgResponseTime||0)"]], [53]],
@@ -506,6 +507,10 @@ export async function runL3(ctx) {
     }
   }
 
+  // Two rates can be the same and still differ in a double's last digit: 44 bytes in 27.83 s and 40 bytes in 25.3 s
+  // (seen 2026-12-26). Nobody can say which of the two comes first, so either order is right.
+  const tied = (a, b) => Math.abs(a - b) <= 1e-12 * Math.max(Math.abs(a), Math.abs(b));
+
   // Interactions on the Samplers tab: sort, search, columns, children, CSV.
   async function checkInteractions(page, o, where, evidence, csvDir, reload) {
     const labels = Object.keys(o.rows);
@@ -522,7 +527,7 @@ export async function runL3(ctx) {
         let broken = null;
         for (let i = 1; i < names.length && !broken; i++) {
           const a = val(names[i - 1], k); const b = val(names[i], k);
-          const c = k === 'name' ? a.localeCompare(b) : a - b;
+          const c = k === 'name' ? a.localeCompare(b) : tied(a, b) ? 0 : a - b;
           if (asc ? c > 0 : c < 0) broken = `${names[i - 1]} before ${names[i]}`;
         }
         const th = p.head.find((h, i) => i === (k === 'name' ? 0 : SORT_KEYS.indexOf(k) + 1));
