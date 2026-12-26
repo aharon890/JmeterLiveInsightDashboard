@@ -109,7 +109,7 @@ Available on all Timeline charts and the Summary response time chart, in the liv
 
 ## Tips
 
-- Export a snapshot **before** stopping the test — this captures the live data at its most complete.
+- Export the snapshot **after** the test has ended (the status reads Ended), with updates not paused, and before you close or reload the tab: it then holds every request the dashboard received. A snapshot saved while the test runs leaves out the last requests, often the slowest ones, so it can say SLA PASS where the finished test says SLA FAIL.
 - The snapshot HTML works on any machine with a modern browser — no JMeter or server required.
 - Use Copy Summary for quick status updates in team communication channels.
 - CSV exports include hidden data, so you can hide columns in the UI for presentation while still exporting complete data.
