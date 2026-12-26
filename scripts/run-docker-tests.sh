@@ -117,6 +117,7 @@ if [[ -n "${GROOVY_VERSION:-}" ]]; then
     echo "[DOCKER] Groovy $GROOVY_VERSION in place of JMeter's own ..."
     if ! docker build --build-arg GROOVY_VERSION="$GROOVY_VERSION" -t "$IMAGE_NAME" - <<LAYER
 FROM $IMAGE_NAME
+USER root
 ARG GROOVY_VERSION
 RUN set -e; apt-get update; apt-get install -y --no-install-recommends wget; cd "\$JMETER_HOME/lib"; \\
     for old in groovy-*.jar; do \\
@@ -125,6 +126,7 @@ RUN set -e; apt-get update; apt-get install -y --no-install-recommends wget; cd 
       wget -q "\$from" "\$from.sha1"; echo "\$(cut -c1-40 "\$new.sha1")  \$new" | sha1sum -c -; \\
       rm "\$old" "\$new.sha1"; \\
     done; rm -rf /var/lib/apt/lists/*
+USER 1000:1000
 LAYER
     then
         echo "[DOCKER] Image build with Groovy $GROOVY_VERSION FAILED" >&2
@@ -137,7 +139,10 @@ rm -f "$DOCKER_RESULTS/results.jtl" "$DOCKER_RESULTS/jmeter.log"
 
 # --- Run the smoke plan ---
 # bind=0.0.0.0 is required: the default bind is localhost, which is unreachable
-# through Docker's published port. The docker smoke plan leaves port/bind/
+# through Docker's published port. The port itself is published on 127.0.0.1 only
+# (Docker's default is every address of the computer), because this run has no access
+# link: whoever reached it could read and stop it. The jar and the plan are mounted
+# read-only. The docker smoke plan leaves port/bind/
 # open-browser element properties EMPTY so these -J flags actually govern.
 #
 # Precedence is NOT uniform, which is worth knowing before editing a plan:
@@ -150,9 +155,9 @@ rm -f "$DOCKER_RESULTS/results.jtl" "$DOCKER_RESULTS/jmeter.log"
 # Consequence: automation never has to rewrite a .jmx for either.
 echo "[DOCKER] Starting $SMOKE_PLAN in container $CONTAINER_NAME ..."
 docker_run run -d --name "$CONTAINER_NAME" \
-    -p "${DASHBOARD_PORT}:7566" \
-    -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR")" \
-    -v "$(docker_host_path "$TEST_PLANS/$SMOKE_PLAN"):/test/$SMOKE_PLAN" \
+    -p "127.0.0.1:${DASHBOARD_PORT}:7566" \
+    -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR"):ro" \
+    -v "$(docker_host_path "$TEST_PLANS/$SMOKE_PLAN"):/test/$SMOKE_PLAN:ro" \
     -v "$(docker_host_path "$DOCKER_RESULTS"):/results" \
     "$IMAGE_NAME" \
     -n -t "/test/$SMOKE_PLAN" \
@@ -522,9 +527,9 @@ mkdir -p "$ACCESS_RESULTS"
 rm -f "$ACCESS_RESULTS/results.jtl" "$ACCESS_RESULTS/jmeter.log" "$ACCESS_RESULTS/cookies.txt"
 docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
 docker_run run -d --name "$CONTAINER_NAME" \
-    -p "${DASHBOARD_PORT}:7566" \
-    -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR")" \
-    -v "$(docker_host_path "$TEST_PLANS/$SMOKE_PLAN"):/test/$SMOKE_PLAN" \
+    -p "127.0.0.1:${DASHBOARD_PORT}:7566" \
+    -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR"):ro" \
+    -v "$(docker_host_path "$TEST_PLANS/$SMOKE_PLAN"):/test/$SMOKE_PLAN:ro" \
     -v "$(docker_host_path "$ACCESS_RESULTS"):/results" \
     "$IMAGE_NAME" \
     -n -t "/test/$SMOKE_PLAN" \
@@ -609,9 +614,9 @@ rm -f "$L5_RESULTS/results.jtl" "$L5_RESULTS/jmeter.log" "$L5_RESULTS/sse.ndjson
     "$L5_RESULTS/jmeter-report.log" "$L5_RESULTS/jmeter-report.out"
 l5_ok=1
 docker_run run -d --name "$CONTAINER_NAME" \
-    -p "${DASHBOARD_PORT}:7566" \
-    -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR")" \
-    -v "$(docker_host_path "$TEST_PLANS/$L5_PLAN"):/test/$L5_PLAN" \
+    -p "127.0.0.1:${DASHBOARD_PORT}:7566" \
+    -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR"):ro" \
+    -v "$(docker_host_path "$TEST_PLANS/$L5_PLAN"):/test/$L5_PLAN:ro" \
     -v "$(docker_host_path "$L5_RESULTS"):/results" \
     "$IMAGE_NAME" \
     -n -t "/test/$L5_PLAN" \
@@ -713,9 +718,9 @@ rm -f "$L6_RESULTS/results.jtl" "$L6_RESULTS/jmeter.log" "$L6_RESULTS/sse.ndjson
     "$L6_RESULTS/jmeter-report.log" "$L6_RESULTS/jmeter-report.out"
 l6_ok=1
 docker_run run -d --name "$CONTAINER_NAME" \
-    -p "${DASHBOARD_PORT}:7566" \
-    -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR")" \
-    -v "$(docker_host_path "$TEST_PLANS/$L6_PLAN"):/test/$L6_PLAN" \
+    -p "127.0.0.1:${DASHBOARD_PORT}:7566" \
+    -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR"):ro" \
+    -v "$(docker_host_path "$TEST_PLANS/$L6_PLAN"):/test/$L6_PLAN:ro" \
     -v "$(docker_host_path "$L6_RESULTS"):/results" \
     "$IMAGE_NAME" \
     -n -t "/test/$L6_PLAN" \
@@ -826,9 +831,9 @@ rm -f "$L2H_RESULTS/results.jtl" "$L2H_RESULTS/jmeter.log" "$L2H_RESULTS/sse.ndj
     "$L2H_RESULTS/jmeter-report.log" "$L2H_RESULTS/jmeter-report.out"
 l2h_ok=1
 docker_run run -d --name "$CONTAINER_NAME" \
-    -p "${DASHBOARD_PORT}:7566" \
-    -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR")" \
-    -v "$(docker_host_path "$TEST_PLANS/$L2H_PLAN"):/test/$L2H_PLAN" \
+    -p "127.0.0.1:${DASHBOARD_PORT}:7566" \
+    -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR"):ro" \
+    -v "$(docker_host_path "$TEST_PLANS/$L2H_PLAN"):/test/$L2H_PLAN:ro" \
     -v "$(docker_host_path "$L2H_RESULTS"):/results" \
     "$IMAGE_NAME" \
     -n -t "/test/$L2H_PLAN" \
@@ -947,10 +952,10 @@ done
 
 if [[ $dist_ok -eq 1 ]]; then
     docker_run run -d --name "$DIST_CONTROLLER" --hostname "$DIST_CONTROLLER" --network "$DIST_NET" \
-        -p "${DASHBOARD_PORT}:7566" \
+        -p "127.0.0.1:${DASHBOARD_PORT}:7566" \
         -e JVM_ARGS="-Djava.rmi.server.hostname=$DIST_CONTROLLER" \
-        -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR")" \
-        -v "$(docker_host_path "$TEST_PLANS/$SMOKE_PLAN"):/test/$SMOKE_PLAN" \
+        -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR"):ro" \
+        -v "$(docker_host_path "$TEST_PLANS/$SMOKE_PLAN"):/test/$SMOKE_PLAN:ro" \
         -v "$(docker_host_path "$DIST_RESULTS"):/results" \
         "$IMAGE_NAME" \
         -n -t "/test/$SMOKE_PLAN" \

@@ -16,7 +16,7 @@ To build from source instead, `mvn package -DskipTests` writes the jar to `targe
 ./scripts/run-docker-dashboard.sh
 ```
 
-It builds the jar and runs the smoke plan in a container; browse `http://localhost:7566`.
+It builds the jar and runs the smoke plan in a container; browse `http://localhost:7566` on this computer.
 
 ## What It Does
 

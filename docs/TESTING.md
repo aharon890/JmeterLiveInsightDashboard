@@ -135,8 +135,9 @@ A long plan on demand, when you actually want load signal. From Git Bash, a bare
 and `docker_host_path` from `scripts/lib/common.sh` instead:
 
 ```bash
-docker run --rm \
-  -v "$PWD/target/jmeter-live-dashboard-1.7.0.jar:/opt/apache-jmeter-5.6.3/lib/ext/plugin.jar" \
+mkdir -p test-results/load
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD/target/jmeter-live-dashboard-1.7.0.jar:/opt/apache-jmeter-5.6.3/lib/ext/plugin.jar:ro" \
   -v "$PWD/test-plans:/test:ro" -v "$PWD/test-results/load:/results" \
   jmeter-livedashboard-test:5.6.3 \
   -n -t /test/spike-load-test-30min.jmx -l /results/out.jtl -j /results/out.log \
@@ -153,9 +154,9 @@ drift had three different totals in three files. Everything else links here.
 
 | Layer | Count | Command |
 |---|---|---|
-| The page's functions in Node (smoke and regression) | 86 tests in 8 files: 36 laws, 10 on the shades of the palettes, 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
-| Java, fast tier (smoke) | 309 | `mvn test -DexcludedGroups=slow` |
-| Java, full (regression) | 317 across 16 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
+| The page's functions in Node (smoke and regression) | 100 tests in 12 files: 36 laws, 10 on the shades of the palettes, 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 2 that the LID suite takes a run's steps from JMeter's calculator (added 2026-12-27), 7 on which sample holds a sub-result (added 2026-12-27), 2 on the rates of a run in Statistical mode (added 2026-12-27), 3 on the Docker tools' ports, mounts and image (added 2026-12-27), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
+| Java, fast tier (smoke) | 311 | `mvn test -DexcludedGroups=slow` |
+| Java, full (regression) | 319 across 17 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 34 | `npm run test:smoke` |
 | Playwright full | 389 across 32 specs | `npm test` |
 | Docker E2E | 33 checks, D1–D26 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
@@ -170,7 +171,7 @@ drift had three different totals in three files. Everything else links here.
 | The package, LID suite L90 (on demand, after a release) | 40 checks (LID-L90-001 to -071, numbered by group) in 7 groups: the released jar against GitHub's digest and a build of its tag (9), the licences inside it (4), the README's install on a clean JMeter (12, 14 or more real JMeter runs), `build.sh` from the source archive (3), the README's Docker command (6, 2 runs in a container), GitHub's side and every link (4), the documentation site in headless Chromium (2); each check judged again with its own fact spoiled and the 5 known differences as if repaired (`--self-test <dir>`); added 2026-12-24 | `node scripts/suite/l90-package.mjs` |
 | Versions and systems, LID suite L91 (on demand) | 14 checks (LID-L91-001 to -014) over one cell a version: 8 on a gate cell (`java-<n>`, `installed`), 7 on a `plain-<n>` cell, 3 on a browser cell; each check shown failing on its own planted fault (`--self-test`); added 2026-12-24 | `node scripts/suite/l91-versions.mjs` |
 | Coverage and mutation testing of `engine` and `server` (on demand only, like the perf harness) | JaCoCo's lines and branches per class, and PIT's mutants: killed, survived and not covered, per class; every engine mutant that survives has its reading in the design notes ("Coverage and mutation testing"); added 2026-12-23 | `node scripts/mutation-test.mjs` |
-| **Total automated** | **792** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **808** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged); `StartLineContractTest` (4) added
@@ -309,10 +310,11 @@ If you add tests, update this table and nothing else.
     - an assertion that fails every third payment;
     - a Debug Sampler, which the default hide patterns hide;
     - labels with quotes, markup, backslashes and a comma.
-  - **D1–D6** are plumbing: reachable through the published port, samples
-    flowing, HTML serves, SSE catch-up delivered, clean container exit, results
-    written. D1b checks that `/api/status` reports the pom's version as
-    `pluginVersion`, which only a real jar's manifest can supply.
+  - **D1–D6** are plumbing: reachable through the published port (on 127.0.0.1
+    only: most of these runs have no access link), samples flowing, HTML serves,
+    SSE catch-up delivered, clean container exit, results written. D1b checks that
+    `/api/status` reports the pom's version as `pluginVersion`, which only a real
+    jar's manifest can supply.
   - **D7–D8** are the aggregation itself, which every other layer only ever sees
     against mock data: all 15 samplers registered (`knownSamplers`, polled
     because the plan ramps over 5s), and a non-zero percentile in
@@ -343,6 +345,11 @@ If you add tests, update this table and nothing else.
       transaction counts once.
     - Every row is compared with JMeter's figures for that label in the JTL,
       the transaction's steps included.
+    - The calculator has a third view, `plan`, that no LID check uses: the live view
+      with a transaction's pauses counted, as JMeter's Aggregate Report inside the plan
+      has them. A number another tool's listener makes in the plan is held to that one.
+      The script's header says which view fits which number;
+      `JMeterCalculatorScriptTest` holds all three to numbers worked out by hand.
 
     Samples, errors, min, max and p50/p90/p95/p99 must be equal; mean, error %,
     throughput and KB/s must agree within the wire's 7 significant digits. The
@@ -394,9 +401,10 @@ If you add tests, update this table and nothing else.
     - L1 also holds what only the JTL has: the byte totals to its top-level rows'
       `bytes` and `sentBytes` (a parent already holds its sub-results' bytes), every
       row's connect time and latency to the means of its rows' `Connect` and
-      `Latency`, and the hierarchy to how the JTL nests each sub-result (JMeter
-      renames a request's own sub-results `<request>-<n>`; a transaction's steps
-      keep their names).
+      `Latency`, and the hierarchy to the row that holds each sub-result, at any depth
+      (`scripts/suite/nesting.mjs`, which L3 uses for the page's `(child of ...)`
+      too): the request it is numbered after (`<request>-<n>`), else the innermost
+      transaction that still lacks one of the steps its message counts.
     - L2: every closed slot rebuilt from `results.jtl`: the samples whose end falls
       in it, a transaction's steps in their parent's slot. Counts, min, max and
       percentiles exactly; means, rates, error % and mean threads to the wire's
@@ -414,7 +422,9 @@ If you add tests, update this table and nothing else.
       `test-results/docker/lid-suite/results.jsonl`. The suite reads any run's
       folder: `results.jtl`, `sse.ndjson` and `jmeter-aggregate.json` (or
       `JMETER_HOME`, and it runs JMeter's calculator itself); `--children` names a
-      plan's transaction steps.
+      plan's transaction steps. JMeter's calculator alone reads that pattern and lists
+      the labels it found; a `jmeter-aggregate.json` made with another pattern is
+      refused (exit 2).
   - **D18** gives the suite the same recording with one slot moved by one interval
     and the final count raised by one: L1 and L2 must both fail it.
   - **D19** runs the suite's family L3 (`scripts/suite/l3-display.mjs`): what the page
@@ -777,7 +787,7 @@ If you add tests, update this table and nothing else.
     version named with two jars), F-619 (a port held on ::1), F-620 (one results file for every
     Docker run), F-621 (the BSD texts), F-622 (the site's links). `--jar <file>` judges another
     file, `--judge <dir>` a saved run again. Ports from 49600 (`L90_BASE_PORT`) and 7566, on
-    loopback; the Docker command publishes 7566 on every interface, as written. On Windows the browser
+    loopback; the Docker command of 1.7.0 and older publishes 7566 on every interface. On Windows the browser
     stub and Ctrl-C are skipped and say so.
   - **Versions and systems, family L91** (`scripts/suite/l91-versions.mjs`; mission
     M-LID-COMPATIBILITY-01). On demand: before a release, or when a new Java, JMeter or Playwright is
@@ -1002,6 +1012,13 @@ The server's survivors were scored, not read one by one (the mission read the en
   (scopes `MSYS_NO_PATHCONV` to the docker process alone) and
   `docker_host_path()` (`cygpath -m` for the host side). Use those helpers —
   a bare `docker run` with mounts will break on Windows again.
+- **JMeter's image does not run as root.** On Linux the mounted results folder is
+  writable only for its owner, so `docker_run()` starts the container as you
+  (`--user`) on Linux and macOS; a `docker run` by hand needs the same. With
+  rootless Docker or Podman your number is another user inside the container: set
+  `DOCKER_RUN_USER=0:0`, whose root is you there (not tried here). Results folders an
+  older run left as root's have to be made yours once:
+  `sudo chown -R "$(id -u):$(id -g)" test-results`.
 - **Quote `-J` arguments in PowerShell.** Unquoted, PowerShell splits
   `-Jlive.dashboard.bind=0.0.0.0` at the first dot and JMeter reads the property
   name as just `live`: the setting is then ignored. The dashboard names it in a warning

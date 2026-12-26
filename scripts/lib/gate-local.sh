@@ -14,7 +14,7 @@
 #     jar. The installed one is not touched. Java is JAVA_HOME's (common.sh).
 #   - a container: that JMeter started by its own bin/jmeter; the container's paths (/test,
 #     /results, /scripts) become the folders -v gives them. It runs in UTC, as a container does.
-#   - -p H:7566: port-forward.mjs, from 127.0.0.1:H to the dashboard.
+#   - -p 127.0.0.1:H:7566: port-forward.mjs, from 127.0.0.1:H to the dashboard.
 #   - bind=0.0.0.0: an address that Java does not call loopback and no other computer can
 #     reach, so D3b and D16a hold here and no port is open to the network: fe80::1%lo0 on
 #     macOS (the loopback interface's own link-local address); elsewhere GATE_LOCAL_BIND
@@ -108,7 +108,7 @@ _gate_local_run() {
             --name) name="$2"; shift 2 ;;
             --hostname|--network) shift 2 ;;
             --entrypoint) entry="$2"; shift 2 ;;
-            -p) port="${2%%:*}"; shift 2 ;;
+            -p) port="${2%:*}"; port="${port##*:}"; shift 2 ;;
             -e) case "$2" in JVM_ARGS=-Djava.rmi.server.hostname=*) jvm="$jvm -Djava.rmi.server.hostname=127.0.0.1"; rmi=1 ;;
                     *) echo "[LOCAL] unknown -e $2" >&2; return 2 ;; esac; shift 2 ;;
             -v) prefix="${2%:ro}"; to+=("${prefix%:*}"); from+=("${prefix##*:}"); shift 2 ;;
