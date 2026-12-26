@@ -91,11 +91,12 @@ for (const where of ['the page', 'the snapshot']) {
     await openTwenty(page);
     const p = where === 'the page' ? page : await snapshotOf(page, testInfo);
     const faint = [];
-    // The theme is switched here, on the open page: nothing may keep the other theme's colour.
-    for (const dark of [false, true]) for (const [name, nth] of PALETTES) {
-      await theme(p, dark);
-      await p.click(`#paletteToggle .filter-toggle-btn:nth-child(${nth})`);
+    // Each palette is judged right after its button and again right after the theme button, with nothing pressed between:
+    // a press of either repaints the bar and the table, and would hide that the other one does not.
+    for (const [name, nth] of PALETTES) for (const switched of [false, true]) {
+      if (switched) await theme(p, !await isDark(p)); else await p.click(`#paletteToggle .filter-toggle-btn:nth-child(${nth})`);
       await settled(p);
+      const dark = await isDark(p);
       const got = await judge(p, `${where}, ${dark ? 'dark' : 'light'}, ${name}`);
       faint.push(...got.faint);
       expect([...(got.byName[TOTAL] || [])], `${TOTAL} in ${dark ? 'dark' : 'light'}: JMeter Web Insight Report's grey`).toEqual([dark ? '#e2e8f0' : '#333333']);
