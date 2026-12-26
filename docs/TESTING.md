@@ -818,7 +818,7 @@ If you add tests, update this table and nothing else.
 because the mock server broadcast every `/test/send-*` to *all* connected SSE
 clients, so concurrent specs fed each other data. Each worker now starts its
 own server on its own OS-assigned port
-([`fixtures.js`](../tests/playwright/fixtures.js)) and `baseURL` points at it.
+([`fixtures.js`](https://github.com/aharon890/JmeterLiveInsightDashboard/blob/master/tests/playwright/fixtures.js)) and `baseURL` points at it.
 Specs needed no changes: they navigate to `/` and drive the server through
 page-relative `fetch`, so every request lands on that page's own origin. The
 suite went from ~2.9 min to ~26s.
@@ -862,7 +862,7 @@ that as well. Added 2026-12-21 (M-LID-DISPLAY-03): before it, an error planted i
 snapshot's own code passed all 42 tests of the four specs that open a snapshot; 33 of
 them fail on it now.
 
-**Open the dashboard with `openDashboard(page)`** ([`setup/dashboard.js`](../tests/playwright/setup/dashboard.js)),
+**Open the dashboard with `openDashboard(page)`** ([`setup/dashboard.js`](https://github.com/aharon890/JmeterLiveInsightDashboard/blob/master/tests/playwright/setup/dashboard.js)),
 not `goto` plus a sleep. It waits until the mock server's catch-up is in the page, about 10 ms.
 The fixed 300-800 ms sleeps it replaced were 90 s of the suite's ~400 s, and on a busy
 machine they were too short: a regression once timed out there.

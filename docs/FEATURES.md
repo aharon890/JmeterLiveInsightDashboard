@@ -20,7 +20,7 @@ The dashboard is organized into **4 tabs**:
 
 ### Header
 A sticky header displays (ordered left to right):
-- **Test name** -- the Test Plan's name: from the GUI tree, or in non-GUI mode from the `.jmx` being run (its file name if the plan has no name). `-JtestPlanName=...` overrides it
+- **Test name** -- the Test Plan's name: from the GUI tree, or in non-GUI mode from the `.jmx` being run (its file name if the plan has no name). `"-JtestPlanName=My test"` overrides it
 - **Elapsed time** -- live timer that freezes when the test ends, and stops at the last update when the connection is lost
 - **Test status** -- Running / Stopping / Ended, or "Connection lost, last update 13:44:54, 5 minutes ago"
 - **Thread count** -- active/max threads
@@ -74,13 +74,13 @@ A duplicated copy of the Timeline response time chart for quick reference withou
 Five time-series charts, each with a drag grip handle for reordering:
 
 ### Response Time Over Time
-Per-sampler response time lines with the configurable metric (Average, P50, P90, P95, P99, or Max). When the P95 SLA threshold is set, a horizontal red dashed markline shows it while the metric is P95 or P99.
+Per-sampler response time lines with the configurable metric (Average, P50, P90, P95, P99, or Max). When the P95 SLA threshold is set, a horizontal red dashed line marks it while the metric is P95 or P99 and the threshold lies within the chart's scale (see [SLA Display](#sla-display)).
 
 ### Throughput Over Time
-Per-sampler throughput lines (req/s) on the primary Y-axis. An "Active Threads" dashed line on a secondary Y-axis shows thread ramp-up and ramp-down: the mean active threads per interval, as JMeter's HTML report computes it.
+Per-sampler throughput lines (req/s) on the primary Y-axis. An "Active Threads" dashed line on a secondary Y-axis shows thread ramp-up and ramp-down: the mean number of active threads over the interval's samples, for all thread groups together. JMeter's HTML report draws one line per thread group and no total, so the two agree when the plan has one thread group; with several, the report's lines do not add up to this one.
 
 ### Error Rate Over Time
-Per-sampler error rate percentage with semi-transparent area fill beneath each line. When SLA error rate thresholds are configured, a horizontal red dashed markline shows the SLA limit.
+Per-sampler error rate percentage with semi-transparent area fill beneath each line. When the SLA error rate threshold is set, a horizontal red dashed line marks it while it lies within the chart's scale.
 
 ### Bytes Throughput Over Time
 Per-sampler received bytes per second, in KB/sec. Each line is named after its sampler with "(Received)".
@@ -245,11 +245,11 @@ Save and restore sampler visibility configurations:
 
 ### Palette Selection
 Three built-in palettes available via toggle buttons in the filter bar:
-- **Default** -- standard ECharts palette (20 colors)
+- **Default** -- 20 colors: ECharts' own nine, then eleven more
 - **Okabe-Ito** -- colorblind-friendly palette optimized for deuteranopia and protanopia (10 colors)
 - **High Contrast** -- maximum visual separation using primary colors (10 colors)
 
-A palette color that is too faint for the theme, under 3:1 against the chart card (WCAG 2.1, 1.4.11), is drawn in a stronger shade of itself: darker in the light theme, lighter in the dark one. This holds for the lines, their legend marks, the color dots and squares, the error charts and the Active Threads line, on the page and in the exported snapshot. The shades are the ones JMeter Web Insight Report uses. The color picker offers the palettes as they are published, and a color you pick yourself is drawn as you picked it.
+A palette color that is too faint for the theme, under 3:1 against the chart card (WCAG 2.1, 1.4.11), is drawn in a stronger shade of itself: darker in the light theme, lighter in the dark one. This holds for the lines, their legend marks, the color dots and squares, the error charts and the Active Threads line, on the page and in the exported snapshot. For every color that JMeter Web Insight Report has too, the shade is the one it uses. The color picker offers the palettes as they are published, and a color you pick yourself is drawn as you picked it.
 
 ### Per-Sampler Color Override
 Click the color dot next to any sampler name in the filter bar to open a color picker:
@@ -320,7 +320,7 @@ Above 10 seconds a percentile reads up to 0.1% low, so a P95 that is over an edg
 ### SLA Display
 - **Header badge** -- overall SLA status across all samplers: SLA PASS (green), SLA WARN (amber), SLA FAIL (red)
 - **Sampler table badges** -- per-sampler PASS/WARN/FAIL text badge inline with the sampler name
-- **Chart threshold marklines** -- horizontal red dashed lines at the SLA limit: on the response time charts while the metric is P95 or P99, and on the error rate chart
+- **Chart threshold lines** -- horizontal red dashed lines at the SLA limit: on the Summary and Timeline response time charts while the metric is P95 or P99, and on the error rate chart. The scale of a chart follows its data, as in Grafana, so a limit above the top of the scale draws no line, on the page and in the exported snapshot: with a limit of 3,000 ms and no response over 700 ms there is none. The badges judge the limit all the same. The mini-charts of the Samplers tab have no such lines
 
 ### Browser Notifications
 When SLA transitions to FAIL status during a running test, a browser notification is triggered:
@@ -342,13 +342,14 @@ The one difference is a distributed run with JMeter's Statistical sample sender,
 
 T and F are JMeter's report thresholds, `jmeter.reportgenerator.apdex_satisfied_threshold` (500 ms) and `jmeter.reportgenerator.apdex_tolerated_threshold` (1500 ms). F is deliberately not the textbook 4T: that would count samples of 1501-2000 ms as tolerating while JMeter's report counts them as frustrated, and the two scores would disagree. Hovering the badge shows the thresholds in use.
 
-Score from 0 to 1, displayed as a badge in the header, color-coded:
-- > 0.94 = green (Excellent)
-- > 0.85 = green (Good)
-- > 0.70 = amber (Fair)
-- <= 0.70 = red (Poor/Unacceptable)
+Score from 0 to 1, displayed as a badge in the header with two decimals and no rating word. The color follows the exact score:
+- Above 0.85 = green
+- Above 0.70, up to 0.85 = amber
+- 0.70 or less = red
 
-**Configuration:** set JMeter's two report properties (in `user.properties` or with `-J`) and the report and the dashboard both use them. `-Jlive.dashboard.apdex.threshold=300` overrides T for the dashboard only. A T above F is refused with a warning in `jmeter.log` that names both settings, and JMeter's own two thresholds are used.
+So a score shown as 0.85 can be green or amber. The Apdex standard rates the score with two decimals, in words: Excellent from 0.94, Good from 0.85, Fair from 0.70, Poor from 0.50, Unacceptable below that.
+
+**Configuration:** set JMeter's two report properties (in `user.properties` or with `-J`) and the report and the dashboard both use them. `"-Jlive.dashboard.apdex.threshold=300"` overrides T for the dashboard only. A T above F is refused with a warning in `jmeter.log` that names both settings, and JMeter's own two thresholds are used.
 
 ---
 
@@ -472,8 +473,8 @@ Downloads a self-contained HTML file with all current dashboard data embedded as
 - Includes the same tabs: Summary, Timeline, Samplers, Errors
 - Charts are fully interactive (zoom, pan, legend toggle) via embedded ECharts
 - Sampler statistics table and error table are fully rendered
-- Works offline with no server and no network connection — the charting library is embedded, not linked
-- Filename includes a timestamp: `live-dashboard-snapshot_2026-03-31T14-30-50.html`
+- Works offline with no server and no network connection: the charting library is embedded, not linked. There is one exception, see [Tutorial 09](Tutorial/09-Export-Snapshot.md#file-details)
+- Filename includes the time of the export, in UTC: `live-dashboard-snapshot_2026-03-31T12-30-50.html`
 - Preserves the current dark mode setting
 - Says under the test's name what state the run was in: "Status when saved: Running", Stopping, Ended or Connection lost. Only the numbers of an Ended run are final
 
@@ -504,14 +505,16 @@ Settings come from three places: the listener's GUI panel (saved into the `.jmx`
 properties on the command line, and `jmeter.properties`.
 
 **The element value wins; `-J` is the fallback.** A value saved in the plan cannot be
-overridden from the command line — if a `-J` property seems to be ignored, that is why.
+overridden from the command line. If a `-J` property seems to be ignored, that is why, or it was
+typed without its double quotes in PowerShell (see [Example CLI Usage](#example-cli-usage)).
 Two deliberate exceptions:
 
 - **`live.dashboard.open.browser`** and **`live.dashboard.bind`** invert the rule — `-J`
   beats the saved value. Both describe the machine rather than the test, and the GUI writes
   both into every plan it saves, so a headless or shared machine can override them without
   rewriting the `.jmx`.
-- **`live.dashboard.enabled`** and **`live.dashboard.error.samples.max`** have no element value
+- **`live.dashboard.enabled`**, **`live.dashboard.error.samples.max`**,
+  **`live.dashboard.access.token`** and **`testPlanName`** have no element value
   at all, so they are always driven by property. The SLA, Apdex and idle-timeout settings
   have no GUI field either: set them with `-J`, or by hand in the `.jmx`, where the element
   value still wins.
@@ -526,9 +529,10 @@ See [Configuration](Tutorial/10-Configuration.md) for the full precedence rules,
 | `live.dashboard.enabled` | `true` | Enable or disable the dashboard listener entirely |
 | `live.dashboard.port` | `7566` | HTTP server port (auto-detects next available port up to 7575 if in use) |
 | `live.dashboard.bind` | `localhost` | Bind address (use `0.0.0.0` for remote access) |
-| `live.dashboard.access.token` | *(not set)* | Access link, meant for a dashboard bound beyond `localhost`: `generate`, a token of your own, or `not_required`. Once set it is asked for on every bind. Not set: open, with a warning at start beyond `localhost`. `-J` only. See Tutorial 10, "Example: Team Sharing" |
+| `live.dashboard.access.token` | *(not set)* | Access link, meant for a dashboard bound beyond `localhost`: `generate`, a token of your own (16 to 128 letters, digits, `-`, `_`, `.`, `~`), or `not_required`, which leaves the dashboard open on purpose. Any other value is replaced by a generated token, with a warning in `jmeter.log`. Once set it is asked for on every bind. Not set: open, with a warning at start beyond `localhost`. `-J` only. See Tutorial 10, "Example: Team Sharing" |
 | `live.dashboard.update.interval` | `2` | Data push interval in seconds |
 | `live.dashboard.open.browser` | `true` | Auto-open the dashboard in the default browser on test start. Only the word `true` opens it |
+| `testPlanName` | *(not set)* | The test name shown in the header, the page title, Copy Summary and the snapshot, in place of the Test Plan's own name. `-J` only |
 
 ### Window and Retention
 
@@ -570,7 +574,7 @@ Three behaviours that surprise people because nothing on screen announces them.
 can still read the results, and stops only on the idle timeout above — by default ten
 minutes after the last browser disconnects. A JMeter process that will not exit for ten
 minutes after `... end of run` is doing this, not hanging. An open dashboard tab holds the
-connection, so the countdown does not start until you close it; `-Jlive.dashboard.idle.timeout=0`
+connection, so the countdown does not start until you close it; `"-Jlive.dashboard.idle.timeout=0"`
 keeps the server up until JMeter exits.
 
 **The port moves when it is taken.** If 7566 is busy the server tries 7567, 7568 … up to
@@ -603,18 +607,12 @@ up as a dashboard reporting less load than the test is generating.
 ### Example CLI Usage
 
 ```bash
-jmeter -n -t test.jmx \
-  -Jlive.dashboard.port=8080 \
-  -Jlive.dashboard.bind=0.0.0.0 \
-  -Jlive.dashboard.access.token=generate \
-  -Jlive.dashboard.update.interval=1 \
-  -Jlive.dashboard.sla.default.p95=2000 \
-  -Jlive.dashboard.sla.default.errorRate=5 \
-  -Jlive.dashboard.apdex.threshold=300 \
-  -Jlive.dashboard.hide.patterns="JSR223*,Debug*,BeanShell*,Setup*"
+jmeter -n -t test.jmx "-Jlive.dashboard.bind=0.0.0.0" "-Jlive.dashboard.access.token=generate" "-Jlive.dashboard.sla.default.p95=2000" "-Jlive.dashboard.sla.default.errorRate=5"
 ```
 
-A plan saved from the JMeter GUI always holds Port, Update Interval, Chart History Limit and Auto-hide patterns, so for such a plan the `port`, `update.interval` and `hide.patterns` flags above are ignored: set those in the listener panel, or clear Port and Auto-hide patterns there to hand them to `-J`.
+Type it on one line and keep each setting in double quotes: this form works in Command Prompt, PowerShell, Git Bash, bash and zsh. Without the quotes, PowerShell cuts a setting at its first dot, and it is lost; only a warning in `jmeter.log` says so. Many settings are easier to keep in a properties file, see [Tutorial 10](Tutorial/10-Configuration.md#example-full-configuration).
+
+A plan saved from the JMeter GUI always holds Port, Update Interval, Chart History Limit and Auto-hide patterns, so for such a plan `port`, `update.interval`, `window.max` and `hide.patterns` on the command line are ignored: set those in the listener panel, or clear Port and Auto-hide patterns there to hand them to `-J`.
 
 ---
 
@@ -695,7 +693,7 @@ If the configured port (default 7566) is already in use, the server automaticall
 ### Idle Timeout
 Once the test has ended, the server auto-stops when no browser has been connected for a configurable idle timeout. While the test runs it never stops on its own:
 - Default: 600 seconds (10 minutes)
-- Configure via `-Jlive.dashboard.idle.timeout=600` (seconds)
+- Configure via `"-Jlive.dashboard.idle.timeout=600"` (seconds)
 - Set to `0` to disable (server stays alive indefinitely)
 - The timeout resets whenever a browser connects
 - When the last browser tab closes and no new connection arrives within the timeout, the server shuts down and releases the port

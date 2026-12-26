@@ -10,12 +10,13 @@ Real-time browser-based dashboard for monitoring JMeter test execution. Zero inf
 4. Run test — dashboard opens automatically at `http://localhost:7566`
 
 To build from source instead, `mvn package -DskipTests` writes the jar to `target/`; with a local JMeter install, `./scripts/build.sh` builds it and copies it to `lib/ext/` for you
-(`scripts/build.bat` on Windows). No JMeter installed? Run everything in Docker:
+(`scripts\build.bat` on Windows). No JMeter installed? Run everything in Docker (on Windows, from Git Bash):
 
 ```bash
-./scripts/run-docker-dashboard.sh    # build, run the smoke plan in a container,
-                                     # then browse http://localhost:7566
+./scripts/run-docker-dashboard.sh
 ```
+
+It builds the jar and runs the smoke plan in a container; browse `http://localhost:7566`.
 
 ## What It Does
 
@@ -46,11 +47,13 @@ JMeter Process                          Browser
 - **Embedded HTTP server** using JDK's `com.sun.net.httpserver` — no Jetty conflicts
 - **Exact percentiles**, computed as JMeter's Aggregate Report computes them: exact up to 10 s; above that, at most 0.1% low
 - **SSE** for data push + REST for commands — single port, no WebSocket dependency
-- **ECharts 5.5.0** for charting — bundled in the jar and served from the plugin, never from a CDN
+- **ECharts 5.5.0** for charting — bundled in the jar; the dashboard loads it from the plugin, never from a CDN
 
 ## Configuration
 
-Six settings have a field in the listener's GUI panel: `port`, `bind`, `open.browser`, `update.interval`, `window.max` and `hide.patterns`. Every setting can be set as a JMeter property (`-Jlive.dashboard.port=7600`).
+Six settings have a field in the listener's GUI panel: `port`, `bind`, `open.browser`, `update.interval`, `window.max` and `hide.patterns`. Every setting can be set as a JMeter property: `jmeter -n -t test.jmx "-Jlive.dashboard.port=7600"`.
+Keep the double quotes: they work in every shell, and without them Windows PowerShell cuts the
+setting at its first dot, and it is lost; only a warning in `jmeter.log` says so.
 A value saved in the test plan wins over the property, except for `bind` and
 `open.browser`, where the `-J` property wins so automation can override them
 without editing the `.jmx`.
@@ -59,7 +62,7 @@ without editing the `.jmx`.
 |----------|---------|-------------|
 | `live.dashboard.port` | `7566` | HTTP server port; if it's busy, the next free one up to 7575 |
 | `live.dashboard.bind` | `localhost` | Bind address (`0.0.0.0` to reach the dashboard from another machine) |
-| `live.dashboard.access.token` | *(not set)* | For a bind beyond `localhost`: `generate` prints an access link on the start line of `jmeter.log`, and only someone with that link can read the run or stop it. Once set it is asked for on every bind. Not set: open to anyone who can reach the port |
+| `live.dashboard.access.token` | *(not set)* | For a bind beyond `localhost`: `generate` prints an access link on the start line of `jmeter.log`, and only someone with that link can read the run or stop it. Once set it is asked for on every bind. A token of your own is 16 to 128 letters, digits, `-`, `_`, `.` or `~`. `not_required` leaves the dashboard open, on purpose and without a warning. Any other value is replaced by a generated token, with a warning in `jmeter.log`. Not set: open to anyone who can reach the port (property only) |
 | `live.dashboard.open.browser` | `true` | Auto-open browser on test start (only the word `true` opens it) |
 | `live.dashboard.update.interval` | `2` | Update and chart slot interval, in seconds |
 | `live.dashboard.window.max` | `3600` | How long 2-second slots are kept (seconds); 1-minute slots cover the whole run |
@@ -70,6 +73,7 @@ without editing the `.jmx`.
 | `live.dashboard.error.samples.max` | `100` | Recent error samples kept, `0` or less = none (property only) |
 | `live.dashboard.idle.timeout` | `600` | Seconds without a dashboard tab before the server stops; `0` or less = never |
 | `live.dashboard.enabled` | `true` | `false` turns the listener off (property only) |
+| `testPlanName` | *(not set)* | The test name shown on the page, in place of the Test Plan's own name (property only) |
 
 Full reference: [docs/Tutorial/10-Configuration.md](docs/Tutorial/10-Configuration.md).
 
@@ -84,11 +88,11 @@ All documentation is in [`docs/`](docs/):
 
 ## Testing
 
-```bash
-./scripts/test-smoke.sh          # ~35s  — fast gate while developing
-./scripts/test-regression.sh     # ~3.5m — full gate when a feature or fix is done
-./scripts/merge-pr.sh            # merge the PR on a green regression of that exact content
-```
+| Command | What it is |
+|---------|------------|
+| `./scripts/test-smoke.sh` | ~35 s, the fast gate while developing |
+| `./scripts/test-regression.sh` | ~3.5 min, the full gate when a feature or fix is done |
+| `./scripts/merge-pr.sh` | Merges the PR on a green regression of that exact content |
 
 (`.bat` wrappers of the same names on Windows.)
 
@@ -114,7 +118,7 @@ repairs the executable bit on the scripts.
 
 ## Relationship to Web Insight Report Plugin
 
-This plugin is the **real-time complement** to the JMeter Web Insight Report plugin. Same design language, same color palette, same chart library. Monitor live, then generate the permanent report when the test ends.
+This plugin is the **real-time complement** to the JMeter Web Insight Report plugin. Same design language, same chart library, and the same Okabe-Ito and High Contrast palettes. The Default palette begins with the same ten colors and goes on to 20 here. A sampler can still get another color in the report: this dashboard gives its colors out in the order in which the samplers appear. Monitor live, then generate the permanent report when the test ends.
 
 ## Technology
 
@@ -123,7 +127,7 @@ This plugin is the **real-time complement** to the JMeter Web Insight Report plu
 | Server | Java (JDK HttpServer + SSE) |
 | Percentiles | Exact histogram, as JMeter's Aggregate Report (no third-party library) |
 | Charts | Apache ECharts 5.5.0 |
-| Build | Maven; nothing is bundled — JMeter provides every dependency at runtime |
+| Build | Maven; no Java library is bundled, JMeter provides them all at runtime |
 | Target | JMeter 5.6.3+, Java 11+ |
 
 ## License

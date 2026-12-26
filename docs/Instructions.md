@@ -81,7 +81,7 @@ unit tests (`.github/workflows/ci.yml`):
 single class or spec, and how to diagnose a failure.** Counts live there and only there.
 
 Playwright runs fully parallel. Each worker starts its own mock server on an OS-assigned
-port ([`fixtures.js`](../tests/playwright/fixtures.js)). Specs must import
+port ([`fixtures.js`](https://github.com/aharon890/JmeterLiveInsightDashboard/blob/master/tests/playwright/fixtures.js)). Specs must import
 `{ test, expect }` from `./fixtures`, never from `@playwright/test`: that is also
 what fails a test on an error in the page.
 

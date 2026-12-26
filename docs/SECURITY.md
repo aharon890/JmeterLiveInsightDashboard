@@ -43,9 +43,18 @@ Known limits of the access link, also by design:
 - The link is written to `jmeter.log`. A token of your own that several runs share is known to
   whoever can read one run's log; a generated token ends with its JMeter process.
 - An empty value counts as not set, because JMeter drops a property given as `-Jname=`.
+- `not_required` leaves the dashboard open, and silences the warning at start: it says that this is
+  intended.
+- Any other value that is not `generate` and cannot be a token (16 to 128 letters, digits, `-`, `_`,
+  `.` or `~`) does not leave the dashboard open: a generated token takes its place, with a warning in
+  `jmeter.log`.
 - When JMeter opens the browser itself, the browser gets the link as a command-line argument,
   which other users of a shared machine can read. There, set
   `live.dashboard.open.browser=false` and open the link from the log.
 
-Nothing is bundled in the plugin jar. Jackson, Log4j and every other library come from JMeter's
-own `lib/`, and are reported upstream.
+The plugin jar bundles one library, Apache ECharts 5.5.0, which draws the charts in the browser.
+Jackson, Log4j and every other library come from JMeter's own `lib/`, and are reported upstream.
+
+An exported snapshot holds its own copy of ECharts. Only when the page never got that copy, and JMeter
+cannot be reached at the export either, does the file load ECharts 5.5.0 from `cdn.jsdelivr.net` when
+it is opened.
