@@ -435,7 +435,9 @@ export async function runL3(ctx) {
         !orphan.length, 'results.jtl: its failed rows, steps included', { evidence });
     }
   }
-  const PALETTE_ECHARTS = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc'];
+  // ECharts' default palette as the light theme draws it: #91cc75, #fac858, #73c0de, #fc8452 and #ea7ccc are under 3:1 on
+  // white, and are drawn in the darker shades JMeter Web Insight Report draws them in (its docs and this plugin's agree).
+  const PALETTE_ECHARTS = ['#5470c6', '#488f42', '#b48a1f', '#ee6666', '#439bad', '#3ba272', '#d05d28', '#9a60b4', '#b74d9c'];
   function checkTable(o, p, where, evidence, { full = true } = {}) {
     const src = o.source; const T = o.total;
     const labels = Object.keys(o.rows);
@@ -482,7 +484,7 @@ export async function runL3(ctx) {
         const pill = p.pills[r.sampler] ?? null;
         const want2 = pal ? `${pal}, as its pill` : `as its pill (${pill})`;
         chk(46, `${where}: ${label} colour square`, want2, r.dot, r.dot === pill && (!pal || r.dot === pal),
-          pal ? "ECharts' default palette (docs/Tutorial/06-Filter-Bar.md: the standard ECharts palette), at the sampler's place in the known samplers" : "the sampler's filter pill (its place is past ECharts' 9 colours)", { evidence });
+          pal ? "ECharts' default palette (docs/Tutorial/06-Filter-Bar.md: the standard ECharts palette, a pale colour in a darker shade), at the sampler's place in the known samplers" : "the sampler's filter pill (its place is past ECharts' 9 colours)", { evidence });
         const parent = o.children[r.sampler];
         const wantT = parent ? `${r.sampler} (child of ${parent}), indented 24px` : `${r.sampler}, not indented`;
         const gotT = `${r.title}${r.indent ? `, indented ${r.indent}` : ', not indented'}`;

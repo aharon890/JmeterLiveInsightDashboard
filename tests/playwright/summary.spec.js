@@ -96,7 +96,7 @@ test.describe('Copy Summary copies the state and the eight cards', () => {
 
 // Save PNG (docs/Tutorial/02-Summary-Tab.md, "PNG export — download icon in the chart toolbox (top-right;
 // hover shows 'Save PNG')"): the button in each chart's toolbox, clicked where it is drawn, downloads a PNG
-// of that chart at twice its size (the page asks for pixelRatio 2), on the Light theme's white, with the
+// of that chart at twice its size (the page asks for pixelRatio 2), on the chart card's colour, with the
 // chart's lines in it. The PNG's own header gives its size; its pixels are read back in the page.
 test.describe('Save PNG', () => {
   const CHARTS = [['summary', 'summaryRTChart'], ['timeline', 'responseTimeChart'], ['timeline', 'throughputChart'],
@@ -155,6 +155,18 @@ test.describe('Save PNG', () => {
       }
     });
   }
+
+  // ECharts saves on white unless told otherwise, where the dark theme's light grey total line is 1.2:1.
+  test('a chart saved in the dark theme is on the dark card, with the total line in it', async ({ page }) => {
+    await loadRun(page, runCatchup());
+    await page.click('button[title="Toggle dark mode"]');
+    await page.click('.filter-link-btn:has-text("All") >> nth=0');
+    for (const [tab, id] of [CHARTS[0], CHARTS[2]]) {
+      const px = await pixels(page, (await save(page, tab, id)).png, '#e2e8f0');
+      expect(px.corner, `${id}: the dark card, #1e293b`).toEqual([0x1e, 0x29, 0x3b, 255]);
+      expect(px.lineDrawn, `${id}: the total line`).toBeGreaterThan(50);
+    }
+  });
 
   // Candidate C-0188 (M-LID-DISPLAY-04): the Timeline's charts are connected for the shared zoom, and ECharts
   // then saves every connected chart into one image: Save PNG on any of the five gives all five stacked, with

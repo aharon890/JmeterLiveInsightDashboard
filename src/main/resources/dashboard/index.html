@@ -22,6 +22,8 @@
     --color-error-card-bg:#fef2f2;--color-error-card-border:var(--color-error);--color-error-card-value:var(--color-error);
     --color-error-code-bg:#fee2e2;--color-error-code-text:#991b1b;
     --color-total-row-bg:#f0f4ff;
+    /* What is switched off: a colour, never a fade, so it reads at 4.5:1 or more. JMeter Web Insight Report's. */
+    --color-text-off:#5b6b80;
     --radius:8px;--shadow:0 1px 3px rgba(0,0,0,0.1);
 }
 body.dark-mode {
@@ -38,6 +40,7 @@ body.dark-mode {
     --color-error-card-bg:#450a0a;--color-error-card-border:#f87171;--color-error-card-value:#fca5a5;
     --color-error-code-bg:#450a0a;--color-error-code-text:#fca5a5;
     --color-total-row-bg:#1e293b;
+    --color-text-off:#a3b1c4;
     --shadow:0 1px 3px rgba(0,0,0,0.3);
 }
 /* Colorblind mode: swap green/red for blue/orange */
@@ -103,7 +106,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .filter-sampler-list .sampler-pill{display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--color-text);cursor:pointer;padding:4px 10px;border-radius:12px;border:1px solid var(--color-border);background:var(--color-bg);transition:background .15s,border-color .15s;white-space:nowrap}
 .filter-sampler-list .sampler-pill:hover{background:var(--color-bg-accent);border-color:var(--color-primary)}
 .filter-sampler-list .sampler-pill.checked{background:var(--color-bg);border-color:var(--color-border);font-weight:500}
-.filter-sampler-list .sampler-pill:not(.checked){opacity:.45}
+.filter-sampler-list .sampler-pill:not(.checked){color:var(--color-text-off)}
+.sampler-pill:not(.checked) .sampler-checkbox-box{border-color:var(--color-text-off)}
 .sampler-checkbox-box{width:16px;height:16px;border:2px solid var(--color-border);border-radius:2px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:11px;color:transparent;transition:background .15s,border-color .15s}
 .sampler-pill.checked .sampler-checkbox-box{background:var(--color-primary);border-color:var(--color-primary);color:#fff}
 .sampler-color-dot{display:inline-block;width:12px;height:12px;border-radius:50%;flex-shrink:0;cursor:pointer;position:relative}
@@ -430,7 +434,20 @@ var PALETTES={
     'high-contrast':['#0000FF','#FF0000','#00AA00','#FF8800','#8800CC','#00CCCC','#CC0066','#666600','#004400','#880000']
 };
 var TOTAL_NAME='\u03A3 Total';
-var TOTAL_COLOR='#333333';
+var TOTAL_COLOR='#333333',THREADS_COLOR='#91cc75';
+/* A colour under 3:1 on the chart card (WCAG 1.4.11) is drawn in a stronger shade of its hue: darker in the light theme,
+   lighter in the dark one. The palettes stay as published, and the picker offers them so; a colour picked by hand is
+   drawn as picked. The shades are JMeter Web Insight Report's, so a sampler looks alike in both tools; the last five of
+   the light ones and #0d47a1's belong to colours only this palette has, chosen by the same rules (shades.test.js). */
+var LIGHT_SHADES={'#91cc75':'#488f42','#fac858':'#b48a1f','#73c0de':'#439bad','#fc8452':'#d05d28','#ea7ccc':'#b74d9c',
+    '#e69f00':'#8e5a01','#56b4e9':'#30789f','#f0e442':'#9b932d','#999999':'#909090','#ff8800':'#d27c47','#00cccc':'#1ba0a0',
+    '#61ddaa':'#107a50','#f6bd16':'#7d5f00','#78d3f8':'#1c6f94','#f6903d':'#e8590c','#f08bb4':'#bf1e6e'};
+var DARK_SHADES={'#333333':'#e2e8f0','#0072b2':'#2b8fd6','#000000':'#e0e0e0','#0000ff':'#6b7bff','#8800cc':'#b866f2',
+    '#cc0066':'#ff4d94','#666600':'#a6a600','#004400':'#6fcf6f','#880000':'#ff7070','#0d47a1':'#3b82f6'};
+function darkMode(){return document.body.classList.contains('dark-mode')}
+function themeColor(color,dark){return (dark?DARK_SHADES:LIGHT_SHADES)[color.toLowerCase()]||color}
+/* The error pie's slices: the nine colours ECharts would give them, each at 3:1 as the lines are */
+function sliceColors(){return PALETTES['default'].slice(0,9).map(function(c){return themeColor(c,darkMode())})}
 var LD_TOKEN='__LD_STOP_TOKEN__'; // injected per server instance; guards the stop endpoints
 
 /* ===== State ===== */
@@ -526,7 +543,8 @@ function jsonForScript(o){
         .replace(/\u2028/g,'\\u2028')
         .replace(/\u2029/g,'\\u2029');
 }
-function getColor(name,idx){if(name===TOTAL_NAME)return TOTAL_COLOR;if(S.customColors[name])return S.customColors[name];var pal=PALETTES[S.currentPalette]||PALETTES['default'];return pal[idx%pal.length]}
+function paletteColor(idx){var pal=PALETTES[S.currentPalette]||PALETTES['default'];return pal[idx%pal.length]}
+function getColor(name,idx){return S.customColors[name]||themeColor(name===TOTAL_NAME?TOTAL_COLOR:paletteColor(idx),darkMode())}
 function fmtMiniTime(ts){if(!S.testStartTime)return fmtTime(ts);var elapsed=(ts-S.testStartTime)/1000;if(elapsed<0)elapsed=0;if(elapsed<120)return Math.round(elapsed)+'s';var m=Math.floor(elapsed/60),s=Math.round(elapsed%60);if(elapsed<7200)return m+':'+String(s).padStart(2,'0');return fmtTime(ts)}
 /* The buttons group 1, 3, 5, 15 or 30 updates, so the time each stands for depends on
    the update interval: label them with it. They read 1s/5s/10s/30s/1m whatever the
@@ -951,14 +969,15 @@ function refreshCharts(){
         // (an average of per-sampler percentiles is not a percentile)
         if(S.samplerVisibility[TOTAL_NAME]&&S.knownSamplers.length){
             var totalData=downsample(times,wSlice(S.overall[metric]),metric,wSlice(S.overallSamples),minuteOf(null,metric));
-            series.push({name:TOTAL_NAME,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:S.lineThickness+1,type:'dashed'},data:totalData,itemStyle:{color:TOTAL_COLOR},z:10});
+            series.push({name:TOTAL_NAME,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:S.lineThickness+1,type:'dashed'},data:totalData,itemStyle:{color:themeColor(TOTAL_COLOR,darkMode())},z:10});
         }
         return series;
     }
 
     var commonOpts=function(yName){
         var o={animation:false,grid:{left:65,right:30,top:45,bottom:80},
-            toolbox:{show:true,right:8,top:0,feature:{saveAsImage:{type:'png',title:'Save PNG',pixelRatio:2}},iconStyle:{borderColor:getTheme().textColor}},
+            // Without a background ECharts saves on white, where the dark theme's light lines and text would vanish
+            toolbox:{show:true,right:8,top:0,feature:{saveAsImage:{type:'png',title:'Save PNG',pixelRatio:2,backgroundColor:getTheme().cardColor}},iconStyle:{borderColor:getTheme().textColor}},
             tooltip:{trigger:'axis',backgroundColor:'rgba(0,0,0,.85)',borderWidth:0,textStyle:{color:'#fff',fontSize:11},confine:true},
             // The tooltip shows the full name where truncLegend cut it. ECharts 5.5.0 writes that
             // text into the tooltip as HTML, so the name goes through escH (a formatter's result is used as is).
@@ -990,8 +1009,8 @@ function refreshCharts(){
     if(shown('throughputChart')){
     var tpSeries=[];
     S.knownSamplers.forEach((name,idx)=>{if(!S.samplerVisibility[name])return;var data=wSlice(S.samplers[name]?.throughput);tpSeries.push({name:name,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:S.lineThickness},data:downsample(times,data,'throughput',null,minuteOf(name,'throughput')),itemStyle:{color:getColor(name,idx)},yAxisIndex:0})});
-    if(S.samplerVisibility[TOTAL_NAME]&&S.knownSamplers.length){tpSeries.push({name:TOTAL_NAME,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:S.lineThickness+1,type:'dashed'},data:downsample(times,wSlice(S.overall.throughput),'throughput',null,minuteOf(null,'throughput')),itemStyle:{color:TOTAL_COLOR},yAxisIndex:0,z:10})}
-    tpSeries.push({name:'Active Threads',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:1,type:'dashed',color:'#91cc75'},data:downsample(times,wSlice(S.overall.activeThreads),'activeThreads',wSlice(S.overallSamples),minuteOf(null,'activeThreads')),itemStyle:{color:'#91cc75'},yAxisIndex:1});
+    if(S.samplerVisibility[TOTAL_NAME]&&S.knownSamplers.length){tpSeries.push({name:TOTAL_NAME,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:S.lineThickness+1,type:'dashed'},data:downsample(times,wSlice(S.overall.throughput),'throughput',null,minuteOf(null,'throughput')),itemStyle:{color:themeColor(TOTAL_COLOR,darkMode())},yAxisIndex:0,z:10})}
+    tpSeries.push({name:'Active Threads',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:1,type:'dashed',color:themeColor(THREADS_COLOR,darkMode())},data:downsample(times,wSlice(S.overall.activeThreads),'activeThreads',wSlice(S.overallSamples),minuteOf(null,'activeThreads')),itemStyle:{color:themeColor(THREADS_COLOR,darkMode())},yAxisIndex:1});
     var tpOpts=commonOpts('req/s');tpOpts.grid.right=80;tpOpts.dataZoom[1].right=80;
     tpOpts.yAxis=[{type:'value',name:'req/s',min:0,nameTextStyle:{color:getTheme().textColor,fontSize:11},axisLine:{show:false},axisLabel:{color:getTheme().textColor,fontSize:11},splitLine:{lineStyle:{color:getTheme().splitLineColor}}},{type:'value',name:'threads',min:0,nameTextStyle:{color:getTheme().textColor,fontSize:11},axisLine:{show:false},axisLabel:{color:getTheme().textColor,fontSize:11},splitLine:{show:false}}];
     tpOpts.series=tpSeries;
@@ -1040,7 +1059,7 @@ function refreshCharts(){
     }
 }
 
-function getTheme(){var dk=document.body.classList.contains('dark-mode');return{textColor:dk?'#94a3b8':'#64748b',lineColor:dk?'#374151':'#e2e8f0',splitLineColor:dk?'#1e293b':'#f1f5f9'}}
+function getTheme(){var dk=darkMode();return{cardColor:dk?'#1e293b':'#ffffff',textColor:dk?'#94a3b8':'#64748b',lineColor:dk?'#374151':'#e2e8f0',splitLineColor:dk?'#1e293b':'#f1f5f9'}}
 
 /* ===== Live / Explore Mode ===== */
 function returnToLive(){S.liveMode=true;S.userZoom=null;document.getElementById('returnLiveBtn').classList.remove('visible');updateExploreUI();refreshCharts()}
@@ -1140,7 +1159,7 @@ function openColorPicker(parent,name,idx,dotEl){
     var existing=parent.querySelector('.color-picker-popup');if(existing){existing.classList.add('open');return}
     var popup=document.createElement('div');popup.className='color-picker-popup open';
     PICKER_COLORS.forEach(color=>{var sw=document.createElement('div');sw.className='color-swatch';sw.style.background=color;
-        if(getColor(name,idx).toUpperCase()===color.toUpperCase())sw.classList.add('selected');
+        if((S.customColors[name]||paletteColor(idx)).toUpperCase()===color.toUpperCase())sw.classList.add('selected');
         sw.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();S.customColors[name]=color;dotEl.style.background=color;popup.classList.remove('open');saveLS();debouncedRefresh()});popup.appendChild(sw)});
     var row=document.createElement('div');row.style.cssText='grid-column:1/-1;display:flex;align-items:center;gap:6px;margin-top:4px';
     var ci=document.createElement('input');ci.type='color';ci.value=getColor(name,idx);ci.style.cssText='width:28px;height:28px;border:none;cursor:pointer;padding:0';
@@ -1329,7 +1348,7 @@ function notifySLA(){
 }
 
 /* ===== Controls ===== */
-function toggleDarkMode(){var dk=document.body.classList.toggle('dark-mode');localStorage.setItem('ld_darkMode',dk);document.getElementById('darkModeIcon').textContent=dk?'\u2600':'\u263E';initCharts();refreshChartsForce();refreshErrorCharts();reinitDetailCharts()}
+function toggleDarkMode(){var dk=document.body.classList.toggle('dark-mode');localStorage.setItem('ld_darkMode',dk);document.getElementById('darkModeIcon').textContent=dk?'\u2600':'\u263E';buildFilterBar();renderSamplerTable();initCharts();refreshChartsForce();refreshErrorCharts();reinitDetailCharts()}
 function toggleColorblind(){var cb=document.body.classList.toggle('cb-mode');localStorage.setItem('ld_cbMode',cb);initCharts();refreshChartsForce();refreshErrorCharts();reinitDetailCharts()}
 function toggleTimeDisplay(){S.timeDisplay=S.timeDisplay==='clock'?'elapsed':'clock';localStorage.setItem('ld_timeDisplay',S.timeDisplay);document.getElementById('timeDisplayBtn').innerHTML=S.timeDisplay==='clock'?'&#128339; Clock':'&#9201; Elapsed';refreshChartsForce()}
 function togglePause(){
@@ -1407,7 +1426,7 @@ function refreshErrorCharts(){
     // name into a text template with String.replace, which reads "$&" and the like in it as commands.
     if(S.charts.errorPieChart){
         var byCode=es.byCode||{},pieData=[];for(var k in byCode)pieData.push({name:k,value:byCode[k]});
-        S.charts.errorPieChart.setOption({animation:false,tooltip:{trigger:'item',confine:true,formatter:p=>escH(p.name)+': '+p.value+' ('+p.percent+'%)',extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:getTheme().textColor,fontSize:10},formatter:errLabel,tooltip:{show:true,formatter:p=>escH(p.name)}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:p=>errLabel(p.name)},emphasis:{itemStyle:{shadowBlur:10}}}]},true);
+        S.charts.errorPieChart.setOption({animation:false,color:sliceColors(),tooltip:{trigger:'item',confine:true,formatter:p=>escH(p.name)+': '+p.value+' ('+p.percent+'%)',extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:getTheme().textColor,fontSize:10},formatter:errLabel,tooltip:{show:true,formatter:p=>escH(p.name)}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:p=>errLabel(p.name)},emphasis:{itemStyle:{shadowBlur:10}}}]},true);
     }
     // Bar: errors by sampler
     if(S.charts.errorBarChart){
@@ -1566,11 +1585,10 @@ async function exportSnapshot(){
     var samplerChecks='';
     snap.knownSamplers.forEach((n,i)=>{
         var isChecked=snap.samplerVisibility[n];
-        var pal=PALETTES[snap.palette]||PALETTES['default'];var col=snap.customColors[n]||pal[i%pal.length];
         var eName=escH(n).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
         samplerChecks+='<div class="sampler-pill'+(isChecked?' checked':'')+'" data-sampler-name="'+escH(n.toLowerCase())+'" onclick="togglePill(this,\''+eName+'\')">'
             +'<span class="sampler-checkbox-box">\u2713</span>'
-            +'<span style="position:relative;display:inline-block"><span class="sampler-color-dot" style="background:'+col+'" onclick="event.stopPropagation();openCP(this.parentNode,\''+eName+'\','+i+',this)"></span></span>'
+            +'<span style="position:relative;display:inline-block"><span class="sampler-color-dot" style="background:'+getColor(n,i)+'" onclick="event.stopPropagation();openCP(this.parentNode,\''+eName+'\','+i+',this)"></span></span>'
             +'<span class="sampler-name" title="'+escH(n)+'">'+escH(n.length>25?n.substring(0,22)+'...':n)+'</span>'
             +'</div>';
     });
@@ -1658,12 +1676,13 @@ ${slaBadge}${apdexBadge}
 var D=${jsonForScript(snap)};
 var PALETTES=${JSON.stringify(PALETTES)};
 var COLORS=PALETTES[D.palette]||PALETTES['default'];
-var TOTAL_COLOR='#333333';
+var TOTAL_COLOR='${TOTAL_COLOR}',THREADS_COLOR='${THREADS_COLOR}';
+var LIGHT_SHADES=${JSON.stringify(LIGHT_SHADES)},DARK_SHADES=${JSON.stringify(DARK_SHADES)};
 var sortCol='name',sortAsc=true;
 
 /* ===== Utilities ===== */
-function gc(n,i){if(D.customColors[n])return D.customColors[n];return COLORS[i%COLORS.length]}
-function gT(){var dk=document.body.classList.contains('dark-mode');return{text:dk?'#94a3b8':'#64748b',line:dk?'#374151':'#e2e8f0',split:dk?'#1e293b':'#f1f5f9'}}
+function gc(n,i){return D.customColors[n]||themeColor(COLORS[i%COLORS.length],darkMode())}
+function gT(){var dk=darkMode();return{card:dk?'#1e293b':'#ffffff',text:dk?'#94a3b8':'#64748b',line:dk?'#374151':'#e2e8f0',split:dk?'#1e293b':'#f1f5f9'}}
 var NF_INT=new Intl.NumberFormat('en-US'),NF_1DP=new Intl.NumberFormat('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
 function fN(n){if(n==null||isNaN(n))return'0';return Number.isInteger(n)?NF_INT.format(n):NF_1DP.format(n)}
 var NF_2DP=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -1671,6 +1690,9 @@ function fCellMs(n){return NF_INT.format(Math.trunc(n||0))}
 function fKB(n){return NF_2DP.format(n||0)}
 /* the page's own functions, not copies of them */
 ${fmtDec}
+${darkMode}
+${themeColor}
+${sliceColors}
 ${fmtRate}
 ${fmtRateCSV}
 ${tipRate}
@@ -1699,7 +1721,7 @@ window.addEventListener('resize',function(){document.querySelectorAll('.chart-co
 function commonOpts(yName){
 var th=gT();
 return{animation:false,grid:{left:65,right:30,top:45,bottom:80},
-toolbox:{show:true,right:8,top:0,feature:{saveAsImage:{type:'png',title:'Save PNG',pixelRatio:2}},iconStyle:{borderColor:th.text}},
+toolbox:{show:true,right:8,top:0,feature:{saveAsImage:{type:'png',title:'Save PNG',pixelRatio:2,backgroundColor:th.card}},iconStyle:{borderColor:th.text}},
 tooltip:{trigger:'axis',backgroundColor:'rgba(0,0,0,.85)',borderWidth:0,textStyle:{color:'#fff',fontSize:11},confine:true},
 legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10},formatter:tL,tooltip:{show:true,formatter:function(p){return eH(p.name)}}},
 xAxis:{type:'time',axisLine:{lineStyle:{color:th.line}},axisLabel:{color:th.text,fontSize:11,formatter:function(v){return fT(v)}},splitLine:{show:false}},
@@ -1715,7 +1737,7 @@ if(id==='summaryRTChart'||id==='responseTimeChart'){
 var series=[];names.forEach(function(n){var data=D.samplers[n]?.[metric]||[];series.push({name:n,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,data[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))}})});
 // Total series — exact per-bucket overall value captured from the server
 if(D.samplerVisibility['\\u03A3 Total']!==false&&names.length>1){var totalRaw=D.overall[metric]||[];
-series.push({name:'\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness+1,type:'dashed'},data:ts.map(function(t,j){return[t,totalRaw[j]]}),itemStyle:{color:TOTAL_COLOR},z:10})}
+series.push({name:'\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness+1,type:'dashed'},data:ts.map(function(t,j){return[t,totalRaw[j]]}),itemStyle:{color:themeColor(TOTAL_COLOR,darkMode())},z:10})}
 var opts=commonOpts((mLabels[metric]||'P95')+' (ms)');opts.series=series;
 // SLA markline
 if(D.slaConfig.p95&&(metric==='p95'||metric==='p99')&&series.length){series[0].markLine={silent:true,data:[{yAxis:D.slaConfig.p95,label:{formatter:'SLA',position:'insideEndTop'},lineStyle:{color:'#ef4444',type:'dashed',width:1}}]}}
@@ -1725,9 +1747,9 @@ else if(id==='throughputChart'){
 var series=[];names.forEach(function(n){var data=D.samplers[n]?.throughput||[];series.push({name:n,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,data[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))},yAxisIndex:0})});
 // Total throughput — exact per-bucket overall value captured from the server
 if(names.length>1){var tdRaw=D.overall.throughput||[];
-series.push({name:'\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness+1,type:'dashed'},data:ts.map(function(t,j){return[t,tdRaw[j]]}),itemStyle:{color:TOTAL_COLOR},yAxisIndex:0,z:10})}
+series.push({name:'\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness+1,type:'dashed'},data:ts.map(function(t,j){return[t,tdRaw[j]]}),itemStyle:{color:themeColor(TOTAL_COLOR,darkMode())},yAxisIndex:0,z:10})}
 series.forEach(function(s){s.tooltip={valueFormatter:tipRate}});
-series.push({name:'Active Threads',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:1,type:'dashed',color:'#91cc75'},data:ts.map(function(t,i){return[t,(D.overall.activeThreads||[])[i]]}),itemStyle:{color:'#91cc75'},yAxisIndex:1});
+series.push({name:'Active Threads',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:1,type:'dashed',color:themeColor(THREADS_COLOR,darkMode())},data:ts.map(function(t,i){return[t,(D.overall.activeThreads||[])[i]]}),itemStyle:{color:themeColor(THREADS_COLOR,darkMode())},yAxisIndex:1});
 var opts=commonOpts('req/s');opts.grid.right=80;opts.dataZoom[1].right=80;
 opts.yAxis=[{type:'value',name:'req/s',min:0,nameTextStyle:{color:th.text,fontSize:11},axisLine:{show:false},axisLabel:{color:th.text,fontSize:11},splitLine:{lineStyle:{color:th.split}}},{type:'value',name:'threads',min:0,nameTextStyle:{color:th.text,fontSize:11},axisLine:{show:false},axisLabel:{color:th.text,fontSize:11},splitLine:{show:false}}];
 opts.series=series;chart.setOption(opts,true)}
@@ -1751,7 +1773,7 @@ var opts=commonOpts('Connect / Latency (ms)');opts.series=series;chart.setOption
 else if(id==='errorPieChart'){
 var es=D.errorSummary;if(!es||!es.byCode)return;
 var pieData=[];for(var k in es.byCode)pieData.push({name:k,value:es.byCode[k]});
-chart.setOption({animation:false,tooltip:{trigger:'item',confine:true,formatter:function(p){return eH(p.name)+': '+p.value+' ('+p.percent+'%)'},extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10},formatter:errLabel,tooltip:{show:true,formatter:function(p){return eH(p.name)}}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:function(p){return errLabel(p.name)}},emphasis:{itemStyle:{shadowBlur:10}}}]},true)}
+chart.setOption({animation:false,color:sliceColors(),tooltip:{trigger:'item',confine:true,formatter:function(p){return eH(p.name)+': '+p.value+' ('+p.percent+'%)'},extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10},formatter:errLabel,tooltip:{show:true,formatter:function(p){return eH(p.name)}}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:function(p){return errLabel(p.name)}},emphasis:{itemStyle:{shadowBlur:10}}}]},true)}
 
 else if(id==='errorBarChart'){
 var es=D.errorSummary;if(!es||!es.bySampler)return;
@@ -1782,7 +1804,7 @@ var allColors=[];for(var k in PALETTES)allColors=allColors.concat(PALETTES[k]);
 allColors=allColors.concat(['#000000','#333333','#666666','#999999','#CCCCCC','#FF0000','#FF4444','#FF8800','#FFCC00','#00FF00','#00CC66','#0088FF','#0000FF','#8800FF','#FF00FF']);
 var seen={};allColors=allColors.filter(function(c){var k=c.toUpperCase();if(seen[k])return false;seen[k]=true;return true});
 allColors.forEach(function(color){var sw=document.createElement('div');sw.className='color-swatch';sw.style.background=color;
-if(gc(name,idx).toUpperCase()===color.toUpperCase())sw.classList.add('selected');
+if((D.customColors[name]||COLORS[idx%COLORS.length]).toUpperCase()===color.toUpperCase())sw.classList.add('selected');
 sw.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();D.customColors[name]=color;dotEl.style.background=color;popup.classList.remove('open');reRenderAll()});popup.appendChild(sw)});
 var row=document.createElement('div');row.style.cssText='grid-column:1/-1;display:flex;align-items:center;gap:6px;margin-top:4px';
 var ci=document.createElement('input');ci.type='color';ci.value=gc(name,idx);ci.style.cssText='width:28px;height:28px;border:none;cursor:pointer;padding:0';
@@ -1795,6 +1817,7 @@ function reRenderAll(){
 inited={};
 document.querySelectorAll('.chart-container').forEach(function(el){var ci=echarts.getInstanceByDom(el);if(ci){ci.dispose()}});
 var activeTab=document.querySelector('.tab-btn.active');var t=activeTab?activeTab.dataset.tab:'summary';
+document.querySelectorAll('#samplerFilters .sampler-color-dot').forEach(function(dot,i){dot.style.background=gc(D.knownSamplers[i],i)});
 initTab(t);renderTable()}
 
 /* ===== Summary Cards ===== */

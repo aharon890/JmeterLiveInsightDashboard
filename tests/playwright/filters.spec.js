@@ -102,12 +102,14 @@ test.describe('Colour picker', () => {
       expect(Object.keys(before[ds.sampler]).length, 'the sampler has a line on the Summary and every Timeline chart')
         .toBeGreaterThanOrEqual(6);
 
-      // The popup: one, on this pill, 8 columns, every palette colour once, the present colour marked.
+      // The popup: one, on this pill, 8 columns, every palette colour once, the sampler's own marked: the palette's as
+      // published, which the light theme may draw in a darker shade (docs/FEATURES.md, "Palette Selection").
       await pill(page, ds.sampler).locator('.sampler-color-dot').click();
       const popup = pill(page, ds.sampler).locator('.color-picker-popup');
       await expect(popup).toHaveClass(/open/);
       await expect(page.locator('.color-picker-popup.open')).toHaveCount(1);
       const present = Object.values(before[ds.sampler])[0];
+      const published = await page.evaluate((n) => PALETTES.default[S.knownSamplers.indexOf(n)], ds.sampler);
       const grid = await popup.evaluate((p) => ({
         columns: getComputedStyle(p).gridTemplateColumns.split(' ').length,
         swatches: [...p.querySelectorAll('.color-swatch')].map((s) => s.style.background),
@@ -118,7 +120,7 @@ test.describe('Colour picker', () => {
       expect(grid.columns, 'an 8-column grid').toBe(8);
       expect(new Set(grid.swatches).size, 'each colour once').toBe(grid.swatches.length);
       for (const c of grid.palettes) expect(grid.swatches, `palette colour ${c} offered`).toContain(rgb(c));
-      expect(grid.selected, 'the present colour marked').toEqual([rgb(present)]);
+      expect(grid.selected, "the sampler's colour marked").toEqual([rgb(published)]);
       expect(grid.custom.toLowerCase(), 'Custom... holds the present colour').toBe(present.toLowerCase());
 
       // A swatch: the dot at once, the popup closed, every line of this sampler after the redraw, no other.

@@ -84,7 +84,7 @@ const VIEWS = [
 
 /**
  * The violations a candidate records. `match(node, where)` gets one failing node of the rule (axe's target, html
- * and failureSummary) and where it was found ({ mode, size, data, view, unchecked: the names of the unchecked pills });
+ * and failureSummary) and where it was found ({ mode, size, data, view, samplersBox });
  * it must match only what the candidate describes. A contrast entry names its cause's colours too, so the same
  * control failing for another reason (another colour, a checked pill dimmed) is not explained away. Filled from the
  * first full run (M-LID-USABILITY-01's evidence).
@@ -109,8 +109,6 @@ const KNOWN = [
       return ((LIGHT(w) && /^#testStatus$|^#liveLabel$|\.cell-error$/.test(n.target)) || /^#btnStop(Now)?$/.test(n.target)) &&
         (STATUS.includes(c.fg) || STATUS.includes(c.bg));
     } },
-  { candidate: 'C-0196', rule: 'color-contrast', what: 'an unchecked pill\'s name, dimmed to 45 % opacity',
-    match: (n, w) => n.html.includes('class="sampler-name"') && (w.unchecked || []).some((name) => n.target === `span[title="${name}"]`) },
   { candidate: 'C-0197', rule: 'select-name', what: 'the Preset select has no name', match: (n) => n.target === '#presetSelect' },
   { candidate: 'C-0198', rule: 'label', what: "the colour picker's custom colour box has no label", match: (n) => n.target === 'input[type="color"]' },
   { candidate: 'C-0198', rule: 'color-contrast', what: "the colour picker's \"Custom...\" text, a fixed grey, on the dark theme",
@@ -128,9 +126,6 @@ const KNOWN = [
 function explainedBy(v, node, where) {
   return KNOWN.find((k) => k.rule === v.id && k.match({ target: node.target.join(' '), html: node.html, summary: node.failureSummary }, where));
 }
-
-/** The names of the pills that are unchecked now (C-0196 is about those only). */
-const uncheckedPills = (page) => page.evaluate(() => [...document.querySelectorAll('#samplerFilterList .sampler-pill:not(.checked) .sampler-name')].map((e) => e.title));
 
 /** How the Samplers table overflows its scroll box now: 'sideways', 'downwards', 'both' or 'no'. */
 const samplersBox = (page) => page.evaluate(() => {
@@ -179,7 +174,7 @@ test.describe('axe: WCAG 2.1 A and AA, every tab, four colour modes, three sizes
       const report = { data: data.name, mode: mode.name, size: size.name, axe: require('axe-core/package.json').version, views: [] };
       for (const view of VIEWS) {
         await view.set(page);
-        const where = { data: data.name, mode: mode.name, size: size.name, view: view.name, unchecked: await uncheckedPills(page), samplersBox: await samplersBox(page) };
+        const where = { data: data.name, mode: mode.name, size: size.name, view: view.name, samplersBox: await samplersBox(page) };
         report.views.push({ view: view.name, ...(await scan(page, where)) });
       }
       writeReport(testInfo, `${data.name}-${mode.name}-${size.name}`, report);
@@ -198,7 +193,6 @@ test.describe('axe: WCAG 2.1 A and AA, every tab, four colour modes, three sizes
 const KNOWN_PROOF = [
   { candidate: 'C-0194', mode: MODES[0], size: SIZES[0], view: 'Summary' },
   { candidate: 'C-0195', mode: MODES[0], size: SIZES[0], view: 'Samplers' },
-  { candidate: 'C-0196', mode: MODES[1], size: SIZES[0], view: 'Summary' },
   { candidate: 'C-0197', mode: MODES[0], size: SIZES[0], view: 'Summary' },
   { candidate: 'C-0198', mode: MODES[1], size: SIZES[0], view: 'colour picker open' },
   { candidate: 'C-0199', mode: MODES[0], size: SIZES[2], view: 'Samplers' },
@@ -213,7 +207,7 @@ test.describe('axe: the known violations, one test a candidate (each fails until
         await view.set(page);
         if (view.name === proof.view) break;
       }
-      const where = { data: DATA[0].name, mode: proof.mode.name, size: proof.size.name, view: proof.view, unchecked: await uncheckedPills(page) };
+      const where = { data: DATA[0].name, mode: proof.mode.name, size: proof.size.name, view: proof.view };
       await transitionsDone(page);
       const r = await new AxeBuilder({ page }).withRules([...new Set(entries.map((k) => k.rule))]).analyze();
       const still = r.violations.flatMap((v) => v.nodes.filter((n) => entries.some((k) => k.rule === v.id &&
