@@ -46,6 +46,18 @@ test('a step named with a number of its own is no sub-result of a request that i
   assert.deepStrictEqual(parentsOf(rows), [null, 'T', 'T']);
 });
 
+test("a step whose own name ends in a number is no sub-result of a step or a transaction it is named after", async () => {
+  const { parentsOf } = await nesting;
+  // JMeter numbers a request's sub-results from 0, and gives a transaction's steps no number.
+  let rows = rowsOf([['a', 'T', holds(3)], ['a', 'Login'], ['a', 'Login-2'], ['a', 'Logout']], ['T']);
+  assert.deepStrictEqual(parentsOf(rows), [null, 'T', 'T', 'T']);
+  rows = rowsOf([['a', 'Order', holds(2)], ['a', 'Pay', holds(3)], ['a', 'Order-0'], ['a', 'Pay-0'], ['a', 'Card'], ['a', 'Bye']], ['Order']);
+  assert.deepStrictEqual(parentsOf(rows), [null, 'Order', 'Pay', 'Pay', 'Pay', 'Order']);
+  // The same name with sub-results of its own: 0 and 1 are JMeter's, 5 is the tester's.
+  rows = rowsOf([['a', 'T', holds(3)], ['a', 'Inner', holds(2)], ['a', 'Page'], ['a', 'Page-0'], ['a', 'Page-1'], ['a', 'Page-1-0'], ['a', 'Page-5'], ['a', 'Step'], ['a', 'next']], ['T', 'next']);
+  assert.deepStrictEqual(parentsOf(rows), [null, 'T', 'Inner', 'Page', 'Page', 'Page-1', 'Inner', 'T', null]);
+});
+
 test("a row the file does not place goes to its group's top-level row, or to none", async () => {
   const { parentsOf } = await nesting;
   const rows = rowsOf([['a', 'early'], ['a', 'T'], ['a', 'Inner'], ['a', 'x']], ['T']);
