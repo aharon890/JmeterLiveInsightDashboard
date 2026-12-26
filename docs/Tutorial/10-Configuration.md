@@ -27,7 +27,7 @@ All properties use the `-J` flag on the JMeter command line or can be set in `jm
 jmeter -n -t test.jmx "-Jlive.dashboard.sla.default.p95=2000" "-Jlive.dashboard.sla.default.errorRate=5"
 ```
 
-This form works in Command Prompt, PowerShell and Git Bash, and in a macOS or Linux terminal. Without the quotes, PowerShell cuts a setting at its first dot. The setting is then lost: a lost SLA limit is off, and a sampler whose every request fails gets no FAIL. The dashboard writes one warning to `jmeter.log`: `Live Dashboard: a setting did not arrive: live.dashboard.port`, with the form in double quotes. It never shows the value, and where several settings had no quotes it names only the last one. To see what arrived, look in `jmeter.log`:
+This form works in Command Prompt, PowerShell and Git Bash, and in a macOS or Linux terminal. A value with a `$` in it, as the pattern `Cost $total*`, needs single quotes instead of the double ones everywhere but in Command Prompt: in double quotes the shell takes `$total` for a variable of its own and hands over `Cost *`. Without the quotes, PowerShell cuts a setting at its first dot. The setting is then lost: a lost SLA limit is off, and a sampler whose every request fails gets no FAIL. The dashboard writes one warning to `jmeter.log`: `Live Dashboard: a setting did not arrive: live.dashboard.port`, with the form in double quotes. It never shows the value, and where several settings had no quotes it names only the last one. To see what arrived, look in `jmeter.log`:
 
 | Line in `jmeter.log` | Meaning |
 |----------------------|---------|
