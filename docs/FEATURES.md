@@ -215,7 +215,9 @@ Each sampler appears as a pill-shaped label with:
 - A color dot matching the chart series color
 - A truncated sampler name (max 200px) with hover tooltip
 
-Checked pills appear at full opacity with the checkbox filled in the primary color. Unchecked pills appear at 45% opacity.
+A checked pill has its checkbox filled in the primary color. An unchecked pill shows an empty box and a grey name, still readable (4.5:1 or more), and keeps its color dot.
+
+The pills take up to three rows. When there are more samplers than that, the list gets its own scroll bar and a **Show all (N)** link under it, where N is the number of samplers; the link opens the whole list, and **Show fewer** folds it again. The exported snapshot does the same.
 
 ### Select All / None
 Quick toggle links to check or uncheck all samplers at once, including the Sigma Total.
@@ -228,7 +230,7 @@ A synthetic "Sigma Total" entry appears first in the filter bar, separated by a 
 - Off by default
 - When enabled, appears as a dashed line in the Response Time and Throughput charts. Its values are the server's overall figures over all top-level samples, not an average or sum of the sampler lines
 - The bold top row of the sampler statistics table is always shown, whether or not this entry is checked
-- Uses a fixed dark color (#333333) distinct from the sampler palette
+- Drawn in a grey that is in no palette: dark (#333333) in the light theme, light (#e2e8f0) in the dark theme
 
 ### Filter Presets
 Save and restore sampler visibility configurations:
@@ -246,6 +248,8 @@ Three built-in palettes available via toggle buttons in the filter bar:
 - **Default** -- standard ECharts palette (20 colors)
 - **Okabe-Ito** -- colorblind-friendly palette optimized for deuteranopia and protanopia (10 colors)
 - **High Contrast** -- maximum visual separation using primary colors (10 colors)
+
+A palette color that is too faint for the theme, under 3:1 against the chart card (WCAG 2.1, 1.4.11), is drawn in a stronger shade of itself: darker in the light theme, lighter in the dark one. This holds for the lines, their legend marks, the color dots and squares, the error charts and the Active Threads line, on the page and in the exported snapshot. The shades are the ones JMeter Web Insight Report uses. The color picker offers the palettes as they are published, and a color you pick yourself is drawn as you picked it.
 
 ### Per-Sampler Color Override
 Click the color dot next to any sampler name in the filter bar to open a color picker:
@@ -282,7 +286,7 @@ Palette, line thickness and custom colors persist in localStorage. The metric do
 ### Dark Mode
 Toggle via the crescent/sun icon in the header. Full dark theme for all components:
 - CSS variables switch to dark palette (dark backgrounds, light text, adjusted borders)
-- Charts reinitialize with dark-appropriate text, axis and grid line colors (the Summary and Timeline chart tooltips are dark in both modes, the other charts' tooltips light)
+- Charts reinitialize with dark-appropriate text, axis, grid and series colors (the Summary and Timeline chart tooltips are dark in both modes, the other charts' tooltips light)
 - All UI elements -- cards, tables, badges, filter bar, footer -- adapt automatically
 - Persists in localStorage
 
@@ -477,7 +481,7 @@ Two CSV export buttons:
 CSV files use UTF-8 encoding with quoted fields and escaped double quotes.
 
 ### PNG Chart Export
-The Summary response time chart and the five Timeline charts include a save-as-image button in the ECharts toolbox (download icon; hover shows "Save PNG"). Downloads a PNG at 2x pixel ratio for retina clarity. The error charts and the per-sampler mini-charts have none.
+The Summary response time chart and the five Timeline charts include a save-as-image button in the ECharts toolbox (download icon; hover shows "Save PNG"). Downloads a PNG at 2x pixel ratio for retina clarity, on the chart card's background: white in the light theme, dark in the dark one. The error charts and the per-sampler mini-charts have none.
 
 ### Copy Summary as HTML
 The "Copy Summary" button in the footer copies an HTML table to the clipboard containing all 8 metric card values, formatted for pasting into:

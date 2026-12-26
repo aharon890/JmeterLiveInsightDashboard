@@ -27,6 +27,8 @@ Toggle via the **crescent/sun icon** in the header.
 - **Toggle:** Click icon — CSS variables switch to dark palette
 - **Icon changes:** Crescent (light mode) to sun (dark mode)
 - **Charts reinitialize:** ECharts instances rebuild with dark-appropriate colors
+- **Line colors:** a color too faint for the theme (under 3:1 against the chart card) is drawn in a stronger shade: High Contrast's dark blue, green and red in lighter ones on the dark card, the default palette's pale yellow and green in darker ones on the white card. The Σ Total line is dark grey in the light theme and light grey in the dark one
+- **Saved pictures:** Save PNG takes the chart card's background, so a picture saved in dark mode is dark
 - **Persistence:** Saved to localStorage; survives page reload
 
 ## Colorblind Mode
