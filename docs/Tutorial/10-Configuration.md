@@ -51,9 +51,15 @@ Many settings are easier to keep in a file, which needs no quotes in any shell: 
 | `live.dashboard.port` | `7566` | HTTP server port |
 | `live.dashboard.bind` | `localhost` | Bind address (`localhost` for local only, `0.0.0.0` for all interfaces) |
 | `live.dashboard.open.browser` | `true` | Auto-open browser on test start. Only the word `true` opens it, see [What each value does](#what-each-value-does) |
-| `live.dashboard.access.token` | *(not set)* | Meant for a dashboard bound beyond `localhost`. `generate` makes an access link for this JMeter start and prints it on the start line of `jmeter.log`. A token of your own (16 to 128 letters, digits, `-`, `_`, `.`, `~`) gives several runs one link. Once set, the link is asked for on every bind, `localhost` included. `not_required` says an open dashboard is intended. Not set: open, with a warning at start when the bind is beyond `localhost`. A `-J` property only; it is never saved in a plan. See "Example: Team Sharing" |
+| `live.dashboard.access.token` | *(not set)* | Meant for a dashboard bound beyond `localhost`. `generate` makes an access link for this JMeter start and prints it on the start line of `jmeter.log`. A token of your own (16 to 128 letters, digits, `-`, `_`, `.`, `~`) gives several runs one link; a value that cannot be a token is replaced by a generated one, see [What each value does](#what-each-value-does). Once set, the link is asked for on every bind, `localhost` included. `not_required` says an open dashboard is intended. Not set: open, with a warning at start when the bind is beyond `localhost`. A `-J` property only; it is never saved in a plan. See "Example: Team Sharing" |
 
 **Port auto-detection:** If port 7566 is in use, the server tries 7567, 7568, ..., up to 7575. This enables running multiple JMeter instances simultaneously.
+
+### Test Name
+
+| Property | Default | Description |
+|----------|---------|-------------|
+| `testPlanName` | *(not set)* | The name shown in the header, the page title, Copy Summary and the snapshot. Not set: the Test Plan's own name, or the `.jmx` file's name if the plan has none. A `-J` property only, and without the `live.dashboard.` prefix: `"-JtestPlanName=Release 42, smoke"` |
 
 ### Data
 
@@ -109,6 +115,9 @@ Write a number as digits only, without a unit, a space or a decimal comma: `250`
 | `idle.timeout` | `0` or less | The server stays up until JMeter exits | None |
 | `open.browser` | `true`, in any case | The browser opens | None |
 | `open.browser` | Any other text, `yes`, `on`, `1` and `true` with a space beside it included | No browser opens | None |
+| `access.token` | `generate` or `not_required`, in any case | As described under [Server](#server) | None |
+| `access.token` | 16 to 128 letters, digits, `-`, `_`, `.` or `~` | That is the token of the link | None |
+| `access.token` | Anything else: shorter, longer, or with another character | The dashboard starts with a generated token, so a link you saved with your own token does not open it | A warning; the link is on the start line |
 
 The names are written here without their `live.dashboard.` prefix. To see that a threshold was read, look at the header: a dashboard with an SLA has an SLA badge there.
 
@@ -178,7 +187,7 @@ Send teammates that link with your machine's name or address in place of `localh
 - **Without the link:** the answer "This dashboard needs its access link". They cannot read the run or stop it.
 - **A script** (curl, a pipeline) sends the token in a header: `curl -H "Authorization: token 3f9c...e1" http://<your-ip>:7566/api/status`. In Windows PowerShell write `curl.exe`: there, `curl` is another command.
 
-Each JMeter start makes a new token; runs started one after another in the same JMeter window keep it. To keep one link over several JMeter starts, for example a script that runs plans one after another on the same port, give every run the same token of your own: `"-Jlive.dashboard.access.token=<16 to 128 letters, digits, - _ . ~>"`. A token of your own is written to every run's `jmeter.log`, on the start line: whoever can read the log of one run has the link for every run that reuses the token.
+Each JMeter start makes a new token; runs started one after another in the same JMeter window keep it. To keep one link over several JMeter starts, for example a script that runs plans one after another on the same port, give every run the same token of your own: `"-Jlive.dashboard.access.token=<16 to 128 letters, digits, - _ . ~>"`. A shorter or longer value, or one with another character, is not used: the run then gets a generated token and a warning in `jmeter.log`, and the link you shared does not open it. A token of your own is written to every run's `jmeter.log`, on the start line: whoever can read the log of one run has the link for every run that reuses the token.
 
 A token that is set is asked for on every bind, `localhost` included: a dashboard on `localhost` behind a reverse proxy, an SSH tunnel or a port-forward is reached from other machines too. Without the property nothing changes on `localhost`. The token keeps out people who can reach the port; it is not encryption, so it does not protect against someone who can read the network traffic.
 
