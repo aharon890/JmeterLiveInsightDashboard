@@ -2,6 +2,7 @@ package com.jmeterinsight.livedashboard.server;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jmeterinsight.livedashboard.engine.LiveAggregator;
+import com.jmeterinsight.livedashboard.plugin.ListenerLog;
 import org.apache.jmeter.samplers.SampleResult;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
@@ -626,6 +627,57 @@ class DashboardServerTest {
         conn.disconnect();
 
         assertEquals(1, framesOf("heartbeat", stream), "a sign of life after the end: " + stream);
+    }
+
+    /**
+     * A JMeter short of memory throws an Error, not an exception, from whatever it does next. Let out of
+     * the heartbeat, it ended it for good: every page said "Connection lost" for the rest of the run.
+     */
+    @Test
+    @Tag("slow")
+    void testASignOfLifeGoesOnAfterAnErrorAndSaysSoOnce() throws Exception {
+        int port = findFreePort();
+        LiveAggregator quiet = new LiveAggregator(60000, 600000, 100, -1, -1, 500, NO_HIDE);
+        java.util.concurrent.atomic.AtomicInteger beats = new java.util.concurrent.atomic.AtomicInteger();
+        String[] stream = new String[1];
+        String[] logged = ListenerLog.during(DashboardServer.class.getName(), () -> {
+            server = new DashboardServer(port, "127.0.0.1", quiet, "Error Test") {
+                @Override void sendHeartbeat() {
+                    if (beats.incrementAndGet() <= 2) throw new OutOfMemoryError("planted by the test");
+                    super.sendHeartbeat();
+                }
+            };
+            server.start();
+            HttpURLConnection conn = openConnection(port, "/api/events");
+            conn.setReadTimeout(12000);
+            stream[0] = readUntil(conn.getInputStream(), "heartbeat", 1, 9000);
+            conn.disconnect();
+        });
+
+        assertEquals(1, framesOf("heartbeat", stream[0]), "the third sign of life, after two that failed: " + stream[0]);
+        assertEquals(1, Arrays.stream(logged).filter(l -> l.contains("planted by the test")).count(),
+                "one line in the log for both: " + String.join("\n", logged));
+    }
+
+    /** Every run in the GUI starts a server of its own: a thread that stayed would be one more with each run. */
+    @Test
+    void testTheThreadOfTheSignOfLifeEndsWithTheServer() throws Exception {
+        assertEquals(0, heartbeatThreads(5000), "none is left from another server");
+        server = startServer(createPopulatedAggregator(), findFreePort());
+        assertEquals(1, heartbeatThreads(0), "one while the server runs");
+        server.stop();
+        assertEquals(0, heartbeatThreads(5000), "none after it stopped");
+    }
+
+    /** How many heartbeat threads live, once there are none or the time is up. */
+    private static long heartbeatThreads(long waitMs) throws Exception {
+        long deadline = System.currentTimeMillis() + waitMs;
+        while (true) {
+            long alive = Thread.getAllStackTraces().keySet().stream()
+                    .filter(t -> t.getName().equals("LiveDashboard-Heartbeat")).count();
+            if (alive == 0 || System.currentTimeMillis() >= deadline) return alive;
+            Thread.sleep(50);
+        }
     }
 
     /**

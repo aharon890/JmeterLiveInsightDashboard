@@ -84,6 +84,7 @@ public class DashboardServer {
     private final Semaphore catchupPermits = new Semaphore(2);
     private ScheduledExecutorService scheduler;
     private ScheduledExecutorService heartbeat;
+    private boolean heartbeatFailed; // read and written by the heartbeat's thread only
     private ScheduledExecutorService idleTimer;
     private String cachedDashboardHtml;
     private String cachedEchartsJs;
@@ -293,15 +294,25 @@ public class DashboardServer {
         });
         heartbeat.scheduleWithFixedDelay(() -> {
             try {
-                // During the run a reader with updates waiting gets none: they are its sign of
-                // life, and beats would use up half of the room it has to catch up in. After the
-                // end nothing else fills that room, and a reader that hangs must still be dropped.
-                sendToAll("heartbeat", "{\"type\":\"heartbeat\"}", client -> testEnded || !client.isBehind());
-            } catch (RuntimeException e) {
-                // Thrown on, it would end the schedule, and every page would call the run lost.
-                log.debug("Error sending the heartbeat: {}", e.getMessage());
+                sendHeartbeat();
+            } catch (Throwable t) {
+                // Thrown on, it would end the schedule, and every page would call the run lost. An
+                // Error too: a JMeter short of memory can go on. One line in the log, not one every 2 s.
+                if (!heartbeatFailed) {
+                    heartbeatFailed = true;
+                    log.warn("Error sending the sign of life to the open dashboards; it goes on every {} s: {}",
+                            HEARTBEAT_SECONDS, t.toString());
+                }
             }
         }, HEARTBEAT_SECONDS, HEARTBEAT_SECONDS, TimeUnit.SECONDS);
+    }
+
+    /** Package-private so that a test can let one fail. */
+    void sendHeartbeat() {
+        // During the run a reader with updates waiting gets none: they are its sign of
+        // life, and beats would use up half of the room it has to catch up in. After the
+        // end nothing else fills that room, and a reader that hangs must still be dropped.
+        sendToAll("heartbeat", "{\"type\":\"heartbeat\"}", client -> testEnded || !client.isBehind());
     }
 
     private void scheduleIdleShutdownIfNeeded() {

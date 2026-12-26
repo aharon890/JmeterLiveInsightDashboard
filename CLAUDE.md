@@ -266,7 +266,7 @@ land on their own worker's origin. Import `{ test, expect }` from `./fixtures`,
 never from `@playwright/test`, or the spec loses that isolation, and the check
 that fails a test on any error in the page.
 
-`@Tag("slow")` marks seven tests in `DashboardServerTest`, five of them idle-timeout
+`@Tag("slow")` marks eight tests in `DashboardServerTest`, five of them idle-timeout
 tests. Their waits *are* the assertion, so they can't be mocked away. Smoke skips them,
 regression runs them.
 
