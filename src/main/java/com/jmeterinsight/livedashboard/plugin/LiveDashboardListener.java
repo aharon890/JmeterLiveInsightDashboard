@@ -273,8 +273,8 @@ public class LiveDashboardListener extends ResultCollector {
      * name typed wrongly could hold the token too. Every cut setting lands in the one property, so the last one is left.
      */
     static String cutSettingWarning(String live) {
-        if (live == null || !live.startsWith(".")) {
-            return null; // a property of the plan's own
+        if (live == null || !live.startsWith(".dashboard.")) {
+            return null; // a property of the plan's own: a file as ./live.csv begins with a dot too
         }
         int equals = live.indexOf('=');
         String name = "live" + (equals < 0 ? live : live.substring(0, equals));

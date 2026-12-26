@@ -311,7 +311,7 @@ class LiveDashboardListenerLifecycleTest {
         String secret = "s3cret-token-of-20-ch";
         for (String cut : new String[] {".dashboard.access.token=" + secret, ".dashboard.access.token:" + secret,
                 ".dashboard.access.token " + secret, ".dashboard.access.token." + secret, ".dashboard.access.tokn=" + secret,
-                ".dashboard." + secret + "=1", "." + secret, ".dashboard.access.token= " + secret + "=x"}) {
+                ".dashboard." + secret + "=1", ".dashboard.access.token= " + secret + "=x"}) {
             String warning = LiveDashboardListener.cutSettingWarning(cut);
             assertNotNull(warning, cut);
             assertFalse(warning.contains(secret), warning);
@@ -322,10 +322,11 @@ class LiveDashboardListenerLifecycleTest {
                 .contains("which one cannot be told"), "a name the dashboard does not know is not repeated");
     }
 
-    /** A plan may have a property of its own named "live"; a cut setting always begins with the dot it was cut at. */
+    /** A plan may have a property of its own named "live", even one that begins with a dot; every cut setting of LID begins alike. */
     @Test
     void aPropertyNamedLiveOfThePlansOwnIsNoCutSetting() {
-        for (String own : new String[] {null, "", "true", "7600", "live.dashboard.port=7600", "0.5"}) {
+        for (String own : new String[] {null, "", "true", "7600", "live.dashboard.port=7600", "0.5", ".5",
+                "./data/live.csv", "../dashboard.csv", ".dashboards", ".users=50"}) {
             assertNull(LiveDashboardListener.cutSettingWarning(own), String.valueOf(own));
         }
     }
