@@ -47,5 +47,9 @@ Known limits of the access link, also by design:
   which other users of a shared machine can read. There, set
   `live.dashboard.open.browser=false` and open the link from the log.
 
-Nothing is bundled in the plugin jar. Jackson, Log4j and every other library come from JMeter's
-own `lib/`, and are reported upstream.
+The plugin jar bundles one library, Apache ECharts 5.5.0, which draws the charts in the browser.
+Jackson, Log4j and every other library come from JMeter's own `lib/`, and are reported upstream.
+
+An exported snapshot holds its own copy of ECharts. Only when the page never got that copy, and JMeter
+cannot be reached at the export either, does the file load ECharts 5.5.0 from `cdn.jsdelivr.net` when
+it is opened.

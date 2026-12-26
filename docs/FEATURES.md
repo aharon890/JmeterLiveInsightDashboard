@@ -472,7 +472,7 @@ Downloads a self-contained HTML file with all current dashboard data embedded as
 - Includes the same tabs: Summary, Timeline, Samplers, Errors
 - Charts are fully interactive (zoom, pan, legend toggle) via embedded ECharts
 - Sampler statistics table and error table are fully rendered
-- Works offline with no server and no network connection — the charting library is embedded, not linked
+- Works offline with no server and no network connection: the charting library is embedded, not linked. There is one exception, see [Tutorial 09](Tutorial/09-Export-Snapshot.md#file-details)
 - Filename includes the time of the export, in UTC: `live-dashboard-snapshot_2026-03-31T12-30-50.html`
 - Preserves the current dark mode setting
 - Says under the test's name what state the run was in: "Status when saved: Running", Stopping, Ended or Connection lost. Only the numbers of an Ended run are final

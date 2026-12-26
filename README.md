@@ -47,7 +47,7 @@ JMeter Process                          Browser
 - **Embedded HTTP server** using JDK's `com.sun.net.httpserver` — no Jetty conflicts
 - **Exact percentiles**, computed as JMeter's Aggregate Report computes them: exact up to 10 s; above that, at most 0.1% low
 - **SSE** for data push + REST for commands — single port, no WebSocket dependency
-- **ECharts 5.5.0** for charting — bundled in the jar and served from the plugin, never from a CDN
+- **ECharts 5.5.0** for charting — bundled in the jar; the dashboard loads it from the plugin, never from a CDN
 
 ## Configuration
 
@@ -127,7 +127,7 @@ This plugin is the **real-time complement** to the JMeter Web Insight Report plu
 | Server | Java (JDK HttpServer + SSE) |
 | Percentiles | Exact histogram, as JMeter's Aggregate Report (no third-party library) |
 | Charts | Apache ECharts 5.5.0 |
-| Build | Maven; nothing is bundled — JMeter provides every dependency at runtime |
+| Build | Maven; no Java library is bundled, JMeter provides them all at runtime |
 | Target | JMeter 5.6.3+, Java 11+ |
 
 ## License

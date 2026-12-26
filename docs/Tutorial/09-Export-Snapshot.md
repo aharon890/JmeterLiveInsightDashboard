@@ -32,9 +32,11 @@ The snapshot's error table lists up to 100 error records (all the server keeps a
 | Property | Value |
 |----------|-------|
 | Format | Self-contained HTML |
-| Dependencies | None — works offline, no server needed |
+| Dependencies | None: works offline, no server needed (one exception below) |
 | Filename | `live-dashboard-snapshot_2026-03-31T12-30-50.html`, with the time of the export in UTC |
 | Size | Typically 1-5 MB depending on data volume |
+
+**The exception.** The page takes its copy of the charting library when it opens, and writes it into the file. If it could not get the copy then, and JMeter cannot be reached at the export either, the file links to the library on a public server instead (`cdn.jsdelivr.net`). The tables of such a file still open offline; its charts need the network.
 
 ### Use Cases
 
