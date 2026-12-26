@@ -50,7 +50,7 @@ When an SLA is set, each sampler row shows an inline badge. Without one nothing 
 | **WARN** (amber) | At least one metric between 80% and 100% of threshold |
 | **FAIL** (red) | At least one metric exceeds threshold |
 
-![Sampler rows with PASS, WARN and FAIL badges, under a P95 SLA of 1000 ms and an error-rate SLA of 4%](../images/samplers-table.png)
+![Sampler rows with PASS, WARN and FAIL badges, under a P95 SLA of 800 ms and an error-rate SLA of 10%](../images/samplers-table.png)
 
 ### Color Dots
 
