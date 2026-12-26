@@ -85,6 +85,21 @@ class ColumnarTest {
         assertEquals(Arrays.asList(76.39108, 3L), rows.get("GET /a"));
     }
 
+    /**
+     * The CSV writes a rate with five decimals, as the Aggregate Report's file does (2.12452). Sent as 2.124525, the
+     * page rounded a rounded number and wrote 2.12453; sent as 123.4568, it had no fifth decimal to write.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void aRateGoesOutAsComputed() {
+        Map<String, Object> in = new LinkedHashMap<>();
+        in.put("GET /a", row("throughput", 2.124524551965185, "receivedKBs", 2.124524551965185));
+        in.put("GET /b", row("throughput", 123.45678901, "receivedKBs", 0.0));
+        Map<String, List<Object>> rows = (Map<String, List<Object>>) ((Map<String, Object>) Columnar.encode(in)).get("rows");
+        assertEquals(Arrays.asList(2.124524551965185, 2.124525), rows.get("GET /a"));
+        assertEquals(Arrays.asList(123.45678901, 0.0), rows.get("GET /b"));
+    }
+
     @Test
     @SuppressWarnings("unchecked")
     void aLiveMessageHasItsPerSamplerMapsEncodedAndNothingElse() {
