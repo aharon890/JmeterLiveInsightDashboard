@@ -223,7 +223,7 @@ function lineOf(chartId, name) {
   if (chartId === 'summaryRTChart' || chartId === 'responseTimeChart') return { kind: 'rt', row: row(name) };
   if (chartId === 'throughputChart') return name === 'Active Threads' ? { kind: 'threads', row: 'TOTAL' } : { kind: 'rate', row: row(name) };
   if (chartId === 'errorRateChart') return { kind: 'error', row: row(name) };
-  if (chartId === 'bytesChart') return { kind: 'bytes', row: name.replace(/ \(recv\)$/, '') };
+  if (chartId === 'bytesChart') return { kind: 'bytes', row: name.replace(/ \(Received\)$/, '') };
   if (chartId === 'connectLatencyChart') return /\(connect\)$/.test(name) ? { kind: 'connect', row: name.replace(/ \(connect\)$/, '') } : { kind: 'latency', row: name.replace(/ \(latency\)$/, '') };
   return null;
 }

@@ -29,7 +29,7 @@ const chartColours = (page) => page.evaluate(() => {
     const o = echarts.getInstanceByDom(el).getOption();
     const card = getComputedStyle(el.closest('.chart-section')).backgroundColor;
     for (const s of o.series) {
-      if (s.type === 'line') out[`${el.id} / ${s.name}`] = { colour: s.itemStyle.color, card, of: s.name.replace(/ \((recv|latency|connect)\)$/, '') };
+      if (s.type === 'line') out[`${el.id} / ${s.name}`] = { colour: s.itemStyle.color, card, of: s.name.replace(/ \((Received|latency|connect)\)$/, '') };
       if (s.type === 'bar') s.data.forEach((d, i) => { out[`${el.id} / ${o.xAxis[0].data[i]}`] = { colour: d.itemStyle.color, card, of: o.xAxis[0].data[i] }; });
       if (s.type === 'pie') s.data.forEach((d, i) => { out[`${el.id} / ${d.name}`] = { colour: o.color[i % o.color.length], card, of: null }; });
     }
@@ -60,6 +60,7 @@ async function judge(page, where) {
   }
   await openTab(page, 'samplers');
   const { dots, squares } = await marks(page);
+  expect(Object.keys(byName).filter((n) => n !== TOTAL && n !== 'Active Threads').sort(), `${where}: a line's name is its sampler's, without its suffix`).toEqual(TWENTY);
   expect(Object.keys(squares).length, `${where}: rows`).toBe(TWENTY.length);
   for (const n of TWENTY) expect([...byName[n]], `${where}: ${n}: one colour on every chart, as its dot and its square`).toEqual([hex(dots[n])]);
   for (const n of TWENTY) expect(hex(squares[n]), `${where}: ${n}'s square`).toBe(hex(dots[n]));
