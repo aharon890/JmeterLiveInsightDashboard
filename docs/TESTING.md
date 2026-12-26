@@ -426,8 +426,8 @@ If you add tests, update this table and nothing else.
       failed line, marked `known`, in `test-results/docker/lid-suite-l3/results.jsonl`,
       and does not fail D19. Any other failure does.
   - **D20** reads a page with two planted faults (the Max Threads card shows the active
-    threads; the Mean cells are rounded, not cut): L3 must fail on each.
-    `l3-display.mjs` holds 28 such faults; `--page-fault <name>` plants one, for a red
+    threads; the Average cells are rounded, not cut): L3 must fail on each.
+    `l3-display.mjs` holds 29 such faults; `--page-fault <name>` plants one, for a red
     proof by hand.
   - **D21** runs a third container run, `test-plans/suite-l5-verdicts.jmx`, under an SLA of
     250 ms P95 and 5 % errors, and the suite's family L5 (`scripts/suite/l5-verdicts.mjs`)

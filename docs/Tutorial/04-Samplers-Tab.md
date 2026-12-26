@@ -10,8 +10,8 @@ Detailed per-sampler statistics table with sorting, filtering, column control, a
 
 | Column | Description | Format |
 |--------|-------------|--------|
-| **Sampler** | Request label with color dot and SLA badge | Text (truncated at 350px, hover for full name) |
-| **Samples** | Total request count | Integer with comma separator |
+| **Sampler** | Request label with color dot and, when an SLA is set, its badge | Text (truncated at 350px, hover for full name) |
+| **# Samples** | Total request count | Integer with comma separator |
 | **Errors** | Failed request count | Integer |
 | **Error %** | Error rate | Percentage (e.g., "4.05%") |
 | **Mean (ms)** | Average response time | Whole ms with comma separator (e.g., "1,077"), truncated as JMeter's Aggregate Report shows it |
@@ -42,7 +42,7 @@ A synthetic aggregate row pinned at the top of the table with bold styling. Its 
 
 ### SLA Badges
 
-Each sampler row shows an inline badge:
+When an SLA is set, each sampler row shows an inline badge. Without one nothing is judged, and the rows have no badge.
 
 | Badge | Condition |
 |-------|-----------|

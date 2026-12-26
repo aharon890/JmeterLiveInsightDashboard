@@ -61,7 +61,7 @@ All properties use the `-J` flag on the JMeter command line or can be set in `jm
 | `live.dashboard.sla.default.errorRate` | `-1` | Error rate threshold as % (`-1` = disabled) |
 | `live.dashboard.apdex.threshold` | JMeter's `apdex_satisfied_threshold` (`500`) | Apdex T in milliseconds. F is always JMeter's `jmeter.reportgenerator.apdex_tolerated_threshold` (`1500`). T must not be above F, see below |
 
-Set SLA properties to `-1` to disable. When both are disabled, the header SLA badge is hidden and every row in the Samplers table shows OK.
+Set SLA properties to `-1` to disable. When both are disabled, the header SLA badge is hidden and the rows of the Samplers table have no badge.
 
 **A T above F is refused.** No response time could then be "tolerating": a sample would go from satisfied straight to frustrated. `jmeter.log` gets a warning that names both settings with their values, and the dashboard uses JMeter's own two report thresholds (500 and 1500 ms unless you changed them; if those two are the wrong way round as well, 500 and 1500 ms). To use a T above 1500 ms, raise F with it: `-Jlive.dashboard.apdex.threshold=2000 -Jjmeter.reportgenerator.apdex_tolerated_threshold=8000`.
 

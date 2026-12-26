@@ -114,8 +114,8 @@ Full table with the following columns:
 
 | Column | Description |
 |--------|-------------|
-| Sampler | Name with color dot and SLA badge |
-| Samples | Total request count |
+| Sampler | Name with color dot and, when an SLA is set, its badge |
+| # Samples | Total request count |
 | Errors | Total error count |
 | Error % | Error rate as percentage |
 | Mean (ms) | Average response time |
@@ -145,8 +145,7 @@ A synthetic aggregate row pinned at the top of the table with bold styling:
 - **Exact, not derived from the rows:** every value is the server's cumulative statistic over all top-level samples, as JMeter's Aggregate Report computes its TOTAL row. Mean, Median, P90, P95 and P99 are over all samples (averaging the samplers' percentiles would not give a percentile), throughput and KB/s divide by the run's duration, and transaction children are not counted twice.
 
 ### SLA Badges
-Each sampler row shows an inline SLA badge:
-- **OK** -- no SLA configured
+When an SLA is set, each sampler row shows an inline SLA badge. Without one nothing is judged, and the rows have no badge:
 - **PASS** -- all metrics under 80% of threshold
 - **WARN** -- at least one metric between 80% and 100% of threshold
 - **FAIL** -- at least one metric exceeds threshold
@@ -289,7 +288,7 @@ Toggle via the crescent/sun icon in the header. Full dark theme for all componen
 
 ### Colorblind Mode
 Toggle via the eye icon in the header. Swaps semantic green/red colors to blue/orange:
-- Pass/OK badges become blue, Fail badges become orange
+- Pass badges become blue, Fail badges become orange
 - Error cards and error code badges switch to orange tones
 - Works independently with dark mode, producing **4 combinations**: light, dark, light+colorblind, dark+colorblind
 - Persists in localStorage
@@ -304,7 +303,7 @@ SLA thresholds are configured via JMeter properties:
 - `live.dashboard.sla.default.p95` -- P95 response time threshold in milliseconds (default: -1, disabled)
 - `live.dashboard.sla.default.errorRate` -- error rate threshold as percentage (default: -1, disabled)
 
-Set to -1 to disable a metric. When both are disabled, the header SLA badge is hidden and every row in the Samplers table shows OK.
+Set to -1 to disable a metric. When both are disabled, the header SLA badge is hidden and the rows of the Samplers table have no badge.
 
 ### SLA Evaluation
 Three-level evaluation against thresholds:

@@ -78,7 +78,7 @@ export const L3_DEF = {
 export const KNOWN = [
   { checkId: id(5), known: 'F-092', when: (l) => typeof l.expected === 'string' && l.actual === l.expected.replace(/,/g, ''),
     why: 'the Max Threads card has no thousands comma' },
-  { checkId: id(45), known: 'C-0054', when: (l) => /^OK /.test(l.actual || '') && /the Samplers tab open when the catch-up arrives/.test(l.where),
+  { checkId: id(45), known: 'C-0054', when: (l) => l.actual === 'no badge' && /the Samplers tab open when the catch-up arrives/.test(l.where),
     why: 'the rows are drawn before the catch-up\'s SLA statuses are taken' },
   { checkId: id(14), known: 'C-0059', when: (l) => l.expected === 'hidden' && /^Apdex /.test(l.actual || ''),
     why: 'a catch-up without an Apdex leaves the badge of before' },
@@ -248,6 +248,7 @@ export const PAGE_FAULTS = {
   'children-never-hidden': ['Hide Children hides nothing', [["if(isChild&&!S.showChildren)return;", ""]], [48]],
   'csv-mean-rounded': ['the CSV\'s mean rounded', [["var s=S.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0)", "var s=S.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.round(s.avgResponseTime||0)"]], [53]],
   'sla-warn-shown-as-pass': ['a row\'s WARN badge reads PASS', [["if(Object.values(s).includes('WARN'))return'WARN';return'PASS'}", "if(Object.values(s).includes('WARN'))return'PASS';return'PASS'}"]], [45]],
+  'row-badge-without-sla': ['a row says OK when no SLA is set', [["if(!s||!Object.keys(s).length)return'';", "if(!s||!Object.keys(s).length)return'OK';"]], [45]],
   'error-heading-counts-records': ['the error counts from the records kept', [["var total=(S.cumulative&&S.cumulative.totalErrors!=null)?S.cumulative.totalErrors:errs.length;", "var total=errs.length;"]], [12, 55]],
   'max-threads-card-shows-active': ['the Max Threads card shows the active threads', [["setText('valThreads',cum.maxThreads||0);", "setText('valThreads',cum.activeThreads||0);"]], [5]],
   'colour-index-off-by-one': ['the colour of the next sampler', [["return pal[idx%pal.length]}", "return pal[(idx+1)%pal.length]}"]], [46]],
@@ -471,10 +472,10 @@ export async function runL3(ctx) {
       const want = o.rows[r.sampler]; if (!want) continue;
       const label = `row '${r.sampler}'`;
       checkRow(r, want, 29, label);
-      const s = slaOf(want, o.sla); const bw = s || 'OK'; const bcls = `sla-badge-${(s || 'PASS').toLowerCase()}`;
+      const s = slaOf(want, o.sla); const bwant = s ? `${s} (sla-badge-${s.toLowerCase()})` : 'no badge';
       const bgot = r.badge ? `${r.badge.text} (${r.badge.cls.replace('sla-badge-mini', '').trim()})` : 'no badge';
-      chk(45, `${where}: ${label} SLA badge`, `${bw} (${bcls})`, bgot, bgot === `${bw} (${bcls})`,
-        `${src}; docs/Tutorial/04-Samplers-Tab.md: OK without a threshold, FAIL above it, WARN above 80% of it`, { evidence });
+      chk(45, `${where}: ${label} SLA badge`, bwant, bgot, bgot === bwant,
+        `${src}; docs/Tutorial/04-Samplers-Tab.md: no badge without a threshold, FAIL above it, WARN above 80% of it`, { evidence });
       if (full) {
         const idx = o.known.indexOf(r.sampler);
         const pal = idx >= 0 && idx % 20 < PALETTE_ECHARTS.length ? hexRgb(PALETTE_ECHARTS[idx % 20]) : null;

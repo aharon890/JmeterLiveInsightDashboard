@@ -1147,13 +1147,13 @@ function renderSamplerTable(){
         '<td'+hs('receivedKBs')+'>'+fmtKB(tRKB)+'</td><td'+hs('sentKBs')+'>'+fmtKB(tSKB)+'</td></tr>';
     names.forEach(name=>{
         if(search&&!name.toLowerCase().includes(search))return;
-        var s=stats[name],sla=S.slaStatus[name]||{},slaCls=getSlaClass(sla),slaLbl=getSlaLabel(sla),er=s.errorRate||0;
+        var s=stats[name],sla=getSlaLabel(S.slaStatus[name]),er=s.errorRate||0;
         var isChild=!!S.hierarchy[name],indent=isChild?'padding-left:24px':'';
         if(isChild&&!S.showChildren)return;
         // The handler reads the name back from the row. Written into the handler as a JS string
         // it escaped the quote and not the backslash, so a name holding \') ran the rest of
         // itself as script, and one holding \t or ending in \ never opened its row.
-        html+='<tr class="expandable" data-sampler="'+escH(name)+'" onclick="toggleSamplerDetail(this.dataset.sampler)">'+'<td><div class="sampler-name-cell" style="'+indent+'"><span class="sla-badge-mini sla-badge-'+slaCls+'">'+slaLbl+'</span>'+
+        html+='<tr class="expandable" data-sampler="'+escH(name)+'" onclick="toggleSamplerDetail(this.dataset.sampler)">'+'<td><div class="sampler-name-cell" style="'+indent+'">'+(sla?'<span class="sla-badge-mini sla-badge-'+sla.toLowerCase()+'">'+sla+'</span>':'')+
             '<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+getColor(name,S.knownSamplers.indexOf(name))+';margin-right:4px;flex-shrink:0"></span>'+
             '<span class="sampler-name-text" title="'+escH(name)+(isChild?' (child of '+escH(S.hierarchy[name])+')':'')+'">'+escH(name)+'</span></div></td>'+
             '<td'+hs('samples')+'>'+fmtN(s.samples||0)+'</td><td'+hs('errors')+'>'+fmtN(s.errors||0)+'</td><td'+hs('errorRate')+' class="'+(er>0?'cell-error':'')+'">'+fmtPct(er)+'</td>'+
@@ -1172,8 +1172,8 @@ function renderSamplerTable(){
         var row=document.querySelector('tr[data-sampler="'+CSS.escape(name)+'"]');if(row)attachDetailRow(name,row);
     });
 }
-function getSlaClass(s){if(!s||!Object.keys(s).length)return'pass';if(Object.values(s).includes('FAIL'))return'fail';if(Object.values(s).includes('WARN'))return'warn';return'pass'}
-function getSlaLabel(s){if(!s||!Object.keys(s).length)return'OK';if(Object.values(s).includes('FAIL'))return'FAIL';if(Object.values(s).includes('WARN'))return'WARN';return'PASS'}
+// A sampler has a status only when an SLA is set. Without one nothing was judged, so the row says nothing.
+function getSlaLabel(s){if(!s||!Object.keys(s).length)return'';if(Object.values(s).includes('FAIL'))return'FAIL';if(Object.values(s).includes('WARN'))return'WARN';return'PASS'}
 function doSort(col){if(S.sortCol===col)S.sortAsc=!S.sortAsc;else{S.sortCol=col;S.sortAsc=true}renderSamplerTable()}
 function toggleSamplerDetail(name){
     if(S.expandedSamplers.has(name)){collapseSamplerDetail(name);return}
