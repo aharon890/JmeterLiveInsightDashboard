@@ -154,7 +154,7 @@ drift had three different totals in three files. Everything else links here.
 
 | Layer | Count | Command |
 |---|---|---|
-| The page's functions in Node (smoke and regression) | 98 tests in 11 files: 36 laws, 10 on the shades of the palettes, 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 2 that the LID suite takes a run's steps from JMeter's calculator (added 2026-12-27), 6 on which sample holds a sub-result (added 2026-12-27), 4 on the Docker tools' port, mounts and image (added 2026-12-27; the one on `run-docker-dashboard.sh` is a TODO that waits for the owner), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
+| The page's functions in Node (smoke and regression) | 100 tests in 12 files: 36 laws, 10 on the shades of the palettes, 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 2 that the LID suite takes a run's steps from JMeter's calculator (added 2026-12-27), 7 on which sample holds a sub-result (added 2026-12-27), 2 on the rates of a run in Statistical mode (added 2026-12-27), 3 on the Docker tools' ports, mounts and image (added 2026-12-27), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
 | Java, fast tier (smoke) | 305 | `mvn test -DexcludedGroups=slow` |
 | Java, full (regression) | 313 across 17 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 30 | `npm run test:smoke` |
@@ -171,7 +171,7 @@ drift had three different totals in three files. Everything else links here.
 | The package, LID suite L90 (on demand, after a release) | 40 checks (LID-L90-001 to -071, numbered by group) in 7 groups: the released jar against GitHub's digest and a build of its tag (9), the licences inside it (4), the README's install on a clean JMeter (12, 14 or more real JMeter runs), `build.sh` from the source archive (3), the README's Docker command (6, 2 runs in a container), GitHub's side and every link (4), the documentation site in headless Chromium (2); each check judged again with its own fact spoiled and the 5 known differences as if repaired (`--self-test <dir>`); added 2026-12-24 | `node scripts/suite/l90-package.mjs` |
 | Versions and systems, LID suite L91 (on demand) | 14 checks (LID-L91-001 to -014) over one cell a version: 8 on a gate cell (`java-<n>`, `installed`), 7 on a `plain-<n>` cell, 3 on a browser cell; each check shown failing on its own planted fault (`--self-test`); added 2026-12-24 | `node scripts/suite/l91-versions.mjs` |
 | Coverage and mutation testing of `engine` and `server` (on demand only, like the perf harness) | JaCoCo's lines and branches per class, and PIT's mutants: killed, survived and not covered, per class; every engine mutant that survives has its reading in the design notes ("Coverage and mutation testing"); added 2026-12-23 | `node scripts/mutation-test.mjs` |
-| **Total automated** | **793** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **795** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged); `StartLineContractTest` (4) added
@@ -785,7 +785,7 @@ If you add tests, update this table and nothing else.
     version named with two jars), F-619 (a port held on ::1), F-620 (one results file for every
     Docker run), F-621 (the BSD texts), F-622 (the site's links). `--jar <file>` judges another
     file, `--judge <dir>` a saved run again. Ports from 49600 (`L90_BASE_PORT`) and 7566, on
-    loopback; the Docker command publishes 7566 on every interface, as written. On Windows the browser
+    loopback; the Docker command of 1.7.0 and older publishes 7566 on every interface. On Windows the browser
     stub and Ctrl-C are skipped and say so.
   - **Versions and systems, family L91** (`scripts/suite/l91-versions.mjs`; mission
     M-LID-COMPATIBILITY-01). On demand: before a release, or when a new Java, JMeter or Playwright is
@@ -1012,7 +1012,11 @@ The server's survivors were scored, not read one by one (the mission read the en
   a bare `docker run` with mounts will break on Windows again.
 - **JMeter's image does not run as root.** On Linux the mounted results folder is
   writable only for its owner, so `docker_run()` starts the container as you
-  (`--user`) on Linux and macOS; a `docker run` by hand needs the same.
+  (`--user`) on Linux and macOS; a `docker run` by hand needs the same. With
+  rootless Docker or Podman your number is another user inside the container: set
+  `DOCKER_RUN_USER=0:0`, whose root is you there (not tried here). Results folders an
+  older run left as root's have to be made yours once:
+  `sudo chown -R "$(id -u):$(id -g)" test-results`.
 - **Quote `-J` arguments in PowerShell.** Unquoted, PowerShell splits
   `-Jlive.dashboard.bind=0.0.0.0` at the first dot and JMeter reads the property
   name as just `live` — the setting is then silently ignored.

@@ -68,6 +68,8 @@ fi
 # docker_run()       — use for any docker command carrying container-side paths.
 #                      Off MSYS a container runs as this user: JMeter's image is not
 #                      root, and Linux would refuse it the mounted results folder.
+#                      DOCKER_RUN_USER names another user: rootless Docker and Podman
+#                      need 0:0, which there is you and not the computer's root.
 # docker_host_path() — convert a host path for -v; no-op off MSYS.
 if [[ "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* || "$(uname -s)" == CYGWIN* ]]; then
     # -m yields D:/path (forward slashes): unambiguous for docker's -v parser,
@@ -77,7 +79,7 @@ if [[ "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* || "$(uname -s)" == CYGW
 else
     docker_host_path() { printf '%s\n' "$1"; }
     docker_run() {
-        if [[ "$1" == run ]]; then shift; set -- run --user "$(id -u):$(id -g)" "$@"; fi
+        if [[ "$1" == run ]]; then shift; set -- run --user "${DOCKER_RUN_USER:-$(id -u):$(id -g)}" "$@"; fi
         docker "$@"
     }
 fi

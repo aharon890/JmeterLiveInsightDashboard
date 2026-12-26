@@ -27,7 +27,7 @@ the executable bit on scripts. Re-run it if a tier reports a script-mode problem
 ```bash
 ./scripts/build.sh                            # build the jar and deploy it to the local JMeter
 ./scripts/build-and-test.sh                   # build, deploy, open the JMeter GUI with a smoke plan
-./scripts/run-docker-dashboard.sh [plan.jmx]  # build, run a plan in Docker, browse localhost:7566
+./scripts/run-docker-dashboard.sh [plan.jmx]  # build, run a plan in Docker, browse localhost:7566 (this computer only)
 ./scripts/run-5min-comparison.sh              # 5-min non-GUI run against the local JMeter
 ```
 
