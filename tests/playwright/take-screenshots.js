@@ -12,6 +12,8 @@ const BASE = process.env.BASE_URL || 'http://localhost:7577';
 //   live          (default) a run still going: every tab, control and the LIVE/EXPLORING badges
 //   ended         started while the run is going: the ENDED badge when it finishes, then
 //                 DISCONNECTED once a non-GUI JMeter exits and takes the server with it
+//   lost          started while the run is going: the header 20 s after JMeter is killed (kill the
+//                 process; after Stop or Shutdown the run has ended first)
 //   transactions  a run of a plan with Transaction Controllers (test-plans/docker-smoke-test.jmx)
 const SET = process.env.SHOTS || 'live';
 
@@ -176,11 +178,15 @@ async function liveSet(page) {
     await crop(page, page.locator('#liveIndicator'), 'state-ended.png', 4);
     await label('DISCONNECTED', 120000);
     await crop(page, page.locator('#liveIndicator'), 'state-disconnected.png', 4);
+  } else if (SET === 'lost') {
+    await page.waitForFunction(() => document.getElementById('testStatus').textContent.startsWith('Connection lost, '), null, { timeout: 0 });
+    await page.waitForTimeout(20000);
+    await crop(page, page.locator('.report-header'), 'header-connection-lost.png', 0);
   } else if (SET === 'transactions') {
     await tab(page, 'samplers');
     await crop(page, page.locator('#samplerTable'), 'samplers-transactions.png');
   } else {
-    throw new Error(`SHOTS=${SET}: expected live, ended or transactions`);
+    throw new Error(`SHOTS=${SET}: expected live, ended, lost or transactions`);
   }
 
   await browser.close();
