@@ -10,6 +10,9 @@
 // since CSV flattens them; the LIVE Aggregate Report only ever receives
 // top-level results, so transaction children never reach it. The child regex
 // names the sub-result labels so the second view can be rebuilt from the file.
+//
+// "steps" says which rows the live view left out: the regex, and the labels it found.
+// The LID suite reads the labels there, so one program alone reads the pattern.
 import groovy.json.JsonOutput
 import org.apache.jmeter.reporters.ResultCollector
 import org.apache.jmeter.samplers.SampleResult
@@ -29,13 +32,15 @@ def child = args.length > 1 ? java.util.regex.Pattern.compile(args[1]) : null
 def views = [file: [rows: new TreeMap<String, SamplingStatCalculator>(), total: new SamplingStatCalculator('TOTAL')],
              live: [rows: new TreeMap<String, SamplingStatCalculator>(), total: new SamplingStatCalculator('TOTAL')]]
 
+def steps = new TreeSet<String>()
 def add = { view, SampleResult r ->
     view.rows.computeIfAbsent(r.sampleLabel) { new SamplingStatCalculator(it) }.addSample(r)
     view.total.addSample(r)
 }
 def vis = [add: { SampleResult r ->
                add(views.file, r)
-               if (child == null || !child.matcher(r.sampleLabel).find()) add(views.live, r)
+               if (child != null && child.matcher(r.sampleLabel).find()) steps << r.sampleLabel
+               else add(views.live, r)
            },
            isStats: { -> true }] as Visualizer
 CSVSaveService.processSamples(jtl, vis, new ResultCollector())
@@ -62,4 +67,5 @@ def result = [:]
 views.each { name, v ->
     result[name] = [total: row(v.total), samplers: v.rows.collectEntries { k, c -> [k, row(c)] }]
 }
+result.steps = [pattern: child == null ? '' : args[1], labels: steps as List]
 println JsonOutput.toJson(result)

@@ -153,7 +153,7 @@ drift had three different totals in three files. Everything else links here.
 
 | Layer | Count | Command |
 |---|---|---|
-| The page's functions in Node (smoke and regression) | 86 tests in 8 files: 36 laws, 10 on the shades of the palettes, 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
+| The page's functions in Node (smoke and regression) | 88 tests in 9 files: 36 laws, 10 on the shades of the palettes, 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 2 that the LID suite takes a run's steps from JMeter's calculator (added 2026-12-27), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
 | Java, fast tier (smoke) | 303 | `mvn test -DexcludedGroups=slow` |
 | Java, full (regression) | 311 across 16 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 30 | `npm run test:smoke` |
@@ -413,7 +413,9 @@ If you add tests, update this table and nothing else.
       `test-results/docker/lid-suite/results.jsonl`. The suite reads any run's
       folder: `results.jtl`, `sse.ndjson` and `jmeter-aggregate.json` (or
       `JMETER_HOME`, and it runs JMeter's calculator itself); `--children` names a
-      plan's transaction steps.
+      plan's transaction steps. JMeter's calculator alone reads that pattern and lists
+      the labels it found; a `jmeter-aggregate.json` made with another pattern is
+      refused (exit 2).
   - **D18** gives the suite the same recording with one slot moved by one interval
     and the final count raised by one: L1 and L2 must both fail it.
   - **D19** runs the suite's family L3 (`scripts/suite/l3-display.mjs`): what the page

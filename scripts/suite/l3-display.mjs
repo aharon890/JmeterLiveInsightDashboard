@@ -317,7 +317,7 @@ function readPage() {
 
 // --- the run ------------------------------------------------------------------------------------------
 export async function runL3(ctx) {
-  const { root, runDir, aggFile, add, rel, jtl, child, statesDir, faults, outDir, scope } = ctx;
+  const { root, runDir, aggFile, add, rel, jtl, statesDir, faults, outDir, scope } = ctx;
   const require = createRequire(path.join(root, 'tests', 'playwright', 'package.json'));
   const { chromium } = require('playwright');
   const { startServer } = require(path.join(root, 'tests', 'playwright', 'setup', 'test-server.js'));

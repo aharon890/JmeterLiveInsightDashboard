@@ -23,7 +23,9 @@
 // --children names the transaction steps: the sub-result labels of a Transaction Controller that
 // generates a parent sample (the gate's plan: '^TX step '). JMeter's live view and the dashboard's
 // TOTAL count such a transaction once; the JTL writes its steps as rows of their own. The default,
-// LID_SUITE_CHILDREN or none, suits a plan without such transactions.
+// LID_SUITE_CHILDREN or none, suits a plan without such transactions. The pattern goes to JMeter's calculator, which
+// lists the labels it found (jmeter-aggregate.json, "steps"); the suite takes those and reads no pattern itself. A
+// jmeter-aggregate.json made with another pattern, or with none, is refused: the two would not mean the same steps.
 //
 // L1, final numbers: the final update (testRunning false) and the catch-up a tab opened after the
 // run gets, TOTAL and every sampler row, against JMeter's calculator: TOTAL against its live view,
@@ -132,7 +134,6 @@ const pageFaults = opt('--page-fault', null) ? opt('--page-fault').split(',').ma
 for (const pf of pageFaults) if (!PAGE_FAULTS[pf]) { console.error(`lid suite: no planted fault named ${pf}; known: ${Object.keys(PAGE_FAULTS).join(', ')}`); process.exit(2); }
 const childArg = opt('--children', process.env.LID_SUITE_CHILDREN || '');
 const engines = opt('--engines', null) ? opt('--engines').split(',').map((x) => x.trim()).filter(Boolean) : null;
-const child = childArg ? new RegExp(childArg) : null;
 const outDir = opt('--out', path.join(runDir || '.', mutant ? 'lid-suite-mutant' : pageFaults.length || recordingFaultArg ? 'lid-suite-fault' : 'lid-suite'));
 const scope = opt('--scope', runDir ? path.basename(path.resolve(runDir)) : 'the hand-made states')
   + (mutant && (l12 || l5 || l6) ? ' (mutant: ' + [l12 ? 'one slot shifted, one count changed' : null, l5 ? 'two verdicts and the Apdex changed' : null,
@@ -316,6 +317,24 @@ function parseCsv(text) {
   if (f !== '' || row.length) { row.push(f); out.push(row); }
   return out;
 }
+
+// JMeter's calculator over the run: its numbers, and the labels of the transaction steps (--children).
+let calculatorSaid = '';
+if (runDir && !fs.existsSync(aggFile) && process.env.JMETER_HOME) {
+  const home = process.env.JMETER_HOME; const sep = process.platform === 'win32' ? ';' : ':';
+  const r = spawnSync('java', ['-cp', `${home}/lib/*${sep}${home}/lib/ext/*`, 'groovy.ui.GroovyMain',
+    path.join(HERE, '..', 'perf', 'jmeter-aggregate.groovy'), jtlFile, ...(childArg ? [childArg] : [])], { encoding: 'utf8', env: { ...process.env, JMETER_HOME: home } });
+  if (r.status === 0 && r.stdout.trim()) fs.writeFileSync(aggFile, r.stdout);
+  else { calculatorSaid = (r.stderr || r.error || '').toString().split('\n').slice(0, 3).join(' | '); console.error('lid suite: JMeter\'s calculator failed: ' + calculatorSaid); }
+}
+let agg = null;
+try { agg = JSON.parse(fs.readFileSync(aggFile, 'utf8')); } catch { agg = null; }
+if (runDir && childArg && !agg) unusable(`--children '${childArg}': no readable ${path.basename(aggFile)} to name the steps${calculatorSaid ? ` (JMeter's calculator: ${calculatorSaid})` : ' (set JMETER_HOME and the suite makes it)'}`);
+if (agg && (agg.steps?.pattern ?? '') !== childArg) {
+  unusable(`${path.basename(aggFile)} was made with ${agg.steps?.pattern ? `the steps '${agg.steps.pattern}'` : 'no steps named (or by an older calculator)'}, --children is ${childArg ? `'${childArg}'` : 'not given'}: give both the same, or remove the file and set JMETER_HOME`);
+}
+const stepLabels = new Set(agg?.steps?.labels ?? []);
+
 const csv = runDir ? parseCsv(fs.readFileSync(jtlFile, 'utf8')) : [];
 const head = csv.shift() || [];
 const col = (name) => head.indexOf(name);
@@ -331,7 +350,7 @@ for (const r of csv) {
   const allT = num(r, 'allThreads'); const grpT = num(r, 'grpThreads');
   const row = { label, ts, elapsed, end: ts + elapsed + num(r, 'IdleTime'), success: r[col('success')] === 'true',
     bytes: num(r, 'bytes'), sent: num(r, 'sentBytes'), latency: num(r, 'Latency'), connect: num(r, 'Connect'),
-    threads: allT > 0 ? allT : grpT, thread: col('threadName') >= 0 ? r[col('threadName')] : '', top: !(child && child.test(label)),
+    threads: allT > 0 ? allT : grpT, thread: col('threadName') >= 0 ? r[col('threadName')] : '', top: !stepLabels.has(label),
     code: col('responseCode') >= 0 ? r[col('responseCode')] : '', message: col('responseMessage') >= 0 ? r[col('responseMessage')] : '',
     url: col('URL') >= 0 ? r[col('URL')] : '', failureMessage: col('failureMessage') >= 0 ? r[col('failureMessage')] : '', i: rows.length };
   if (row.top) { row.at = row.end; lastTop.set(row.thread, row); groupOf.set(row.thread, [row]); } else {
@@ -384,21 +403,11 @@ const interval = liveBuckets.find((e) => e.interval)?.interval || 2000;
 // build time (M-LID-CALCULATIONS-03, run-replay-b). The upper bounds allow that much and a little more.
 const CLOCK_MS = 20;
 
-if (runDir && !fs.existsSync(aggFile) && process.env.JMETER_HOME) {
-  const home = process.env.JMETER_HOME; const sep = process.platform === 'win32' ? ';' : ':';
-  const r = spawnSync('java', ['-cp', `${home}/lib/*${sep}${home}/lib/ext/*`, 'groovy.ui.GroovyMain',
-    path.join(HERE, '..', 'perf', 'jmeter-aggregate.groovy'), jtlFile, ...(childArg ? [childArg] : [])], { encoding: 'utf8', env: { ...process.env, JMETER_HOME: home } });
-  if (r.status === 0 && r.stdout.trim()) fs.writeFileSync(aggFile, r.stdout);
-  else console.error('lid suite: JMeter\'s calculator failed: ' + (r.stderr || r.error || '').toString().split('\n').slice(0, 3).join(' | '));
-}
-let agg = null;
-try { agg = JSON.parse(fs.readFileSync(aggFile, 'utf8')); } catch { agg = null; }
-
 // --- L3: what the page prints ------------------------------------------------------------------
 if (families.has('L3')) {
   const root = path.join(HERE, '..', '..');
   try {
-    await runL3({ root, runDir, aggFile, add, rel, jtl: runDir ? rows : null, child, statesDir, faults: pageFaults, outDir, scope });
+    await runL3({ root, runDir, aggFile, add, rel, jtl: runDir ? rows : null, statesDir, faults: pageFaults, outDir, scope });
   } catch (e) {
     add({ checkId: 'LID-L3-061', where: `${scope}: the browser run`, expected: 'L3 ran to its end', actual: String(e && e.stack || e).split('\n').slice(0, 3).join(' | '),
       status: 'checker-error', oracle: '', note: 'L3 stopped part way: tests/playwright needs npm ci, and Chromium npx playwright install chromium' });
@@ -418,7 +427,7 @@ if (l5) {
 // --- L6: the errors --------------------------------------------------------------------------
 if (l6) {
   try {
-    runL6({ rows, events, agg, add, rel, sseFile, interval, clockMs: CLOCK_MS, limit: errorLimit, child, mutant, require: argv.includes('--l6-require'),
+    runL6({ rows, events, agg, add, rel, sseFile, interval, clockMs: CLOCK_MS, limit: errorLimit, mutant, require: argv.includes('--l6-require'),
       reportDir: opt('--report', path.join(runDir, 'jmeter-report')), dashFinal: path.join(runDir, 'dashboard-final.json') });
   } catch (e) {
     add({ checkId: 'LID-L6-018', where: `${scope}: family L6`, expected: 'L6 ran to its end', actual: String(e && e.stack || e).split('\n').slice(0, 3).join(' | '),
