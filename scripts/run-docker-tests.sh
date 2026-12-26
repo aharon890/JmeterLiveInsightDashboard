@@ -381,7 +381,7 @@ fi
 # At 6s/10s/30s/1m the Timeline plots one point per clock period [kG, (k+1)G), which is how
 # JMeter's own over-time graphs define a point. JMeter's calculator computes every period
 # from this run's JTL inside the image (jmeter-buckets.groovy); chart-vs-jmeter.mjs loads the
-# real index.html with the run's final catch-up and compares every plotted point: Mean, Max,
+# real index.html with the run's final catch-up and compares every plotted point: Average, Max,
 # throughput and error % for each sampler and the total, and P95 at 1m. Points used to be
 # groups counted from the window's start, which match a JMeter period only by chance.
 # Needs Node and the Playwright install in tests/playwright, as the WEB layer does.
@@ -481,7 +481,7 @@ fi
 
 # --- D20: L3 catches a wrong page ---
 # The same reads of a page with two planted faults (l3-display.mjs GATE_FAULTS: the Max
-# Threads card shows the active threads, the Mean cells are rounded instead of cut): L3
+# Threads card shows the active threads, the Average cells are rounded instead of cut): L3
 # must fail on each, or D19's PASS would say nothing. scripts/suite/l3-display.mjs holds
 # 29 such faults for a red proof run by hand (--page-fault).
 if [[ ! -s "$DASH_FINAL" || ! -s "$DOCKER_RESULTS/jmeter-aggregate.json" ]]; then

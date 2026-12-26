@@ -33,7 +33,7 @@ export const L3_DEF = {
   [id(3)]: 'card Error Rate is red exactly when the error rate is above 0',
   [id(4)]: "card Duration = HH:MM:SS of JMeter's first-start-to-last-end span",
   [id(5)]: 'card Max Threads = the highest thread count of the results file, grouped',
-  [id(6)]: "card Avg Response Time = JMeter's mean, cut to whole ms, in ms, s or min",
+  [id(6)]: "card Average Response Time = JMeter's mean, cut to whole ms, in ms, s or min",
   [id(7)]: "card P95 = JMeter's 95th percentile, in ms, s or min",
   [id(8)]: "card Throughput = JMeter's throughput, in the words of its Aggregate Report",
   [id(9)]: "card Total Errors = JMeter's error count, grouped",
@@ -45,15 +45,15 @@ export const L3_DEF = {
   [id(15)]: 'Apdex badge tooltip names both thresholds',
   [id(16)]: 'Samplers table rows: Σ Total first, then every label once',
   // the Median column's cells have a number of their own (43): it came later, and a check keeps its number
-  ...Object.fromEntries(['Samples', 'Errors', 'Error %', 'Mean (ms)', 'P90 (ms)', 'P95 (ms)', 'P99 (ms)', 'Min (ms)',
-    'Max (ms)', 'Throughput', 'Recv KB/s', 'Sent KB/s'].flatMap((c, i) => [
+  ...Object.fromEntries(['# Samples', 'Errors', 'Error %', 'Average (ms)', '90% Line (ms)', '95% Line (ms)', '99% Line (ms)', 'Min (ms)',
+    'Max (ms)', 'Throughput', 'Received KB/sec', 'Sent KB/sec'].flatMap((c, i) => [
     [id(17 + i), `Σ Total row ${c} = JMeter's TOTAL in the documented format`],
     [id(29 + i), `sampler row ${c} = JMeter's row in the documented format`]])),
   [id(41)]: 'Error % cell is red exactly when above 0',
   [id(42)]: 'Samplers table columns: the 14 documented columns in order',
   [id(43)]: "Σ Total and sampler rows, Median (ms) = JMeter's median in the documented format",
   [id(44)]: "throughput in JMeter's units: per second, per minute below 1/s, per hour below 1/min",
-  [id(45)]: 'row SLA badge = OK without a threshold, else the worst status by the documented rule',
+  [id(45)]: 'row SLA badge = none without a threshold, else the worst status by the documented rule',
   [id(46)]: "row colour square = the palette's colour at the sampler's place, as its pill's dot",
   [id(47)]: 'a transaction step is indented with "(child of <parent>)", other rows are not',
   [id(48)]: 'Hide Children hides exactly the step rows; Show Children brings them back',
@@ -132,8 +132,8 @@ function pctTexts(want, fmt) {
   return [...out];
 }
 
-const COLS = ['Samples', 'Errors', 'Error %', 'Mean (ms)', 'Median (ms)', 'P90 (ms)', 'P95 (ms)', 'P99 (ms)', 'Min (ms)', 'Max (ms)',
-  'Throughput', 'Recv KB/s', 'Sent KB/s'];
+const COLS = ['# Samples', 'Errors', 'Error %', 'Average (ms)', 'Median (ms)', '90% Line (ms)', '95% Line (ms)', '99% Line (ms)', 'Min (ms)', 'Max (ms)',
+  'Throughput', 'Received KB/sec', 'Sent KB/sec'];
 const COL_KEYS = ['samples', 'errors', 'errorPct', 'mean', 'median', 'p90', 'p95', 'p99', 'min', 'max', 'throughput', 'receivedKBs', 'sentKBs'];
 const MEDIAN = COL_KEYS.indexOf('median'); const RATE = COL_KEYS.indexOf('throughput');
 // the check of column i in a row whose checks begin at base: 17 (Σ Total) or 29 (a sampler); the median's is 43
@@ -235,7 +235,7 @@ function wireCatchup(cu) {
 // Each: what it breaks, the page's text and its replacement (each must occur once), and the checks
 // that should catch it. Caught means a failed line of one of those checks that is not a known difference.
 export const PAGE_FAULTS = {
-  'mean-cell-rounded': ['the Mean (ms) cells rounded, not cut', [["function fmtCellMs(n){return NF_INT.format(Math.trunc(n||0))}", "function fmtCellMs(n){return NF_INT.format(Math.round(n||0))}"]], [20, 32]],
+  'mean-cell-rounded': ['the Average (ms) cells rounded, not cut', [["function fmtCellMs(n){return NF_INT.format(Math.trunc(n||0))}", "function fmtCellMs(n){return NF_INT.format(Math.round(n||0))}"]], [20, 32]],
   'p95-card-shows-p90': ['the P95 card shows P90', [["setText('valP95',fmtMs(cum.p95));", "setText('valP95',fmtMs(cum.p90));"]], [7]],
   'error-rate-one-decimal': ['error % with one decimal', [["function fmtPct(n){if(n==null||isNaN(n))return'0%';return n.toFixed(2)+'%'}", "function fmtPct(n){if(n==null||isNaN(n))return'0%';return n.toFixed(1)+'%'}"]], [2, 19, 31]],
   'p90-p95-cells-swapped': ['the rows\' P90 and P95 cells swapped', [["'>'+fmtCellMs(s.p90)+'</td><td'+hs('p95')+'>'+fmtCellMs(s.p95)", "'>'+fmtCellMs(s.p95)+'</td><td'+hs('p95')+'>'+fmtCellMs(s.p90)"]], [33, 34]],
@@ -259,7 +259,7 @@ export const PAGE_FAULTS = {
   'hidden-columns-not-restored': ['the hidden columns not loaded after a reload', [["if(hc)S.hiddenCols=JSON.parse(hc)", "if(false)S.hiddenCols=JSON.parse(hc)"]], [51]],
   'message-cut-at-50': ['the error message cut at 50 characters', [["escH((e.responseMessage||'').substring(0,60))", "escH((e.responseMessage||'').substring(0,50))"]], [57]],
   'column-hide-not-applied': ['a hidden column\'s cells stay shown', [["return hc[k]?' style=\"display:none\"':''", "return ''"]], [51]],
-  'avg-card-not-cut': ['the Avg Response Time card rounded, not cut', [["setText('valAvgRT',fmtMs(Math.trunc(cum.avgResponseTime||0)));", "setText('valAvgRT',fmtMs(cum.avgResponseTime||0));"]], [6]],
+  'avg-card-not-cut': ['the Average Response Time card rounded, not cut', [["setText('valAvgRT',fmtMs(Math.trunc(cum.avgResponseTime||0)));", "setText('valAvgRT',fmtMs(cum.avgResponseTime||0));"]], [6]],
   'throughput-card-no-unit': ['the Throughput card without its unit', [["setText('valThroughput',fmtRate(cum.overallThroughput));", "setText('valThroughput',fmtRate(cum.overallThroughput).split('/')[0]);"]], [8]],
   'median-cells-show-the-mean': ['the rows\' Median cells show the mean', [["'>'+fmtCellMs(s.p50)+'</td>", "'>'+fmtCellMs(s.avgResponseTime)+'</td>"]], [43]],
   'rate-always-per-second': ['a rate under one a second stays per second', [["if(n<1){n*=60;u='min'}if(n<1){n*=60;u='hour'}", '']], [26, 38, 44]],
@@ -376,7 +376,7 @@ export async function runL3(ctx) {
     chk(3, `${where}: card Error Rate red`, num(T.errorPct) > 0 ? 'red' : 'not red', p.cardErrorRed ? 'red' : 'not red', p.cardErrorRed === (num(T.errorPct) > 0), src, { evidence });
     card(4, 'valDuration', 'Duration', [FMT.dur(o.durationMs)]);
     card(5, 'valThreads', 'Max Threads', [FMT.count(o.maxThreads)]);
-    card(6, 'valAvgRT', 'Avg Response Time', [FMT.short(Math.trunc(num(T.mean)))]);
+    card(6, 'valAvgRT', 'Average Response Time', [FMT.short(Math.trunc(num(T.mean)))]);
     card(7, 'valP95', 'P95', pctTexts(T.p95, FMT.short));
     card(8, 'valThroughput', 'Throughput', [FMT.rate(T.throughput)]);
     card(9, 'valTotalErrors', 'Total Errors', [FMT.count(T.errors)]);

@@ -82,7 +82,7 @@ if (plants.length && !judgeDir) { console.error('l4 snapshot: --plant needs --ju
 
 // --- the data sets -----------------------------------------------------------------------------
 const METRICS = ['avgResponseTime', 'p50', 'p90', 'p95', 'p99', 'maxResponseTime'];
-const METRIC_NAME = { avgResponseTime: 'Mean', p50: 'P50', p90: 'P90', p95: 'P95', p99: 'P99', maxResponseTime: 'Max' };
+const METRIC_NAME = { avgResponseTime: 'Average', p50: 'P50', p90: 'P90', p95: 'P95', p99: 'P99', maxResponseTime: 'Max' };
 const TOTAL = 'Σ Total';
 // A page state: the metric, Σ Total, the samplers shown (null: all; else their names' indexes in knownSamplers),
 // Clock or Elapsed, palette, line width (1 to 3), granularity (data-gran), the tab open at export.
@@ -653,7 +653,7 @@ function compareChart(W, ev, chartKey, p, s, ctx, metric) {
   const totalDiff = !onlyTotal ? null : pn.includes(TOTAL) && !sn.includes(TOTAL) ? 'missing' : !pn.includes(TOTAL) && sn.includes(TOTAL) ? 'extra' : null;
   const T = (more) => ({ evidence: ev, _tags: { cid, totalDiff, ...more } });
   // C-0183: the response time axis named after the metric; ms labels with extra steps between the page's whole ms
-  const yNameMetric = (cid === 'summaryRTChart' || cid === 'responseTimeChart') && p.yAxes[0] && p.yAxes[0].name === 'Response Time (ms)' && s.yAxes[0] && /^(Mean|P50|P90|P95|P99|Max) \(ms\)$/.test(s.yAxes[0].name);
+  const yNameMetric = (cid === 'summaryRTChart' || cid === 'responseTimeChart') && p.yAxes[0] && p.yAxes[0].name === 'Response Time (ms)' && s.yAxes[0] && /^(Average|P50|P90|P95|P99|Max) \(ms\)$/.test(s.yAxes[0].name);
   const fracMs = p.yAxes.length === s.yAxes.length && p.yAxes.some((a, i) => !same(a.labels, s.yAxes[i].labels)) && p.yAxes.every((a, i) => {
     const sl = s.yAxes[i].labels; const extra = sl.filter((x) => !a.labels.includes(x));
     return a.labels.every((x) => sl.includes(x)) && extra.every((x) => /^\d+\.\d+ms$/.test(x));

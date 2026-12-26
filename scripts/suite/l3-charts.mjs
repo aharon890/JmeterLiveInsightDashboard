@@ -16,7 +16,7 @@
 //   - tab A2, opened in the middle of the run, on the Summary tab: the same record, after a catch-up;
 //   - after the run's end, tab A again and tab B (a new tab, in a second time zone): every chart of both
 //     tabs at every granularity (2s, 6s, 10s, 30s, 1m, Auto) and, for the two response time charts, every
-//     metric (Mean, P50, P90, P95, P99, Max), in Clock and in Elapsed: each series' points, its style, the
+//     metric (Average, P50, P90, P95, P99, Max), in Clock and in Elapsed: each series' points, its style, the
 //     SLA lines and whether they are drawn inside the chart, the X and Y axis labels as ECharts lays them
 //     out, the legend's drawn texts, and the tooltip at three points of every view; then the SLA line with
 //     the first line hidden by its legend entry.
@@ -185,7 +185,7 @@ export const PAGE_FAULTS = {
 
 // --- JMeter's numbers: what each series must draw -----------------------------------------------------
 const METRICS = ['avgResponseTime', 'p50', 'p90', 'p95', 'p99', 'maxResponseTime'];
-const METRIC_NAME = { avgResponseTime: 'Mean', p50: 'P50', p90: 'P90', p95: 'P95', p99: 'P99', maxResponseTime: 'Max' };
+const METRIC_NAME = { avgResponseTime: 'Average', p50: 'P50', p90: 'P90', p95: 'P95', p99: 'P99', maxResponseTime: 'Max' };
 const FIELD = { avgResponseTime: 'mean', p50: 'p50', p90: 'p90', p95: 'p95', p99: 'p99', maxResponseTime: 'max' };
 const PCT = new Set(['p50', 'p90', 'p95', 'p99']);
 const GRANS = [{ g: 1, label: '2s' }, { g: 3, label: '6s' }, { g: 5, label: '10s' }, { g: 15, label: '30s' }, { g: 30, label: '1m' }, { g: 0, label: 'Auto' }];
