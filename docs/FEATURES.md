@@ -435,7 +435,8 @@ The selection persists in localStorage.
 ## Test Controls
 
 The footer has two control buttons. Both require a confirmation dialog, and both
-requests carry a per-server token so a foreign page cannot trigger them.
+requests carry a per-server token so a foreign page cannot trigger them. No other
+page can show the dashboard inside itself either: the browser refuses such a frame.
 
 ### Stop Test
 Sends a graceful stop request (`POST /api/stop`): currently running samplers

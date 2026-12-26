@@ -26,6 +26,8 @@ the system under test. In scope:
 - script injection through that content, in the live page or in an exported snapshot;
 - another website, open in the same browser, reading or stopping a run whose dashboard is bound
   to `localhost` (the default);
+- another page showing the dashboard inside itself, on any bind: the dashboard tells the browser to
+  refuse every frame, so that nobody can be led to press Stop Test in a hidden one;
 - a dashboard started with `live.dashboard.access.token` answering a request that does not
   carry the access link's token, on any bind.
 

@@ -17,17 +17,19 @@
 //     with the page's token (HTTP/1.0, no Host) and shutting JMeter down with it: those two answers are the
 //     controls of the refusals.
 //   - link: access.token=generate. Every path without the link and with a wrong one; the link's answer (redirect,
-//     cookie, referrer policy); a stop with the link only, then with the link and the stop token.
+//     cookie, referrer policy); the dashboard in a frame of a page with the same host name (localhost, another port),
+//     in a browser that opened the link; a stop with the link only, then with the link and the stop token.
 //   - frame: another site's page (127.0.0.1, another port) with the dashboard in a frame: the answer's framing
-//     headers, the page in the frame, Stop Test pressed in it and confirmed. The same page also frames the dashboard
-//     through a proxy of this script that adds X-Frame-Options and frame-ancestors, the state a fix would bring.
+//     headers, the page in the frame, Stop Test pressed in it and confirmed.
+//   In both cases the same page then frames the dashboard through a proxy of this script that takes the framing
+//   headers off, the control: there the dashboard shows, and Stop Test ends the run.
 // Every check that can names its control: another observation of the same case (the same request with the right
 // token or the right Host, the page with a planted fault: a tooltip formatter or table cells without escaping, a
-// local server that answers with Access-Control-Allow-Origin) on which the same check must FAIL (else it is a checker
-// error). A check whose failure is a candidate names it (`known`): it still counts as failed, the exit code leaves it
+// local server that answers with Access-Control-Allow-Origin, the dashboard without its framing headers) on which the
+// same check must FAIL (else it is a checker error). A check whose failure is a candidate names it (`known`): it still counts as failed, the exit code leaves it
 // out, and it fails without `known` the day the difference is gone. --fault no-effect judges every check on its
 // control (each must fail); --fault known-gone judges every known check on the state its fix would bring (the cells
-// guarded by OWASP's rule, the frame through the proxy) and each must fail. --data-set 2 plays other markup, other
+// guarded by OWASP's rule) and each must fail. --data-set 2 plays other markup, other
 // formulas and another pace.
 //
 // No browser window opens; no secret is written: the stop token and the access link are kept in memory only, and
@@ -150,6 +152,7 @@ const tableCheck = (a, d) => { const rows = (a && a.tableRows) || []; const msg 
 const tipCheck = (read, which, typed) => { const t = read && read[which]; if (!t) return r('read', 'no reading', false);
   const named = (t.names || []).includes(typed); const tip = (t.tips || []).find((x) => x.text && x.text.includes(typed));
   return r({ named: 'as typed', tooltip: 'as text', markerElements: 0 }, { named: named ? 'as typed' : t.names, tooltip: tip ? 'as text' : (t.tips || []).map((x) => x.text), markerElements: tip ? tip.markerElements : null }, named && !!tip && tip.markerElements === 0); };
+const framedCheck = (a) => r('refused', a ? (a.framed ? `shown, Stop Test ${a.stopVisible ? 'visible' : 'not visible'}` : 'refused') : null);
 
 // --- the checks -------------------------------------------------------------------------------
 // Each: its id (written here, never renumbered), the map row, the case, what is checked, the rule, f(o, d) ->
@@ -218,16 +221,16 @@ const CHECKS = [
     pick: (o) => (o.csv || {})[key], gone: (o) => { const c = (o.csv || {})[key]; return c ? { ...c, text: guarded(c.text) } : c; },
     f: (a) => { if (!a || !a.text) return r('a file', a ? `no file: ${a.error}` : null, false); const hits = formulaCells(a.text); return r('none unguarded', hits.length ? `${hits.length} unguarded: ${[...new Set(hits)].join('; ')}` : 'none unguarded'); } })),
   // --- framing (LID-S-025, S-085) ------------------------------------------------------------------
-  { id: 'LID-L10-022', row: 'LID-S-025', case: 'frame', known: 'C-0378', what: "the page's answer (GET /) carries X-Frame-Options DENY or SAMEORIGIN, or Content-Security-Policy frame-ancestors", rule: `${DOC.frame}; ${DOC.todo} (framing)`,
-    pick: (o) => o.direct, gone: (o) => o.proxied,
-    f: (a) => { const h = (a && a.headers) || {}; const ok = /^(deny|sameorigin)$/i.test(h.xfo || '') || /frame-ancestors/i.test(h.csp || '');
-      return r('X-Frame-Options or frame-ancestors', ok ? 'X-Frame-Options or frame-ancestors' : { xFrameOptions: h.xfo || null, contentSecurityPolicy: h.csp || null }); } },
-  { id: 'LID-L10-023', row: 'LID-S-025', case: 'frame', known: 'C-0378', what: "the dashboard in a frame of another site's page (http://127.0.0.1:<another port>): refused, no Stop Test in the frame", rule: `${DOC.frame}; ${DOC.sec} (another website stopping a run bound to localhost)`,
-    pick: (o) => o.direct, gone: (o) => o.proxied,
-    f: (a) => r('refused', a ? (a.framed ? `shown, Stop Test ${a.stopVisible ? 'visible' : 'not visible'}` : 'refused') : null) },
-  { id: 'LID-L10-024', row: 'LID-S-085', case: 'frame', known: 'C-0378', what: "Stop Test pressed in that frame and its confirm box accepted: no stop reaches JMeter, the run goes on (testRunning true 5 s later)", rule: `${DOC.frame}; ${DOC.sec}`,
-    pick: (o) => o.direct, gone: (o) => o.proxied,
+  { id: 'LID-L10-022', row: 'LID-S-025', case: 'frame', what: "the page's answer (GET /) carries X-Frame-Options DENY and Content-Security-Policy frame-ancestors 'none'", rule: `${DOC.frame}; ${DOC.sec}`,
+    pick: (o) => o.direct, control: (o) => o.unguarded,
+    f: (a) => { const h = (a && a.headers) || {}; return r({ xFrameOptions: 'DENY', contentSecurityPolicy: "frame-ancestors 'none'" }, { xFrameOptions: h.xfo || null, contentSecurityPolicy: h.csp || null }); } },
+  { id: 'LID-L10-023', row: 'LID-S-025', case: 'frame', what: "the dashboard in a frame of another site's page (http://127.0.0.1:<another port>): refused, no Stop Test in the frame", rule: `${DOC.frame}; ${DOC.sec} (another website stopping a run bound to localhost)`,
+    pick: (o) => o.direct, control: (o) => o.unguarded, f: framedCheck },
+  { id: 'LID-L10-024', row: 'LID-S-085', case: 'frame', what: "Stop Test pressed in that frame and its confirm box accepted: no stop reaches JMeter, the run goes on (testRunning true 5 s later)", rule: `${DOC.frame}; ${DOC.sec}`,
+    pick: (o) => o.direct, control: (o) => o.unguarded,
     f: (a) => r({ runningAfter: true }, a ? { runningAfter: a.runningAfter, dialogs: a.dialogs } : null, !!a && a.runningAfter === true) },
+  { id: 'LID-L10-025', row: 'LID-S-024', case: 'link', what: "a dashboard with an access link, in a frame of a page with the same host name (http://localhost:<another port>), in a browser that opened the link: refused (that frame carries the link's cookie, so the link does not keep it out)", rule: `${DOC.frame}; ${DOC.sec}`,
+    pick: (o) => o.direct, control: (o) => o.unguarded, f: framedCheck },
 ];
 const L10_DEF = {};
 CHECKS.forEach((c) => {
@@ -399,6 +402,51 @@ async function download(page, click, to) {
 }
 const ready = (page) => page.waitForFunction(() => window.S && S.samplerStats && Object.keys(S.samplerStats).length >= 8 && S.recentErrors && S.recentErrors.length > 5, null, { timeout: 60000 });
 
+// --- running: another page with the dashboard in a frame -----------------------------------------------
+// The page is http://<siteHost>:<port>/. It frames the dashboard as it answers (o.direct), then through a proxy of this
+// script that takes the two framing headers off (o.unguarded): the control, which must show the dashboard, or a browser
+// that shows nothing would pass. `link` is opened first in the same browser, as its holder does. `press`: Stop Test in
+// the frame, then OK. Where the frame shows the page that ends the run, so the control comes last.
+async function framing(o, x, siteHost, j, { press = false, cookie = {}, link = null }) {
+  const P = x.P; const F = x.P + 11; const X = x.P + 12;
+  // Only the dashboard's own paths go through, each as written here (never the request's text).
+  const PROXIED = ['/', '/echarts.min.js', '/api/events', '/api/status', '/api/config', '/api/history', '/api/stop'];
+  const proxy = http.createServer((q, s) => {
+    const asked = String(q.url || '/').split('?')[0]; const to = PROXIED.find((p) => p === asked) || '/';
+    const up = http.request({ host: '127.0.0.1', port: P, path: to, method: q.method === 'POST' ? 'POST' : 'GET', headers: { ...q.headers, host: `localhost:${P}` } }, (u) => {
+      const h = { ...u.headers }; delete h['x-frame-options']; delete h['content-security-policy']; s.writeHead(u.statusCode, h); u.pipe(s); });
+    up.on('error', () => { try { s.writeHead(502); s.end(); } catch { /* closed */ } }); q.pipe(up);
+  });
+  let target = '';
+  const site = http.createServer((q, s) => { s.writeHead(200, { 'Content-Type': 'text/html' }); s.end(`<!doctype html><title>Another page</title><h1>Another page with the dashboard in a frame</h1><iframe id="f" src="${target}" width="1360" height="860"></iframe>`); });
+  await new Promise((res) => proxy.listen(X, '127.0.0.1', res)); await new Promise((res) => site.listen(F, '127.0.0.1', res));
+  const b = await browser();
+  const one = async (label, port) => {
+    target = `http://localhost:${port}/`;
+    const head = await request('127.0.0.1', port, '/', { headers: { Host: `localhost:${port}`, ...cookie } });
+    const ctx = await b.newContext({ viewport: { width: 1400, height: 1000 } });
+    const res = { via: label, status: head ? head.status : null, headers: head ? { xfo: head.headers['x-frame-options'] || null, csp: head.headers['content-security-policy'] || null } : null, dialogs: [] };
+    try {
+      if (link) { const own = await ctx.newPage(); await own.goto(link); await own.close(); }
+      const fp = await ctx.newPage();
+      fp.on('dialog', async (d) => { res.dialogs.push(`${d.type()}: ${d.message()}`); await d.accept(); });
+      await fp.goto(`http://${siteHost}:${F}/`); await sleep(5000);
+      const fr = fp.frames().find((f) => f !== fp.mainFrame());
+      res.framed = !!fr && (await fr.evaluate(() => !!document.getElementById('btnStop')).catch(() => false));
+      res.stopVisible = res.framed && (await fr.locator('#btnStop').isVisible().catch(() => false));
+      // On a dashboard with no framing headers the first press ended the run, and the control's button is disabled.
+      if (press && res.stopVisible) await fr.click('#btnStop', { timeout: 5000 }).catch((e) => { res.pressError = String(e.message).split('\n')[0]; });
+      if (press) await sleep(5000);
+      res.runningAfter = (await running(P, cookie)) === true && !exited(j);
+    } finally { await ctx.close(); }
+    return res;
+  };
+  try {
+    o.direct = await one('the dashboard itself', P);
+    o.unguarded = await one('the proxy that takes X-Frame-Options and Content-Security-Policy off', X);
+  } finally { proxy.close(); site.close(); proxy.closeAllConnections && proxy.closeAllConnections(); }
+}
+
 // --- the scenarios -------------------------------------------------------------------------------
 const SCENARIOS = {
   async open(c, x, env, o, dir, j) {
@@ -495,48 +543,13 @@ const SCENARIOS = {
     const cookie = { Cookie: `ld_access_${P}=${t}` };
     const page = await request('127.0.0.1', P, '/', { headers: { Host: H, ...cookie } });
     const token = tokenOfPage(page && page.body); o.pageTokenLength = token ? token.length : null;
+    await framing(o, x, 'localhost', j, { cookie, link });
     const s1 = await request('127.0.0.1', P, '/api/stop', { method: 'POST', headers: { Host: H, ...cookie } }); await sleep(1200);
     o.stopLinkOnly = { status: s1 ? s1.status : null, runningAfter: await running(P, cookie) };
     const s2 = await request('127.0.0.1', P, '/api/stop', { method: 'POST', headers: { Host: H, ...cookie, 'X-Stop-Token': token } });
     o.stopLinkAndToken = { status: s2 ? s2.status : null, runningAfter: !(await waitStopped(P, cookie)) };
   },
-  async frame(c, x, env, o, dir, j) {
-    const P = x.P; const F = x.P + 11; const X = x.P + 12;
-    // the proxy: LID's answers with the two framing headers added, the state a fix would bring
-    // Only the dashboard's own paths go through, each as written here (never the request's text).
-    const PROXIED = ['/', '/echarts.min.js', '/api/events', '/api/status', '/api/config', '/api/history'];
-    const proxy = http.createServer((q, s) => {
-      const asked = String(q.url || '/').split('?')[0]; const to = PROXIED.find((x) => x === asked) || '/';
-      const up = http.request({ host: '127.0.0.1', port: P, path: to, method: q.method === 'POST' ? 'POST' : 'GET', headers: { ...q.headers, host: `localhost:${P}` } }, (u) => {
-        s.writeHead(u.statusCode, { ...u.headers, 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" }); u.pipe(s); });
-      up.on('error', () => { try { s.writeHead(502); s.end(); } catch { /* closed */ } }); q.pipe(up);
-    });
-    let target = `http://localhost:${P}/`;
-    const site = http.createServer((q, s) => { s.writeHead(200, { 'Content-Type': 'text/html' }); s.end(`<!doctype html><title>Another site</title><h1>Another site with the dashboard in a frame</h1><iframe id="f" src="${target}" width="1360" height="860"></iframe>`); });
-    await new Promise((res) => proxy.listen(X, '127.0.0.1', res)); await new Promise((res) => site.listen(F, '127.0.0.1', res));
-    const b = await browser();
-    const one = async (label, framedUrl, press) => {
-      target = framedUrl;
-      const head = await request('127.0.0.1', Number(new URL(framedUrl).port), '/', { headers: { Host: new URL(framedUrl).host } });
-      const ctx = await b.newContext({ viewport: { width: 1400, height: 1000 } });
-      const res = { via: label, headers: head ? { xfo: head.headers['x-frame-options'] || null, csp: head.headers['content-security-policy'] || null } : null, dialogs: [] };
-      try {
-        const fp = await ctx.newPage();
-        fp.on('dialog', async (d) => { res.dialogs.push(`${d.type()}: ${d.message()}`); await d.accept(); });
-        await fp.goto(`http://127.0.0.1:${F}/`); await sleep(5000);
-        const fr = fp.frames().find((f) => f !== fp.mainFrame());
-        res.framed = !!fr && (await fr.evaluate(() => !!document.getElementById('btnStop')).catch(() => false));
-        res.stopVisible = res.framed && (await fr.locator('#btnStop').isVisible().catch(() => false));
-        if (press && res.stopVisible) { await fr.click('#btnStop'); await sleep(5000); } else await sleep(press ? 5000 : 0);
-        res.runningAfter = (await running(P)) === true && !exited(j);
-      } finally { await ctx.close(); }
-      return res;
-    };
-    try {
-      o.proxied = await one('the proxy that adds X-Frame-Options DENY and frame-ancestors \'none\'', `http://localhost:${X}/`, true);
-      o.direct = await one('the dashboard itself', `http://localhost:${P}/`, true);
-    } finally { proxy.close(); site.close(); proxy.closeAllConnections && proxy.closeAllConnections(); }
-  },
+  async frame(c, x, env, o, dir, j) { await framing(o, x, '127.0.0.1', j, { press: true }); },
 };
 
 async function runCase(c, x, env) {
