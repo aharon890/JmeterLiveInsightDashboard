@@ -77,7 +77,7 @@ Five time-series charts, each with a drag grip handle for reordering:
 Per-sampler response time lines with the configurable metric (Average, P50, P90, P95, P99, or Max). When the P95 SLA threshold is set, a horizontal red dashed line marks it while the metric is P95 or P99 and the threshold lies within the chart's scale (see [SLA Display](#sla-display)).
 
 ### Throughput Over Time
-Per-sampler throughput lines (req/s) on the primary Y-axis. An "Active Threads" dashed line on a secondary Y-axis shows thread ramp-up and ramp-down: the mean active threads per interval, as JMeter's HTML report computes it.
+Per-sampler throughput lines (req/s) on the primary Y-axis. An "Active Threads" dashed line on a secondary Y-axis shows thread ramp-up and ramp-down: the mean number of active threads over the interval's samples, for all thread groups together. JMeter's HTML report draws one line per thread group and no total, so the two agree when the plan has one thread group; with several, the report's lines do not add up to this one.
 
 ### Error Rate Over Time
 Per-sampler error rate percentage with semi-transparent area fill beneath each line. When the SLA error rate threshold is set, a horizontal red dashed line marks it while it lies within the chart's scale.

@@ -14,7 +14,7 @@ Per-sampler response time lines with the configurable metric (Average, P50, P90,
 
 ### 2. Throughput Over Time
 
-Per-sampler throughput lines (req/s) on the primary Y-axis. The tooltip writes each value in JMeter's units ("46.3/min"). An "Active Threads" dashed line on a secondary Y-axis shows thread ramp-up and ramp-down: the mean active threads per interval, as JMeter's HTML report computes it.
+Per-sampler throughput lines (req/s) on the primary Y-axis. The tooltip writes each value in JMeter's units ("46.3/min"). An "Active Threads" dashed line on a secondary Y-axis shows thread ramp-up and ramp-down: the mean number of active threads over the interval's samples, for all thread groups together. JMeter's HTML report draws one line per thread group and no total, so the two agree when the plan has one thread group; with several, the report's lines do not add up to this one.
 
 ### 3. Error Rate Over Time
 
