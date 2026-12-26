@@ -255,8 +255,9 @@ asymmetry is intentional.
 The Port field is a text box, so clearing it hands control back to `-J` — it keeps the
 normal rule and needs no exception.
 
-**Two settings have no element value at all** and are configured only by property, so `-J`
-always works for them: `live.dashboard.enabled` and `live.dashboard.error.samples.max`.
+**Four settings have no element value at all** and are configured only by property, so `-J`
+always works for them: `live.dashboard.enabled`, `live.dashboard.error.samples.max`,
+`live.dashboard.access.token` and `testPlanName`.
 
 Practical consequence: if a `-J` property appears to be ignored, check two things. Did it
 arrive whole? In PowerShell it needs its quotes, see [CLI Properties](#cli-properties). And is

@@ -512,7 +512,8 @@ Two deliberate exceptions:
   beats the saved value. Both describe the machine rather than the test, and the GUI writes
   both into every plan it saves, so a headless or shared machine can override them without
   rewriting the `.jmx`.
-- **`live.dashboard.enabled`** and **`live.dashboard.error.samples.max`** have no element value
+- **`live.dashboard.enabled`**, **`live.dashboard.error.samples.max`**,
+  **`live.dashboard.access.token`** and **`testPlanName`** have no element value
   at all, so they are always driven by property. The SLA, Apdex and idle-timeout settings
   have no GUI field either: set them with `-J`, or by hand in the `.jmx`, where the element
   value still wins.
