@@ -8,7 +8,7 @@ const fs = require('fs');
 // while it hears from JMeter. The server gives a sign of life every 2 s; after 15 s without one, or at once
 // when the browser reports the end of the connection, the status reads "Connection lost, last update
 // 13:44:54, 5 minutes ago", the clock and the 1m to 30m windows stop at that last update, and Stop Test and
-// Shutdown turn grey. When JMeter is back, everything goes on by itself.
+// Shutdown are disabled. When JMeter is back, everything goes on by itself.
 //
 // The page's clock is held, so 15 s and 5 minutes take no time and are exact. The last sign of life comes
 // at 13:44:54, three minutes into the run.
@@ -232,6 +232,20 @@ test.describe('The connection to JMeter is lost', () => {
       await expect(pill(page, 'POST /token')).not.toHaveClass(/checked/);
     });
 
+    // A pause longer than the retention drops the oldest updates; the minutes they carried are kept for the charts.
+    test('a pause that outlasts the retention after it loses no minute of the overview', async ({ page }) => {
+      const minute = (t) => ({ timestamp: t, overall: { samples: 1 }, samplers: {} });
+      await openRun(page, { ...run(), ...SAME });
+      await page.click('#btnPause');
+      const old = AT - 7_200_000;
+      await standStill(page, later({ maxRetentionMs: 20_000, overviewBuckets: [minute(old)] }));
+      await page.evaluate(() => { S.maxRetentionMs = 20_000; }); // the page's own is the first catch-up's hour
+      for (let i = 1; i <= 25; i++) await hear(page, 'bucket', { timestamp: AT + 30_000 + 2000 * i, testRunning: true, overall: { samples: 1 }, samplers: {}, ...(i === 1 ? { overview: [minute(old + 60_000)] } : {}) });
+      expect(await page.evaluate(() => S.pauseBuffer.length), 'the oldest were dropped').toBe(20);
+      await page.click('#btnPause');
+      expect(await page.evaluate(() => S.overview.map((b) => b.timestamp))).toEqual([old, old + 60_000]);
+    });
+
     for (const paused of [false, true]) {
       test(`the run ended in the silence${paused ? ', on a paused page' : ''}: Ended, with its last numbers`, async ({ page }) => {
         await openRun(page, { ...run(), ...SAME });
@@ -249,6 +263,19 @@ test.describe('The connection to JMeter is lost', () => {
         expect(await lastDrawn(page)).toBe(lastSlot(ended));
       });
     }
+
+    test('a run that ends after it, on a page still paused, stays Ended after Resume Updates', async ({ page }) => {
+      await openRun(page, { ...run(), ...SAME });
+      await page.click('#btnPause');
+      await standStill(page, later());
+      await hear(page, 'event', { type: 'event', event: 'testEnded', data: { endTime: AT + 40_000 } });
+      await expect(status(page)).toHaveText('Ended');
+      await page.click('#btnPause');
+      await page.clock.runFor(500);
+      await expect(status(page)).toHaveText('Ended');
+      await expect(elapsed(page)).toHaveText('00:03:40');
+      await expect(samples(page)).toHaveText('4,000');
+    });
 
     test('another run on the new connection starts afresh, and the page says so', async ({ page }) => {
       await openRun(page, { ...run(), ...SAME });

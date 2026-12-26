@@ -83,6 +83,9 @@ Write a number as digits only, without a unit, a space or a decimal comma: `250`
 
 | Setting | Value | What happens | Message in `jmeter.log` |
 |---------|-------|--------------|-------------------------|
+| `enabled` | `false` or `f`, in any case, or a whole number other than `1`, `0` included | The dashboard does not start | "Live Dashboard is disabled" |
+| `enabled` | Any other text, `no` and `off` included | The dashboard starts | JMeter's own warning |
+| `sla.default.p95`, `sla.default.errorRate` | `0` or less | That SLA is off, as with `-1` | None |
 | `sla.default.p95`, `sla.default.errorRate` | Not a plain number (`250ms`, `5%`, `5,0`) | That SLA is off, as with `-1` (for a value in the `.jmx`, the `-J` value is tried first) | None |
 | `apdex.threshold` | Not a plain number (`300ms`) | JMeter's own threshold is used (500 ms unless you changed it; for a value in the `.jmx`, the `-J` value is tried first). The Apdex badge's tooltip shows the T in use | None |
 | `port`, `update.interval`, `window.max`, `idle.timeout` | Not a whole number, in the `.jmx` | The `-J` value or the default is used | None |

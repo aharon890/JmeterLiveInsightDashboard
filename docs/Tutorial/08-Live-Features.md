@@ -77,14 +77,14 @@ The page says what the run is doing only while it hears from JMeter. When the co
 
 - The status reads **"Connection lost, last update 13:44:54, 5 minutes ago"** in place of "Running" or "Stopping"
 - The elapsed timer and the 1m to 30m windows stop at that last update
-- Stop Test and Shutdown turn grey: neither would reach JMeter
+- Stop Test and Shutdown are disabled: neither would reach JMeter
 - The numbers and charts stay as they were
 
 ![The header of a run whose JMeter was killed: Connection lost, with the time of the last update](../images/header-connection-lost.png)
 
 When JMeter is back, everything goes on by itself; after a short network break the timer jumps to the present. If the run had already ended, the status stays "Ended" and only the badge changes.
 
-A busy JMeter is not called lost: 15 seconds are seven signs of life in a row, and a long update interval or a slow first sample plays no part. After 30 seconds of silence the page also takes a new connection, and again every 30 seconds, because a browser does not report a line that went quiet without closing.
+A busy JMeter is not called lost: 15 seconds are seven signs of life in a row, and a long update interval or a slow first sample plays no part. After 30 seconds of silence the page also takes a new connection, and again every 30 seconds, because a browser does not report a line that went quiet without closing. When the same run answers on it, the page keeps what you chose: the samplers and Σ Total, opened rows, a zoom, Pause Updates and a pressed Stop Test.
 
 ### CLOSED
 
