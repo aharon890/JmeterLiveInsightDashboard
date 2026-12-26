@@ -33,7 +33,7 @@ The snapshot's error table lists up to 100 error records (all the server keeps a
 |----------|-------|
 | Format | Self-contained HTML |
 | Dependencies | None — works offline, no server needed |
-| Filename | `live-dashboard-snapshot_2026-03-31T14-30-50.html` (timestamp included) |
+| Filename | `live-dashboard-snapshot_2026-03-31T12-30-50.html`, with the time of the export in UTC |
 | Size | Typically 1-5 MB depending on data volume |
 
 ### Use Cases
@@ -91,7 +91,8 @@ Two CSV export buttons are available:
 - UTF-8 encoding
 - Quoted fields with escaped double quotes
 - Header row included
-- The error CSV's Time column and the timestamp in every export file name are UTC (e.g. `2026-03-31T12:30:50.123Z`); the Errors tab shows local time (or elapsed time, with the Elapsed toggle)
+- The error CSV's Time column is UTC with milliseconds (`2026-03-31T12:30:50.123Z`); the Errors tab shows local time (or elapsed time, with the Elapsed toggle)
+- The timestamp in a CSV's or a snapshot's file name is the time of the export, in UTC to the second, with dashes in place of colons (`2026-03-31T12-30-50`)
 
 ## PNG Chart Export
 
@@ -102,6 +103,7 @@ The Summary response time chart and the five Timeline charts include a **save-as
 | Property | Value |
 |----------|-------|
 | Format | PNG |
+| Filename | `echarts.png` for every chart, with no time in it: rename the file if you save several |
 | Resolution | 2x pixel ratio (retina quality) |
 | Scope | The individual chart, including legend and axis labels |
 
