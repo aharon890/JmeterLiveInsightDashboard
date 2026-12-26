@@ -32,9 +32,8 @@
 // rows against its file view, exactly as the Docker gate's D13 holds them. What JMeter's calculator
 // does not give is held to the JTL itself: the byte totals to the top-level rows' bytes and
 // sentBytes (a parent holds its sub-results' bytes), every row's connect time and latency to the
-// means of its rows' Connect and Latency, and the final catch-up's hierarchy to how the JTL nests
-// each sub-result (JMeter renames a request's own sub-results <request>-<n>: a followed redirect's
-// hops, a page's container and resources; a transaction's steps keep their names).
+// means of its rows' Connect and Latency, and the final catch-up's hierarchy to the row that holds
+// each sub-result (nesting.mjs), at any depth.
 // L2, live numbers:
 //   - every closed slot, from the live stream or the first catch-up, rebuilt from the JTL: a slot
 //     holds the samples whose end (start + elapsed + idle) falls in [k*interval, (k+1)*interval),
@@ -104,6 +103,7 @@ import { fileURLToPath } from 'node:url';
 import { L3_DEF, knownOf, runL3, PAGE_FAULTS, GATE_FAULTS, faultCaughtBy } from './l3-display.mjs';
 import { L5_DEF, runL5 } from './l5-verdicts.mjs';
 import { L6_DEF, runL6 } from './l6-errors.mjs';
+import { parentsOf, parentsByLabel } from './nesting.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -196,7 +196,7 @@ Object.assign(DEF, L3_DEF, L5_DEF, L6_DEF);
 const ORACLE = {
   L1: "JMeter's calculator (SamplingStatCalculator) over results.jtl, scripts/perf/jmeter-aggregate.groovy",
   jtl: "results.jtl: the top-level rows' bytes and sentBytes, each label's rows' Connect and Latency (the columns JMeter writes from the same SampleResult getters)",
-  nest: "results.jtl: a sub-result row (--children) belongs to the row JMeter renamed it after (<parent>-<n>) in its top-level group, else to that group's top-level row",
+  nest: "results.jtl: a sub-result row (--children) belongs to the request JMeter renamed it after (<request>-<n>), else to the innermost transaction that still lacks a step (nesting.mjs)",
   count: "results.jtl up to the moment, as the two bounds, with the update's own sample count: the closed slots' samples and that many more of those that may have arrived, the smallest and the largest",
   slot: "results.jtl: the samples whose end (start + elapsed + idle) falls in the slot, a transaction's steps in their parent's slot (LID's documented rule); the Aggregate Report's percent points",
   bounds: "results.jtl up to the moment: at least the samples of the closed slots, at most the samples ended by the update's build time",
@@ -342,7 +342,6 @@ for (const need of ['timeStamp', 'elapsed', 'label', 'success']) if (runDir && c
 const num = (r, name) => { const i = col(name); const v = i < 0 ? 0 : Number(r[i]); return Number.isFinite(v) ? v : 0; };
 const rows = [];
 const lastTop = new Map();   // thread -> its latest top-level row: a step's parent
-const groupOf = new Map();   // thread -> the rows of its latest top-level group, in the JTL's order
 for (const r of csv) {
   const label = r[col('label')];
   const ts = num(r, 'timeStamp'); const elapsed = num(r, 'elapsed');
@@ -353,23 +352,15 @@ for (const r of csv) {
     threads: allT > 0 ? allT : grpT, thread: col('threadName') >= 0 ? r[col('threadName')] : '', top: !stepLabels.has(label),
     code: col('responseCode') >= 0 ? r[col('responseCode')] : '', message: col('responseMessage') >= 0 ? r[col('responseMessage')] : '',
     url: col('URL') >= 0 ? r[col('URL')] : '', failureMessage: col('failureMessage') >= 0 ? r[col('failureMessage')] : '', i: rows.length };
-  if (row.top) { row.at = row.end; lastTop.set(row.thread, row); groupOf.set(row.thread, [row]); } else {
+  if (row.top) { row.at = row.end; lastTop.set(row.thread, row); } else {
     const parent = lastTop.get(row.thread);
     row.at = parent ? parent.end : row.end;   // a step reaches listeners, and its slot, with its parent
     row.orphan = !parent;
-    row.parentLabel = parent ? parent.label : null;
-    // JMeter writes a sub-result right after its parent, depth first, and renames a request's own sub-results
-    // <request>-<n> (a followed redirect's hops, a page's container and resources); a transaction's steps keep their
-    // names. So a renamed row's parent is the latest row of its group with the name before -<n>, else the group's top.
-    const g = groupOf.get(row.thread) || [];
-    const dash = label.lastIndexOf('-');
-    const base = dash > 0 && dash < label.length - 1 && [...label.slice(dash + 1)].every((ch) => ch >= '0' && ch <= '9') ? label.slice(0, dash) : null;
-    const named = base !== null ? [...g].reverse().find((x) => x.label === base) : null;
-    row.nestParent = named ? named.label : row.parentLabel;
-    g.push(row);
+    row.parentLabel = parent ? parent.label : null;   // the top-level row it reached LID with
   }
   rows.push(row);
 }
+parentsOf(rows).forEach((label, i) => { rows[i].nestParent = label; });   // the row that holds it
 if (runDir && !rows.length) unusable('results.jtl holds no samples');
 // A distributed run: each row's thread count becomes the sum of every engine's latest, in the file's order (--engines).
 if (engines) {
@@ -652,8 +643,7 @@ for (const [src, cum, rowsGot] of l1Sources) {
 }
 // The hierarchy (the rows' indent and Hide Children) comes in the catch-up a tab gets: dashboard-final.json.
 {
-  const want = new Map();   // sub-result label -> the parents the JTL nests it under
-  for (const r of rows) if (!r.top && r.nestParent && r.nestParent !== r.label) { if (!want.has(r.label)) want.set(r.label, new Set()); want.get(r.label).add(r.nestParent); }
+  const want = parentsByLabel(rows);
   // LID leaves the key out when no row has a parent (LiveAggregator: "if (!parentMap.isEmpty())"): an empty hierarchy.
   const got = dashFinal && dashFinal.hierarchy === undefined ? {} : dashFinal?.hierarchy;
   if (!got || typeof got !== 'object') {
