@@ -144,6 +144,22 @@ for (const [size, rows] of [[16, 3], [32, 2]]) {
   });
 }
 
+// A browser draws a border at least one dot of the screen thick, so zoomed out it is thicker for the page: at 67 % three rows
+// need 3 px more. The closed list has room for that, or it would cut the third row and show a link for a few px.
+// WebKit is given a screen of 0.67 dots a px instead: its zoom enlarges small text too, which is the minimum font size's case.
+test.describe('zoomed out', () => {
+  test.use({ deviceScaleFactor: async ({ browserName }, use) => { await use(browserName === 'webkit' ? 0.67 : 1); } });
+  test(`the page at 67 %: ${ROWS} rows show whole and without a link`, async ({ page, browserName }) => {
+    await page.setViewportSize({ width: 860, height: 720 });
+    if (browserName !== 'webkit') await page.addInitScript(() => addEventListener('DOMContentLoaded', () => { document.documentElement.style.zoom = '0.67'; }));
+    const n = await fills(page, ROWS);
+    await loadRun(page, runCatchup({ names: names(n), minutes: 1 }));
+    expect(await list(page).evaluate((l) => parseFloat(getComputedStyle(l.querySelector('.sampler-pill')).borderTopWidth)), 'the thicker border').toBeGreaterThan(1.3);
+    expect(await bar(page)).toMatchObject({ rows: ROWS, inView: ROWS, scrolls: false });
+    await expect(more(page)).toBeHidden();
+  });
+});
+
 test('a sampler far down the list can be scrolled to and ticked, and the list stays where it was scrolled', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await loadRun(page, manySamplersCatchup());
