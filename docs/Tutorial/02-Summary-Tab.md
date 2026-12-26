@@ -67,14 +67,15 @@ Total is every sample the report counts for its Apdex Total: a transaction's ste
 
 T and F are JMeter's report thresholds (`jmeter.reportgenerator.apdex_satisfied_threshold`, 500 ms, and `jmeter.reportgenerator.apdex_tolerated_threshold`, 1500 ms), so the badge and the HTML report agree. Hover the badge to see the thresholds in use.
 
-Score from 0.00 to 1.00 with color coding:
+The badge shows the score from 0.00 to 1.00, with no rating word. Its color says how good the score is:
 
-| Range | Color | Label |
-|-------|-------|-------|
-| > 0.94 | Green | Excellent |
-| 0.85 - 0.94 | Green | Good |
-| 0.70 - 0.85 | Amber | Fair |
-| <= 0.70 | Red | Poor |
+| Score | Color |
+|-------|-------|
+| Above 0.85 | Green |
+| Above 0.70, up to 0.85 | Amber |
+| 0.70 or less | Red |
+
+The color follows the exact score and the badge shows two decimals, so a score shown as 0.85 can be green (0.854) or amber (0.846). The Apdex standard rates the score with two decimals, in words: Excellent from 0.94, Good from 0.85, Fair from 0.70, Poor from 0.50, Unacceptable below that.
 
 Change both thresholds through JMeter's report properties, or override T for the dashboard only with `"-Jlive.dashboard.apdex.threshold=300"`. A T above F is refused: see [Configuration](10-Configuration.md#sla-and-apdex).
 

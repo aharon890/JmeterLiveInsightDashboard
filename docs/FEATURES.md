@@ -342,11 +342,12 @@ The one difference is a distributed run with JMeter's Statistical sample sender,
 
 T and F are JMeter's report thresholds, `jmeter.reportgenerator.apdex_satisfied_threshold` (500 ms) and `jmeter.reportgenerator.apdex_tolerated_threshold` (1500 ms). F is deliberately not the textbook 4T: that would count samples of 1501-2000 ms as tolerating while JMeter's report counts them as frustrated, and the two scores would disagree. Hovering the badge shows the thresholds in use.
 
-Score from 0 to 1, displayed as a badge in the header, color-coded:
-- > 0.94 = green (Excellent)
-- > 0.85 = green (Good)
-- > 0.70 = amber (Fair)
-- <= 0.70 = red (Poor/Unacceptable)
+Score from 0 to 1, displayed as a badge in the header with two decimals and no rating word. The color follows the exact score:
+- Above 0.85 = green
+- Above 0.70, up to 0.85 = amber
+- 0.70 or less = red
+
+So a score shown as 0.85 can be green or amber. The Apdex standard rates the score with two decimals, in words: Excellent from 0.94, Good from 0.85, Fair from 0.70, Poor from 0.50, Unacceptable below that.
 
 **Configuration:** set JMeter's two report properties (in `user.properties` or with `-J`) and the report and the dashboard both use them. `"-Jlive.dashboard.apdex.threshold=300"` overrides T for the dashboard only. A T above F is refused with a warning in `jmeter.log` that names both settings, and JMeter's own two thresholds are used.
 
