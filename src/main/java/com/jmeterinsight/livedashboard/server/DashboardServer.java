@@ -640,6 +640,13 @@ public class DashboardServer {
             sendResponse(exchange, 404, "text/plain", "Not Found");
             return;
         }
+        // No page may show this one inside itself. Hidden in a frame it is still the real page, with its
+        // stop token and, for a frame of the same host name, the access link's cookie: one click on what
+        // lies over its Stop button, and an OK, ended the run. Every site is refused, this one included,
+        // because nothing here uses frames; a link or a new tab is not a frame and works as before.
+        // X-Frame-Options says the same to a browser too old for frame-ancestors.
+        exchange.getResponseHeaders().set("Content-Security-Policy", "frame-ancestors 'none'");
+        exchange.getResponseHeaders().set("X-Frame-Options", "DENY");
         sendResponse(exchange, 200, "text/html; charset=utf-8", getDashboardHtml());
     }
 

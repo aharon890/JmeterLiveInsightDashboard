@@ -453,6 +453,36 @@ class DashboardServerTest {
         }
     }
 
+    /**
+     * No page may show the dashboard inside itself. Hidden in a frame, one click on something that lies over
+     * the Stop button, and an OK, ended the run or JMeter (F-332). The stop token does not help there, because
+     * the framed page is the real one and carries it; nor does the access link, whose cookie the browser sends
+     * to a frame of the same host name. Only these two headers tell the browser to refuse the frame.
+     */
+    @Test
+    void testNoOtherPageMayShowTheDashboardInAFrame() throws Exception {
+        int port = findFreePort();
+        server = startServer(createPopulatedAggregator(), port);
+        for (String path : new String[]{"/", "/index.html"}) {
+            assertRefusesFrames(path, rawRequest(port, "GET", path, "localhost:" + port));
+        }
+    }
+
+    /** The access link opens the page for its holder, not for a page that frames it in the holder's browser. */
+    @Test
+    void testNoOtherPageMayShowADashboardWithAnAccessLinkInAFrame() throws Exception {
+        int port = findFreePort();
+        server = startServerWithAccessToken(createPopulatedAggregator(), port, ACCESS_TOKEN_IN_TESTS);
+        assertRefusesFrames("/", rawRequest(port, "GET", "/", "localhost:" + port,
+                "Cookie: " + server.accessCookieName() + "=" + ACCESS_TOKEN_IN_TESTS));
+    }
+
+    private static void assertRefusesFrames(String path, String head) {
+        assertEquals(200, statusOf(head), "GET " + path);
+        assertEquals("frame-ancestors 'none'", headerOf(head, "Content-Security-Policy"), "GET " + path + ", got:\n" + head);
+        assertEquals("DENY", headerOf(head, "X-Frame-Options"), "GET " + path + ", got:\n" + head);
+    }
+
     // --- A reader that stops reading ---
 
     /**

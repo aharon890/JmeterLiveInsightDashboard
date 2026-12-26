@@ -552,7 +552,7 @@ const CHECKS = [
   { id: 'LID-L8-096', row: 'LID-P-004', case: 'history-panel', control: null, what: 'whole minutes in the plan (3600 s) show as 60 in the panel and are saved back unchanged', rule: 'Tutorial 10: Chart History Limit, 60 (minutes)',
     f: (o) => { const l = (o.panel || []).find((x) => x.seconds === '3600'); return r(['60', '3600'], l ? [l.shown, l.saved] : null); } },
   // --- Windows PowerShell, the -J split (LID's docs/TESTING.md)
-  { id: 'LID-L8-097', row: 'LID-P-003', case: 'powershell-unquoted', control: 'powershell-quoted', what: 'from Windows PowerShell an unquoted -Jlive.dashboard.update.interval=5 does not reach LID: 2 s slots', rule: 'docs/TESTING.md: "Quote -J arguments in PowerShell. Unquoted, PowerShell splits" them; CLAUDE.md: the setting is silently ignored',
+  { id: 'LID-L8-097', row: 'LID-P-003', case: 'powershell-unquoted', control: 'powershell-quoted', what: 'from Windows PowerShell an unquoted -Jlive.dashboard.update.interval=5 does not reach LID: 2 s slots', rule: 'docs/TESTING.md: "Quote -J arguments in PowerShell. Unquoted, PowerShell splits" them; CLAUDE.md: the setting is ignored',
     f: (o) => r(2000, cfg(o, 'updateIntervalMs')) },
   { id: 'LID-L8-098', row: 'LID-P-003', case: 'powershell-quoted', control: 'powershell-unquoted', what: "from Windows PowerShell a quoted '-Jlive.dashboard.update.interval=5' reaches LID: 5 s slots", rule: 'docs/TESTING.md',
     f: (o) => r(5000, cfg(o, 'updateIntervalMs')) },

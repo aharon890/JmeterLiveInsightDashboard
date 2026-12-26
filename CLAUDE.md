@@ -289,7 +289,7 @@ This repo is developed on Windows; both are already handled in
   `docker run` with mounts will break.
 - **`-J` arguments in PowerShell must be quoted.** Unquoted, PowerShell splits
   `-Jlive.dashboard.bind=0.0.0.0` at the first dot and JMeter reads the property
-  name as just `live`, silently ignoring the setting.
+  name as just `live`, ignoring the setting. LID warns of it in `jmeter.log`.
 
 ## Conventions
 

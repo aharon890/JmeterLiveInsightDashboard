@@ -217,7 +217,7 @@ Each sampler appears as a pill-shaped label with:
 
 A checked pill has its checkbox filled in the primary color. An unchecked pill shows an empty box and a grey name, still readable (4.5:1 or more), and keeps its color dot.
 
-The pills take up to three rows. When there are more samplers than that, the list gets its own scroll bar and a **Show all (N)** link under it, where N is the number of samplers; the link opens the whole list, and **Show fewer** folds it again. The exported snapshot does the same.
+The pills take up to three rows. When there are more samplers than that, or a larger minimum font size set in the browser makes the rows too high, the list gets its own scroll bar and a **Show all (N)** link under it, where N is the number of samplers; the link opens the whole list, and **Show fewer** folds it again. The exported snapshot does the same.
 
 ### Select All / None
 Quick toggle links to check or uncheck all samplers at once, including the Sigma Total.
@@ -435,7 +435,8 @@ The selection persists in localStorage.
 ## Test Controls
 
 The footer has two control buttons. Both require a confirmation dialog, and both
-requests carry a per-server token so a foreign page cannot trigger them.
+requests carry a per-server token so a foreign page cannot trigger them. No other
+page can show the dashboard inside itself either: the browser refuses such a frame.
 
 ### Stop Test
 Sends a graceful stop request (`POST /api/stop`): currently running samplers

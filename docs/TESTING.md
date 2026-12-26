@@ -154,23 +154,23 @@ drift had three different totals in three files. Everything else links here.
 | Layer | Count | Command |
 |---|---|---|
 | The page's functions in Node (smoke and regression) | 86 tests in 8 files: 36 laws, 10 on the shades of the palettes, 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
-| Java, fast tier (smoke) | 303 | `mvn test -DexcludedGroups=slow` |
-| Java, full (regression) | 311 across 16 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
-| Playwright `@smoke` | 30 | `npm run test:smoke` |
-| Playwright full | 382 across 32 specs | `npm test` |
+| Java, fast tier (smoke) | 309 | `mvn test -DexcludedGroups=slow` |
+| Java, full (regression) | 317 across 16 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
+| Playwright `@smoke` | 34 | `npm run test:smoke` |
+| Playwright full | 389 across 32 specs | `npm test` |
 | Docker E2E | 33 checks, D1–D26 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
 | The life of a run, LID suite L7 (release check) | 53 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
 | What the charts draw, LID suite L3 charts (release check) | 29 checks (LID-L3-062 to -090) over every line of the six charts at every metric and granularity, about 2,700 result lines a run (one real JMeter run; the page in headless Chromium, three tabs, two time zones); 2 data sets (`--data-set 2`); 20 planted page faults and 5 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l3-charts.mjs` |
 | The exported snapshot, LID suite L4 (release check) | 38 checks (LID-L4-001 to -038) over every card, cell, CSV line, error row, chart line, tooltip and label of the exported file against the page, about 1,400 result lines a run (one real JMeter run; the page and the file in headless Chromium; five exports: paused mid-run and four page states after the end); 2 data sets (`--data-set 2`); 37 planted page faults and 2 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l4-snapshot.mjs` |
 | Distributed runs, LID suite L1, L2, L3 and L7 (release check) | 9 checks (LID-L1-034 to -036, LID-L2-053 to -056, LID-L3-091, LID-L7-053) with the suite's own L1, L2 and L3, about 7,500 result lines over five real JMeter runs (two `jmeter-server` engines and a controller each, one a sample sender mode; the page in headless Chromium); 7 planted faults of the judge; added 2026-12-22 | `node scripts/suite/distributed-runs.mjs` |
-| What a stranger can do to a run, LID suite L10 (release check) | 24 checks (LID-L10-001 to -024) in 3 cases (3 real JMeter runs on the default bind; the page, the exported file and another site's frame in headless Chromium), 17 judged again on a control (the same call with the right token or Host, a local server that allows CORS, the page with its tooltips and table cells unescaped), 7 known differences (C-0378 framing, C-0379 CSV formulas) each judged on the state its fix would bring; 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l10-security.mjs` |
+| What a stranger can do to a run, LID suite L10 (release check) | 25 checks (LID-L10-001 to -025) in 3 cases (3 real JMeter runs on the default bind; the page, the exported file and another page's frame in headless Chromium), 21 judged again on a control (the same call with the right token or Host, a local server that allows CORS, the page with its tooltips and table cells unescaped, the dashboard without its framing headers), 4 known differences (C-0379 CSV formulas) each judged on the state its fix would bring; 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l10-security.mjs` |
 | Hard conditions on one JMeter, LID suite L12 (release check) | 36 checks (LID-L12-001 to -056, numbered by case) in 4 cases (4 real JMeter runs; up to six pages in headless Chromium and five raw readers at once), each judged again on a control (another case, or a page or moment where the condition was not reached), 5 known differences (C-0400 the browser's clock, C-0401 a minute left out of Full, C-0404 the catch-up turns) each judged on the state a fix would bring; with the suite's own L1 and L2 over three of the runs, about 150,000 result lines a data set (most of them L2 over 500 samplers); 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l12-hard-conditions.mjs` |
 | What LID costs JMeter, LID suite L14 (on demand only, like the perf harness) | 11 checks (LID-L14-001 to -007, -011 to -014): case `fixed`, 8 result lines a pair over 3 pairs of real JMeter runs with and without LID (300 s, 200 samples a second, 34 sampler names); case `long`, 12 result lines over one pair at the same time (4,200 s, 104 names, a page reload at 4,080 s); each check shown failing on a planted fault: two real ones (`--plant leak`, `--plant burn`) and 11 recording faults (`--judge <dir> --recording-fault all`); LID-L14-013 fails as a known difference (C-0444) after the reload; added 2026-12-23 | `node scripts/suite/l14-cost.mjs` |
 | The package, LID suite L90 (on demand, after a release) | 40 checks (LID-L90-001 to -071, numbered by group) in 7 groups: the released jar against GitHub's digest and a build of its tag (9), the licences inside it (4), the README's install on a clean JMeter (12, 14 or more real JMeter runs), `build.sh` from the source archive (3), the README's Docker command (6, 2 runs in a container), GitHub's side and every link (4), the documentation site in headless Chromium (2); each check judged again with its own fact spoiled and the 5 known differences as if repaired (`--self-test <dir>`); added 2026-12-24 | `node scripts/suite/l90-package.mjs` |
 | Versions and systems, LID suite L91 (on demand) | 14 checks (LID-L91-001 to -014) over one cell a version: 8 on a gate cell (`java-<n>`, `installed`), 7 on a `plain-<n>` cell, 3 on a browser cell; each check shown failing on its own planted fault (`--self-test`); added 2026-12-24 | `node scripts/suite/l91-versions.mjs` |
 | Coverage and mutation testing of `engine` and `server` (on demand only, like the perf harness) | JaCoCo's lines and branches per class, and PIT's mutants: killed, survived and not covered, per class; every engine mutant that survives has its reading in the design notes ("Coverage and mutation testing"); added 2026-12-23 | `node scripts/mutation-test.mjs` |
-| **Total automated** | **779** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **792** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged); `StartLineContractTest` (4) added
@@ -281,8 +281,9 @@ If you add tests, update this table and nothing else.
   `theme-colours.spec.js` reads the colours the browser really drew, on the page and in
   the snapshot, for each palette right after its own button and right after the theme
   button; `sampler-bar.spec.js` holds the three rows of the sampler list, its scroll
-  bar, "Show all (N)" and the color picker over it, with 300 samplers, at the exact edge
-  and by keyboard.
+  bar, "Show all (N)" and the color picker over it, with 300 samplers, at the exact edge,
+  by keyboard, zoomed out to 67 %, and in a browser started with a larger minimum font size of its own
+  (Chromium and Firefox; Playwright's WebKit has no such setting).
   Readable and usable (M-LID-USABILITY-01): `accessibility.spec.js` runs axe-core
   (the dev dependency `@axe-core/playwright`, MPL-2.0, used by the tests only and
   never shipped) with the WCAG 2.1 A and AA rules over seven states of the page, in
@@ -681,14 +682,15 @@ If you add tests, update this table and nothing else.
     as text, nothing built, nothing run), the same in the exported snapshot opened from its file, and
     the cells of the four CSV files. Case `link` (`access.token=generate`): every path without the
     link or with a wrong one (401, no-store), the link's answer (302, an HttpOnly SameSite cookie, no
-    referrer), the link without the stop token (403) and with it (200). Case `frame`: another site's
-    page on 127.0.0.1 with the dashboard in a frame: its framing headers, the page in the frame, Stop
-    Test pressed there and confirmed. Each check with a control is judged again on it and must fail
-    there; `--fault no-effect` judges every check on its control. The framing (C-0378) and the CSV
-    formulas (C-0379) are known differences: they fail and leave the exit code alone; `--fault
-    known-gone` judges them on the state a fix would bring (each cell guarded by OWASP's rule, the
-    dashboard framed through a proxy of the script that adds X-Frame-Options and frame-ancestors) and
-    each must fail. The stop token and the access link stay in memory (obs.json holds their lengths);
+    referrer), the dashboard in a frame of a page with the same host name in a browser that opened the
+    link (refused), the link without the stop token (403) and with it (200). Case `frame`: another
+    site's page on 127.0.0.1 with the dashboard in a frame: its framing headers, no page in the frame,
+    no Stop Test to press there. The control of the framing checks is the same frame through a proxy
+    of the script that takes the framing headers off: there the page shows, and Stop Test, confirmed,
+    ends the run. Each check with a control is judged again on it and must fail there; `--fault
+    no-effect` judges every check on its control. The CSV formulas (C-0379) are known differences:
+    they fail and leave the exit code alone; `--fault known-gone` judges them on the state a fix would
+    bring (each cell guarded by OWASP's rule) and each must fail. The stop token and the access link stay in memory (obs.json holds their lengths);
     the case `link`'s jmeter.log holds the link as JMeter writes it. `--judge <dir>` judges saved
     runs again. Ports from 49100 (`L10_BASE_PORT`); a bind beyond loopback is family L8's
     (`bind-host-only`), never a LAN address.
@@ -1002,7 +1004,8 @@ The server's survivors were scored, not read one by one (the mission read the en
   a bare `docker run` with mounts will break on Windows again.
 - **Quote `-J` arguments in PowerShell.** Unquoted, PowerShell splits
   `-Jlive.dashboard.bind=0.0.0.0` at the first dot and JMeter reads the property
-  name as just `live` — the setting is then silently ignored.
+  name as just `live`: the setting is then ignored. The dashboard names it in a warning
+  in `jmeter.log`, without its value (`LiveDashboardListener.cutSettingWarning`).
 - **Config precedence is not uniform.** Saved element values beat `-J` for
   `port`/`interval` and most other settings, but `-J` beats the saved value for
   `bind` and `open.browser` (deliberately — see `LiveDashboardListener.getBindConfig()`
