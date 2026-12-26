@@ -27,10 +27,11 @@ function slot(ts, { zeroConnect = false, names = NAMES } = {}) {
  * A run of `minutes` (default 3). `endedAgoMs` places its last slot that far in the past; the end
  * time is 845 ms into that slot, as a real run's is (slots are labelled by their
  * start, the run ends partway through the last one). The sampler statistics are
- * session 1's real numbers, which is what exposed the table's rounding.
+ * session 1's real numbers, which is what exposed the table's rounding. `now` is the page's
+ * present, for a spec that holds its clock.
  */
-function runCatchup({ endedAgoMs = 10 * 60_000, running = false, interval = 2000, zeroConnect = false, minutes = 3, names = null } = {}) {
-  const last = Math.floor((Date.now() - endedAgoMs) / interval) * interval;
+function runCatchup({ now = Date.now(), endedAgoMs = 10 * 60_000, running = false, interval = 2000, zeroConnect = false, minutes = 3, names = null } = {}) {
+  const last = Math.floor((now - endedAgoMs) / interval) * interval;
   const start = last - minutes * 60_000;
   const recentBuckets = [];
   for (let t = start + interval; t <= last; t += interval) recentBuckets.push(slot(t, { zeroConnect, names: names || NAMES }));

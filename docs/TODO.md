@@ -12,14 +12,6 @@
 
 ## Known Bugs
 
-### An Apdex threshold above 1500 ms leaves no tolerating band
-
-Found in the 1.6.0 review, not fixed. `live.dashboard.apdex.threshold` overrides T, but
-F stays JMeter's `jmeter.reportgenerator.apdex_tolerated_threshold` (1500 ms by default),
-so T above 1500 makes F < T and every sample over T counts as frustrated, with no
-warning. Before 1.6.0 the band was 4T. Candidate: warn at start when T > F, as JMeter's
-report generator would need the same pair set consistently.
-
 ### Each catch-up adds another window resize listener
 
 Found in the 1.6.0 review, older than 1.6.0. `initCharts()` adds a `resize` listener on
@@ -77,6 +69,12 @@ drag-to-pan. Candidate: let only the drag grip (left of the title) start the reo
   re-measured on a distributed run.
 - `-Jmode=StrippedAsynch` on the controller sends samples as they happen and
   gives a true timeline (`4 18 34 45 40 44 50 41 …`), same totals.
+- Under `-Jmode=Statistical` an engine sends one summary for up to 100 samples of a
+  sampler. Samples, errors, error rate, average and throughput are right, as in JMeter's
+  Aggregate Report. The rest is only as good as the summary, in JMeter too: min, max,
+  percentiles and Apdex are made from each summary's average, there are no thread counts,
+  codes or messages (its errors are `No response code`, one record a summary), and the
+  charts draw a whole summary in the slot where it ended.
 
 ## Current Limitations (measured 2026-12-23 on 1.7.0; at 1,000 samplers on 1.4.0)
 
@@ -155,8 +153,9 @@ One pair of 4,200 s runs at the same time, the live window at its default of 1 h
 - The bound caps memory, and raising it costs most in an overloaded test, where
   slow responses spread widely — while heap at 1,000 samplers is already at its
   budget. A 60 s bound would cost up to ~3x per histogram that reaches it.
-- No setting: nobody would know to change it, and 0.1% above 10 s does not
-  change what anyone reads off the dashboard.
+- No setting: nobody would know to change it. The 0.1% shows in one place: a P95
+  above 10 s that is over an SLA limit, or over 80% of it, by no more than that
+  gets the verdict below it. The docs say so (FEATURES, "SLA Evaluation").
 
 ### Stop and Shutdown do not work on distributed runs — not fixed, by decision
 - Verified with a real two-engine run (Docker): `/api/stop` returns
@@ -191,7 +190,7 @@ One pair of 4,200 s runs at the same time, the live window at its default of 1 h
 ### Check the charts' numbers against JMeter, not only the table
 - Raised 2026-10-11. D13 compares the table: TOTAL and every sampler row at the
   end of the run. D15 now compares the Timeline's points at 6s/10s/30s/1m with
-  JMeter's numbers per clock period: Mean, Max, throughput and error % for each
+  JMeter's numbers per clock period: Average, Max, throughput and error % for each
   sampler and the total, and P95 at 1m, which the page takes from the 1-minute
   slots. Transaction steps are left out. No check compares the single 2 s slots,
   their percentiles, or the error summary behind the pie and bar. Extend the
@@ -201,8 +200,7 @@ One pair of 4,200 s runs at the same time, the live window at its default of 1 h
   are count or bytes divided by the slot width, as JMeter's over-time graphs do.
 - Measured 2026-10-11 on a run with transactions, an assertion failure and a
   hidden sampler: 3,375 values in 17 slots, all equal to JMeter's except 37, all
-  on one transaction step. Not a bug: two deliberate rules the check has to
-  expect.
+  on one transaction step. Not a bug: a deliberate rule the check has to expect.
   - A step of a transaction that generates a parent sample is charted in the
     slot where its transaction ended (`LiveAggregator.addSample`), so a
     transaction and its steps share an interval. JMeter's HTML report draws each
@@ -210,9 +208,6 @@ One pair of 4,200 s runs at the same time, the live window at its default of 1 h
     and JMeter hands over the steps only when the transaction finishes. A slot
     closes one slot after it ends, so a step that ended 2-4 s before its
     transaction could not go back into its own slot anyway.
-  - The error pie counts a failed step and its failed transaction both (14 in
-    the pie against 8 in the headline in that run), as JMeter's report does when
-    it loads the JTL.
 - The 1-minute slots matched too, but that run fit in one minute; checking that
   tier needs a run of a few minutes.
 

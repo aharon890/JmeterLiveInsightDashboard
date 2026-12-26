@@ -29,6 +29,8 @@ class LiveAggregatorTest {
         when(result.getSampleLabel()).thenReturn(label);
         when(result.getTime()).thenReturn(elapsed);
         when(result.isSuccessful()).thenReturn(success);
+        when(result.getSampleCount()).thenReturn(1);
+        when(result.getErrorCount()).thenReturn(success ? 0 : 1);
         when(result.getBytesAsLong()).thenReturn(bytes);
         when(result.getSentBytes()).thenReturn(sentBytes);
         when(result.getGroupThreads()).thenReturn(threads);
@@ -511,8 +513,8 @@ class LiveAggregatorTest {
         @SuppressWarnings("unchecked")
         Map<String, Long> bySampler = (Map<String, Long>) errorSummary.get("bySampler");
 
-        assertEquals(2L, byCode.get("500"));
-        assertEquals(1L, byCode.get("404"));
+        assertEquals(2L, byCode.get("500/Error"));
+        assertEquals(1L, byCode.get("404/Error"));
         assertEquals(2L, bySampler.get("GET /api/a"));
         assertEquals(1L, bySampler.get("GET /api/b"));
     }
@@ -934,6 +936,67 @@ class LiveAggregatorTest {
         assertNull(overall.get("p95"), "empty interval must not fabricate a 0ms p95");
         assertNull(overall.get("activeThreads"), "unknown concurrency is not zero concurrency");
         assertEquals(0.0, (Double) overall.get("throughput"), 0.001, "zero throughput is real");
+    }
+
+    /** A finished result with the times JMeter writes into the results file. */
+    private static SampleResult failedFrom(String label, long start, long end) {
+        SampleResult r = SampleResult.createTestSample(start, end);
+        r.setSampleLabel(label);
+        r.setSuccessful(false);
+        r.setResponseCode("500");
+        return r;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> errorTimes(Object recentErrors, long from) {
+        List<String> read = new java.util.ArrayList<>();
+        for (Map<String, Object> e : (List<Map<String, Object>>) recentErrors) {
+            read.add(e.get("sampler") + " +" + ((Long) e.get("timestamp") - from));
+        }
+        return read;
+    }
+
+    /**
+     * An error's time is its sample's start, the timeStamp of its row in the results file. A step
+     * reaches the listener with its transaction, so by its arrival it read as the end of the whole
+     * transaction, a time no JMeter view shows for it.
+     */
+    @Test
+    void anErrorsTimeIsWhenItsSampleStartedAndAStepsIsItsOwn() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long t = clockMs.get();
+        SampleResult order = failedFrom("Order", t, t + 880);
+        order.addSubResult(failedFrom("Order: pay", t + 90, t + 170), false);
+        SampleResult confirm = failedFrom("Order: confirm", t + 175, t + 875);
+        confirm.setSuccessful(true);
+        order.addSubResult(confirm, false);
+
+        clockMs.set(t + 881);
+        agg.addSample(order);
+
+        assertEquals(List.of("Order: pay +90", "Order +0"),
+                errorTimes(agg.buildCatchupPayload("Test").get("recentErrors"), t));
+    }
+
+    /**
+     * Results arrive in the order their samples ended. By their start times that is no order at
+     * all: a request that timed out after 30 s would stand above errors of requests sent after it.
+     */
+    @Test
+    void theErrorsAreListedByThatTimeNewestFirst() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long t = clockMs.get();
+        clockMs.set(t + 20_010);
+        agg.addSample(failedFrom("quick", t + 20_000, t + 20_010));
+        agg.addSample(failedFrom("another at the same moment", t + 20_000, t + 20_010));
+        clockMs.set(t + 30_000);
+        agg.addSample(failedFrom("timed out", t, t + 30_000));
+        SampleResult noTimes = mockErrorSample("without times", 5, "500");
+        agg.addSample(noTimes);
+
+        List<String> newestFirst = List.of("without times +30000", "another at the same moment +20000", "quick +20000", "timed out +0");
+        assertEquals(newestFirst, errorTimes(agg.buildCatchupPayload("Test").get("recentErrors"), t));
+        assertEquals(newestFirst, errorTimes(agg.flushCurrentBucket().get("recentErrors"), t), "and in every update");
     }
 
     @Test

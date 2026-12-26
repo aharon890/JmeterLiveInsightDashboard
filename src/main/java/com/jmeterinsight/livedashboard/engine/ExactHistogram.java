@@ -61,6 +61,11 @@ final class ExactHistogram {
     private final AtomicInteger highestChunk = new AtomicInteger(-1);
 
     void add(long ms) {
+        add(ms, 1);
+    }
+
+    /** The same value for each of {@code samples} samples, as StatCalculator.addValue(value, count) records it. */
+    void add(long ms, int samples) {
         int cell = cellOf(ms);
         int c = cell >>> CHUNK_SHIFT;
         AtomicLongArray chunk = chunks.get(c);
@@ -73,7 +78,7 @@ final class ExactHistogram {
                 chunk = chunks.get(c);
             }
         }
-        chunk.incrementAndGet(cell & CHUNK_MASK);
+        chunk.addAndGet(cell & CHUNK_MASK, samples);
     }
 
     static int cellOf(long ms) {

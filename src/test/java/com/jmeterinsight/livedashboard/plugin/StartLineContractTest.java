@@ -6,10 +6,8 @@ import com.jmeterinsight.livedashboard.server.DashboardServer;
 import org.apache.jmeter.util.JMeterUtils;
 import org.junit.jupiter.api.Test;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
-import java.io.PrintStream;
 import java.lang.reflect.Field;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
@@ -152,15 +150,9 @@ class StartLineContractTest {
         }
     }
 
-    /** JMeter 5.6.3's bin/log4j2.xml layout of jmeter.log. */
-    private static final String JMETER_LAYOUT = "%d %p %c{1.}: %m%n";
-
     /**
      * Starts the real dashboard on a free port and returns the start line as JMeter's jmeter.log
-     * holds it. The test classpath has two slf4j bindings (JMeter's log4j2 and slf4j-simple); with
-     * log4j2 the listener's logger gets an appender with JMeter's own layout, so the line is read in
-     * jmeter.log's very form; with slf4j-simple, which writes to System.err, the message is read from
-     * there and given JMeter's layout's prefix.
+     * holds it (see {@link ListenerLog}; with slf4j-simple the message is given JMeter's layout's prefix).
      */
     private static String startLineOfARealStart(int port, String accessToken) throws Exception {
         loadProperties();
@@ -169,59 +161,28 @@ class StartLineContractTest {
         if (accessToken != null) {
             JMeterUtils.setProperty(LiveDashboardListener.ACCESS_TOKEN, accessToken);
         }
-        boolean log4j = org.slf4j.LoggerFactory.getILoggerFactory().getClass().getName().toLowerCase().contains("log4j");
         String logger = LiveDashboardListener.class.getName();
-        java.io.StringWriter log4jOut = new java.io.StringWriter();
-        org.apache.logging.log4j.core.LoggerContext ctx = null;
-        org.apache.logging.log4j.core.appender.WriterAppender appender = null;
-        PrintStream originalErr = System.err;
-        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        String[] lines;
         LiveDashboardListener listener = new LiveDashboardListener();
         try {
             clearLifecycleState();
-            if (log4j) {
-                ctx = (org.apache.logging.log4j.core.LoggerContext) org.apache.logging.log4j.LogManager.getContext(false);
-                org.apache.logging.log4j.core.config.Configuration config = ctx.getConfiguration();
-                appender = org.apache.logging.log4j.core.appender.WriterAppender.newBuilder()
-                        .setName("start-line-contract").setTarget(log4jOut)
-                        .setLayout(org.apache.logging.log4j.core.layout.PatternLayout.newBuilder()
-                                .withPattern(JMETER_LAYOUT).withConfiguration(config).build())
-                        .build();
-                appender.start();
-                config.addAppender(appender);
-                org.apache.logging.log4j.core.config.LoggerConfig own = new org.apache.logging.log4j.core.config.LoggerConfig(
-                        logger, org.apache.logging.log4j.Level.INFO, false);
-                own.addAppender(appender, org.apache.logging.log4j.Level.INFO, null);
-                config.addLogger(logger, own);
-                ctx.updateLoggers();
-            } else {
-                System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8.name()));
-            }
-            listener.testStarted("local");
-            System.setErr(originalErr);
+            lines = ListenerLog.during(() -> listener.testStarted("local"));
             listener.testEnded("local");
         } finally {
-            System.setErr(originalErr);
-            if (ctx != null) {
-                ctx.getConfiguration().removeLogger(logger);
-                ctx.updateLoggers();
-                appender.stop();
-            }
             clearLifecycleState();
             JMeterUtils.getJMeterProperties().remove(LiveDashboardListener.PORT);
             JMeterUtils.getJMeterProperties().remove(LiveDashboardListener.BIND_ADDRESS);
             JMeterUtils.getJMeterProperties().remove(LiveDashboardListener.ACCESS_TOKEN);
         }
-        String text = log4j ? log4jOut.toString() : captured.toString(StandardCharsets.UTF_8.name());
-        for (String l : text.replace("\r\n", "\n").split("\n")) {
+        for (String l : lines) {
             if (!l.contains(" started: ")) continue;
-            if (log4j) return l;
+            if (ListenerLog.LOG4J) return l;
             // slf4j-simple: "[thread] INFO <logger> - <message>"
             int at = l.indexOf(logger + " - ");
             if (at >= 0) return JMETER_LOG_PREFIX + l.substring(at + logger.length() + 3);
         }
-        fail("the listener logged no line with ' started: ' while it started (" + (log4j ? "log4j2" : "slf4j-simple")
-                + "):\n" + text);
+        fail("the listener logged no line with ' started: ' while it started (" + (ListenerLog.LOG4J ? "log4j2" : "slf4j-simple")
+                + "):\n" + String.join("\n", lines));
         return null;
     }
 

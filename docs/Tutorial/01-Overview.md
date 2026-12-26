@@ -85,8 +85,8 @@ The dashboard has 4 main areas:
 
 Displays (left to right):
 - **Test name** — from the JMeter test plan
-- **Elapsed time** — live timer that freezes when the test ends
-- **Test status** — Running, Stopping or Ended
+- **Elapsed time** — live timer that freezes when the test ends, and stops at the last update when the connection is lost
+- **Test status** — Running, Stopping or Ended, or "Connection lost, last update 13:44:54, 5 minutes ago"
 - **Thread count** — active/max threads
 - **SLA badge** — SLA PASS, WARN or FAIL, shown only when an SLA threshold is set
 - **Apdex badge** — the Apdex score, colored by its value

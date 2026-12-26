@@ -6,9 +6,9 @@ const { defineConfig } = require('@playwright/test');
 // seconds (network.http.network-changed.timeout). The mock server sends nothing until a test asks, so every page lost its
 // event stream, wrote an error and reconnected in the middle of the test: 6 of 6 Firefoxes without a route, 0 of 6 with
 // one (2026-12-24). It is the container, not the dashboard and not every start of Firefox.
-// A real change of the network does the same to LID's own server while that is silent for 5 s or more (before a run's
-// first sample, for one): DISCONNECTED for 3 s and back, as docs/FEATURES.md, "Auto-Reconnect", describes. A sign of life
-// every few seconds would spare Firefox that: a wish (C-9026), no fault that this setting hides.
+// Since then LID's server gives a sign of life every 2 s, and the mock server with it, so a real change of the network
+// no longer ends the stream of a run that has nothing to report. The setting stays for connection-lost.spec.js, which
+// holds the mock silent.
 const FIREFOX = { 'network.http.network-changed.timeout': 3600 };
 
 // Google Chrome and Microsoft Edge as installed, by Playwright's names for them.

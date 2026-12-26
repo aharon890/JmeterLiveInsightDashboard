@@ -35,7 +35,7 @@ All properties use the `-J` flag on the JMeter command line or can be set in `jm
 |----------|---------|-------------|
 | `live.dashboard.port` | `7566` | HTTP server port |
 | `live.dashboard.bind` | `localhost` | Bind address (`localhost` for local only, `0.0.0.0` for all interfaces) |
-| `live.dashboard.open.browser` | `true` | Auto-open browser on test start |
+| `live.dashboard.open.browser` | `true` | Auto-open browser on test start. Only the word `true` opens it, see [What each value does](#what-each-value-does) |
 | `live.dashboard.access.token` | *(not set)* | Meant for a dashboard bound beyond `localhost`. `generate` makes an access link for this JMeter start and prints it on the start line of `jmeter.log`. A token of your own (16 to 128 letters, digits, `-`, `_`, `.`, `~`) gives several runs one link. Once set, the link is asked for on every bind, `localhost` included. `not_required` says an open dashboard is intended. Not set: open, with a warning at start when the bind is beyond `localhost`. A `-J` property only; it is never saved in a plan. See "Example: Team Sharing" |
 
 **Port auto-detection:** If port 7566 is in use, the server tries 7567, 7568, ..., up to 7575. This enables running multiple JMeter instances simultaneously.
@@ -57,23 +57,45 @@ All properties use the `-J` flag on the JMeter command line or can be set in `jm
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `live.dashboard.sla.default.p95` | `-1` | P95 threshold in ms (`-1` = disabled) |
-| `live.dashboard.sla.default.errorRate` | `-1` | Error rate threshold as % (`-1` = disabled) |
-| `live.dashboard.apdex.threshold` | JMeter's `apdex_satisfied_threshold` (`500`) | Apdex T in milliseconds. F is always JMeter's `jmeter.reportgenerator.apdex_tolerated_threshold` (`1500`) |
+| `live.dashboard.sla.default.p95` | `-1` | P95 threshold in ms, a plain number (`-1` = disabled) |
+| `live.dashboard.sla.default.errorRate` | `-1` | Error rate threshold as %, a plain number (`-1` = disabled) |
+| `live.dashboard.apdex.threshold` | JMeter's `apdex_satisfied_threshold` (`500`) | Apdex T in milliseconds. F is always JMeter's `jmeter.reportgenerator.apdex_tolerated_threshold` (`1500`). T must not be above F, see below |
 
-Set SLA properties to `-1` to disable. When both are disabled, the header SLA badge is hidden and every row in the Samplers table shows OK.
+Set SLA properties to `-1` to disable. When both are disabled, the header SLA badge is hidden and the rows of the Samplers table have no badge.
+
+**A T above F is refused.** No response time could then be "tolerating": a sample would go from satisfied straight to frustrated. `jmeter.log` gets a warning that names both settings with their values, and the dashboard uses JMeter's own two report thresholds (500 and 1500 ms unless you changed them; if those two are the wrong way round as well, 500 and 1500 ms). To use a T above 1500 ms, raise F with it: `-Jlive.dashboard.apdex.threshold=2000 -Jjmeter.reportgenerator.apdex_tolerated_threshold=8000`.
 
 ### Error Sampling
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `live.dashboard.error.samples.max` | `100` | Maximum number of recent error samples retained |
+| `live.dashboard.error.samples.max` | `100` | Maximum number of recent error samples retained. `0` or less keeps none |
 
 ### Idle Timeout
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `live.dashboard.idle.timeout` | `600` | Seconds the server stays up after the test has ended with no browser connected. Set to `0` to disable |
+| `live.dashboard.idle.timeout` | `600` | Seconds the server stays up after the test has ended with no browser connected. With `0` or less it never stops on its own |
+
+### What Each Value Does
+
+Write a number as digits only, without a unit, a space or a decimal comma: `250`, not `250ms`; `5` or `5.5`, not `5%` or `5,5`. The dashboard does not stop on a value it cannot read, and most of these cases leave no message in `jmeter.log`:
+
+| Setting | Value | What happens | Message in `jmeter.log` |
+|---------|-------|--------------|-------------------------|
+| `enabled` | `false` or `f`, in any case, or a whole number other than `1`, `0` included | The dashboard does not start | "Live Dashboard is disabled" |
+| `enabled` | Any other text, `no` and `off` included | The dashboard starts | JMeter's own warning |
+| `sla.default.p95`, `sla.default.errorRate` | `0` or less | That SLA is off, as with `-1` | None |
+| `sla.default.p95`, `sla.default.errorRate` | Not a plain number (`250ms`, `5%`, `5,0`) | That SLA is off, as with `-1` (for a value in the `.jmx`, the `-J` value is tried first) | None |
+| `apdex.threshold` | Not a plain number (`300ms`) | JMeter's own threshold is used (500 ms unless you changed it; for a value in the `.jmx`, the `-J` value is tried first). The Apdex badge's tooltip shows the T in use | None |
+| `port`, `update.interval`, `window.max`, `idle.timeout` | Not a whole number, in the `.jmx` | The `-J` value or the default is used | None |
+| The same four and `error.samples.max` | Not a whole number, with `-J` | The default is used | JMeter's own warning |
+| `error.samples.max` | `0` or less | No error record is kept: the Recent Errors table stays empty. The error counts and charts are complete | None |
+| `idle.timeout` | `0` or less | The server stays up until JMeter exits | None |
+| `open.browser` | `true`, in any case | The browser opens | None |
+| `open.browser` | Any other text, `yes`, `on`, `1` and `true` with a space beside it included | No browser opens | None |
+
+The names are written here without their `live.dashboard.` prefix. To see that a threshold was read, look at the header: a dashboard with an SLA has an SLA badge there.
 
 ## Example: Minimal CLI
 
@@ -156,6 +178,20 @@ jmeter -n -t test.jmx \
 ```
 
 No browser auto-open (headless CI). Short idle timeout. SLA thresholds for monitoring.
+
+## The Start Line, for Scripts
+
+When the dashboard is up, `jmeter.log` gets one line with its address:
+
+```
+Live Dashboard <version> started: http://localhost:7566
+```
+
+The address is the one in use: the next free port when the configured one was taken, and the access link when a token is set. Scripts and tools read this line to find the dashboard, so its wording is fixed: `Live Dashboard`, the version (one word), `started:`, the address, which ends the line. For example:
+
+```bash
+sed -n 's/.*Live Dashboard .* started: \(http[^ ]*\).*/\1/p' jmeter.log
+```
 
 ## Property Precedence
 

@@ -33,9 +33,9 @@ export const L3_DEF = {
   [id(3)]: 'card Error Rate is red exactly when the error rate is above 0',
   [id(4)]: "card Duration = HH:MM:SS of JMeter's first-start-to-last-end span",
   [id(5)]: 'card Max Threads = the highest thread count of the results file, grouped',
-  [id(6)]: "card Avg Response Time = JMeter's mean, cut to whole ms, in ms, s or min",
+  [id(6)]: "card Average Response Time = JMeter's mean, cut to whole ms, in ms, s or min",
   [id(7)]: "card P95 = JMeter's 95th percentile, in ms, s or min",
-  [id(8)]: "card Throughput = JMeter's throughput, one decimal, per second",
+  [id(8)]: "card Throughput = JMeter's throughput, in the words of its Aggregate Report",
   [id(9)]: "card Total Errors = JMeter's error count, grouped",
   [id(10)]: 'trend arrow = the documented rule on two consecutive updates',
   [id(11)]: 'header Threads = active/max',
@@ -44,26 +44,27 @@ export const L3_DEF = {
   [id(14)]: 'header Apdex badge = the documented formula over the results file, 2 decimals, its colour band',
   [id(15)]: 'Apdex badge tooltip names both thresholds',
   [id(16)]: 'Samplers table rows: Σ Total first, then every label once',
-  ...Object.fromEntries(['Samples', 'Errors', 'Error %', 'Mean (ms)', 'P90 (ms)', 'P95 (ms)', 'P99 (ms)', 'Min (ms)',
-    'Max (ms)', 'Throughput', 'Recv KB/s', 'Sent KB/s'].flatMap((c, i) => [
+  // the Median column's cells have a number of their own (43): it came later, and a check keeps its number
+  ...Object.fromEntries(['# Samples', 'Errors', 'Error %', 'Average (ms)', '90% Line (ms)', '95% Line (ms)', '99% Line (ms)', 'Min (ms)',
+    'Max (ms)', 'Throughput', 'Received KB/sec', 'Sent KB/sec'].flatMap((c, i) => [
     [id(17 + i), `Σ Total row ${c} = JMeter's TOTAL in the documented format`],
     [id(29 + i), `sampler row ${c} = JMeter's row in the documented format`]])),
   [id(41)]: 'Error % cell is red exactly when above 0',
-  [id(42)]: 'Samplers table columns: the 13 documented columns in order',
-  [id(43)]: "a Median column, as JMeter's Aggregate Report has (Decision 11, question 1)",
-  [id(44)]: "throughput in JMeter's units: per second, per minute below 1/s, per hour below 1/min (Decision 11, question 1)",
-  [id(45)]: 'row SLA badge = OK without a threshold, else the worst status by the documented rule',
+  [id(42)]: 'Samplers table columns: the 14 documented columns in order',
+  [id(43)]: "Σ Total and sampler rows, Median (ms) = JMeter's median in the documented format",
+  [id(44)]: "throughput in JMeter's units: per second, per minute below 1/s, per hour below 1/min",
+  [id(45)]: 'row SLA badge = none without a threshold, else the worst status by the documented rule',
   [id(46)]: "row colour square = the palette's colour at the sampler's place, as its pill's dot",
   [id(47)]: 'a transaction step is indented with "(child of <parent>)", other rows are not',
   [id(48)]: 'Hide Children hides exactly the step rows; Show Children brings them back',
   [id(49)]: 'sort by a column: Σ Total first, rows in the column\'s order, the header marked',
   [id(50)]: 'search: Σ Total and exactly the names that contain the term, in any case',
   [id(51)]: 'Columns menu: the column is hidden in the header and every row, others shown; kept after a redraw and a reload',
-  [id(52)]: 'Export CSV: the file name, the 13 headers, one line a sampler sorted by name, no Σ Total',
+  [id(52)]: 'Export CSV: the file name, the 14 headers, one line a sampler sorted by name, no Σ Total',
   [id(53)]: "Export CSV: every cell = JMeter's value in the CSV's format",
   [id(54)]: 'Export CSV ignores the search, the hidden columns and Hide Children',
   [id(55)]: "Recent Errors heading = (JMeter's error count, showing N) and the rows shown",
-  [id(56)]: "the Recent Errors heading's count covers the rows it heads (Decision 11, question 3)",
+  [id(56)]: "the Recent Errors heading's help says how many results the table shows, and why it can hold more rows than the count",
   [id(57)]: 'Recent Errors rows: the records newest first, at most 50: Time, Sampler, Code, Message and URL cut at 60',
   [id(58)]: 'each Recent Errors row is a failed sample of the results file',
   [id(59)]: "the suite's formats give the texts a state writes out by hand",
@@ -74,19 +75,11 @@ export const L3_DEF = {
 // Documented differences: a failing line that matches is marked with its finding or candidate. The
 // `when` test makes the mark exact: the known wrong text, not any failure of that check.
 // The candidates were found by this family (mission M-LID-DISPLAY-01, 2026-12-20).
-const wholeRate = (l) => typeof l.expected === 'string' && /\.0\/s$/.test(l.expected) && l.actual === l.expected.replace(/\.0\/s$/, '/s');
 export const KNOWN = [
   { checkId: id(5), known: 'F-092', when: (l) => typeof l.expected === 'string' && l.actual === l.expected.replace(/,/g, ''),
     why: 'the Max Threads card has no thousands comma' },
-  { checkId: id(45), known: 'C-0054', when: (l) => /^OK /.test(l.actual || '') && /the Samplers tab open when the catch-up arrives/.test(l.where),
+  { checkId: id(45), known: 'C-0054', when: (l) => l.actual === 'no badge' && /the Samplers tab open when the catch-up arrives/.test(l.where),
     why: 'the rows are drawn before the catch-up\'s SLA statuses are taken' },
-  { checkId: id(8), known: 'C-0055', when: wholeRate, why: 'a whole rate prints without its decimal' },
-  { checkId: id(26), known: 'C-0055', when: wholeRate, why: 'a whole rate prints without its decimal' },
-  { checkId: id(38), known: 'C-0055', when: wholeRate, why: 'a whole rate prints without its decimal' },
-  { checkId: id(43), known: 'C-0056', when: (l) => /^no Median column/.test(l.actual || ''), why: 'the table has no Median column' },
-  { checkId: id(44), known: 'C-0057', when: (l) => /\/s$/.test(l.actual || '') && /\/(min|hour)$/.test(l.expected || ''),
-    why: 'throughput is always per second' },
-  { checkId: id(56), known: 'C-0058', why: 'the heading counts the samples\' errors, the records include failed transaction steps' },
   { checkId: id(14), known: 'C-0059', when: (l) => l.expected === 'hidden' && /^Apdex /.test(l.actual || ''),
     why: 'a catch-up without an Apdex leaves the badge of before' },
 ];
@@ -98,9 +91,25 @@ export function knownOf(line) {
 
 // --- LID's documented formats, written from the docs, not from the page's code ----------------
 const NF_INT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
-const NF_1 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const NF_2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+// Java's DecimalFormat("#.0") or ("#.00000"), which JMeter writes a rate with: no thousands comma, no
+// zero before the point, and a value exactly between two last digits goes to the even one. Such a value
+// has d + 1 binary places, so the test for it is exact.
+function javaFixed(v, d) {
+  const halves = v * 2 ** (d + 1);
+  let text = v.toFixed(d);
+  if (Number.isInteger(halves) && halves % 2 === 1) { const n = Math.floor(v * 10 ** d); text = ((n % 2 ? n + 1 : n) / 10 ** d).toFixed(d); }
+  return text.replace(/^0\./, '.');
+}
+// JMeter's Aggregate Report throughput (org.apache.jorphan.gui.RateRenderer with "#.0"): per second,
+// per minute below 1/s, per hour below 1/min.
+function jmeterRate(r) {
+  let v = num(r); let unit = 'sec';
+  if (v < 1) { v *= 60; unit = 'min'; }
+  if (v < 1) { v *= 60; unit = 'hour'; }
+  return { unit, text: javaFixed(v, 1) + '/' + unit };
+}
 export const FMT = {
   count: (n) => NF_INT.format(Math.round(num(n))),                 // "12,345": every count, grouped
   pct: (x) => num(x).toFixed(2) + '%',                               // "4.05%"
@@ -109,18 +118,10 @@ export const FMT = {
   short: (ms) => { const v = num(ms);                                // "314 ms", "1.2 s", "1.5 min"
     return v >= 60000 ? (v / 60000).toFixed(1) + ' min' : v >= 1000 ? (v / 1000).toFixed(1) + ' s' : Math.round(v) + ' ms'; },
   cellMs: (ms) => NF_INT.format(Math.trunc(num(ms))),                // "1,077": whole ms, cut, as the Aggregate Report
-  rate: (r) => NF_1.format(num(r)) + '/s',                           // "15.2/s": one decimal
+  rate: (r) => jmeterRate(r).text,                                   // "15.2/sec", "46.3/min", ".0/hour"
   kb: (k) => NF_2.format(num(k)),                                    // "12.34"
 };
-// JMeter's Aggregate Report throughput (org.apache.jorphan.gui.RateRenderer with "#.0"): per second,
-// per minute below 1/s, per hour below 1/min.
-function jmeterRate(r) {
-  let v = num(r); let unit = 'sec';
-  if (v < 1) { v *= 60; unit = 'min'; }
-  if (v < 1) { v *= 60; unit = 'hour'; }
-  return { unit, text: v.toFixed(1).replace(/^0\./, '.') + '/' + unit };
-}
-const unitOf = (text) => { const m = /\/(s|sec|min|hour)$/.exec(text || ''); return m ? (m[1] === 's' ? 'sec' : m[1]) : null; };
+const unitOf = (text) => { const m = /\/(sec|min|hour)$/.exec(text || ''); return m ? m[1] : null; };
 // Percentiles above 10 s may read up to 0.1% low (LID's documented bound, CLAUDE.md): every text a
 // value in [0.999 x, x] gives.
 function pctTexts(want, fmt) {
@@ -131,31 +132,34 @@ function pctTexts(want, fmt) {
   return [...out];
 }
 
-const COLS = ['Samples', 'Errors', 'Error %', 'Mean (ms)', 'P90 (ms)', 'P95 (ms)', 'P99 (ms)', 'Min (ms)', 'Max (ms)',
-  'Throughput', 'Recv KB/s', 'Sent KB/s'];
-const COL_KEYS = ['samples', 'errors', 'errorPct', 'mean', 'p90', 'p95', 'p99', 'min', 'max', 'throughput', 'receivedKBs', 'sentKBs'];
-const SORT_KEYS = ['samples', 'errors', 'errorRate', 'avg', 'p90', 'p95', 'p99', 'min', 'max', 'throughput', 'receivedKBs', 'sentKBs'];
-const MENU_KEYS = ['samples', 'errors', 'errorRate', 'avg', 'p90', 'p95', 'p99', 'min', 'max', 'throughput', 'receivedKBs', 'sentKBs'];
+const COLS = ['# Samples', 'Errors', 'Error %', 'Average (ms)', 'Median (ms)', '90% Line (ms)', '95% Line (ms)', '99% Line (ms)', 'Min (ms)', 'Max (ms)',
+  'Throughput', 'Received KB/sec', 'Sent KB/sec'];
+const COL_KEYS = ['samples', 'errors', 'errorPct', 'mean', 'median', 'p90', 'p95', 'p99', 'min', 'max', 'throughput', 'receivedKBs', 'sentKBs'];
+const MEDIAN = COL_KEYS.indexOf('median'); const RATE = COL_KEYS.indexOf('throughput');
+// the check of column i in a row whose checks begin at base: 17 (Σ Total) or 29 (a sampler); the median's is 43
+const checkOf = (base, i) => (i === MEDIAN ? 43 : base + (i > MEDIAN ? i - 1 : i));
+const SORT_KEYS = ['samples', 'errors', 'errorRate', 'avg', 'p50', 'p90', 'p95', 'p99', 'min', 'max', 'throughput', 'receivedKBs', 'sentKBs'];
+const MENU_KEYS = ['samples', 'errors', 'errorRate', 'avg', 'p50', 'p90', 'p95', 'p99', 'min', 'max', 'throughput', 'receivedKBs', 'sentKBs'];
 function cellTexts(key, v) {
   switch (key) {
     case 'samples': case 'errors': return [FMT.count(v)];
     case 'errorPct': return [FMT.pct(v)];
     case 'mean': case 'min': case 'max': return [FMT.cellMs(v)];
-    case 'p90': case 'p95': case 'p99': return pctTexts(v, FMT.cellMs);
+    case 'median': case 'p90': case 'p95': case 'p99': return pctTexts(v, FMT.cellMs);
     case 'throughput': return [FMT.rate(v)];
     default: return [FMT.kb(v)];
   }
 }
 // The CSV's formats (inventory LID-C-039): no grouping, error % without the sign, the mean cut,
-// throughput to one decimal without a unit, KB/s to two decimals.
+// throughput per second with five decimals (as the Aggregate Report's "Save Table Data"), KB/s to two.
 function csvTexts(key, v) {
   switch (key) {
     case 'samples': case 'errors': return [String(Math.round(num(v)))];
     case 'errorPct': return [num(v).toFixed(2)];
     case 'mean': return [String(Math.trunc(num(v)))];
     case 'min': case 'max': return [String(Math.round(num(v)))];
-    case 'p90': case 'p95': case 'p99': return pctTexts(v, (x) => String(Math.round(x)));
-    case 'throughput': return [num(v).toFixed(1)];
+    case 'median': case 'p90': case 'p95': case 'p99': return pctTexts(v, (x) => String(Math.round(x)));
+    case 'throughput': return [javaFixed(num(v), 5)];
     default: return [num(v).toFixed(2)];
   }
 }
@@ -231,7 +235,7 @@ function wireCatchup(cu) {
 // Each: what it breaks, the page's text and its replacement (each must occur once), and the checks
 // that should catch it. Caught means a failed line of one of those checks that is not a known difference.
 export const PAGE_FAULTS = {
-  'mean-cell-rounded': ['the Mean (ms) cells rounded, not cut', [["function fmtCellMs(n){return NF_INT.format(Math.trunc(n||0))}", "function fmtCellMs(n){return NF_INT.format(Math.round(n||0))}"]], [20, 32]],
+  'mean-cell-rounded': ['the Average (ms) cells rounded, not cut', [["function fmtCellMs(n){return NF_INT.format(Math.trunc(n||0))}", "function fmtCellMs(n){return NF_INT.format(Math.round(n||0))}"]], [20, 32]],
   'p95-card-shows-p90': ['the P95 card shows P90', [["setText('valP95',fmtMs(cum.p95));", "setText('valP95',fmtMs(cum.p90));"]], [7]],
   'error-rate-one-decimal': ['error % with one decimal', [["function fmtPct(n){if(n==null||isNaN(n))return'0%';return n.toFixed(2)+'%'}", "function fmtPct(n){if(n==null||isNaN(n))return'0%';return n.toFixed(1)+'%'}"]], [2, 19, 31]],
   'p90-p95-cells-swapped': ['the rows\' P90 and P95 cells swapped', [["'>'+fmtCellMs(s.p90)+'</td><td'+hs('p95')+'>'+fmtCellMs(s.p95)", "'>'+fmtCellMs(s.p95)+'</td><td'+hs('p95')+'>'+fmtCellMs(s.p90)"]], [33, 34]],
@@ -240,10 +244,12 @@ export const PAGE_FAULTS = {
   'duration-rounded': ['the duration rounded to the nearest second', [["function fmtDur(ms){var s=Math.floor(ms/1e3)", "function fmtDur(ms){var s=Math.round(ms/1e3)"]], [4]],
   'seconds-from-1001': ['the "s" form from 1001 ms', [["if(n>=1000)return(n/1000).toFixed(1)+' s'", "if(n>1000)return(n/1000).toFixed(1)+' s'"]], [6, 7]],
   'name-sort-code-units': ['the name sort by code units, not the locale', [["return S.sortAsc?va.localeCompare(vb):vb.localeCompare(va);", "return S.sortAsc?(va<vb?-1:va>vb?1:0):(vb<va?-1:vb>va?1:0);"]], [49]],
+  'rates-sorted-as-printed': ['Received KB/sec sorted by its two printed decimals', [["va=sa.receivedKBs||0;vb=sb.receivedKBs||0;", "va=+(sa.receivedKBs||0).toFixed(2);vb=+(sb.receivedKBs||0).toFixed(2);"]], [49]],
   'search-case-sensitive': ['the search case-sensitive', [["if(search&&!name.toLowerCase().includes(search))return;", "if(search&&!name.includes(document.getElementById('samplerSearch').value))return;"]], [50]],
   'children-never-hidden': ['Hide Children hides nothing', [["if(isChild&&!S.showChildren)return;", ""]], [48]],
   'csv-mean-rounded': ['the CSV\'s mean rounded', [["var s=S.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0)", "var s=S.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.round(s.avgResponseTime||0)"]], [53]],
   'sla-warn-shown-as-pass': ['a row\'s WARN badge reads PASS', [["if(Object.values(s).includes('WARN'))return'WARN';return'PASS'}", "if(Object.values(s).includes('WARN'))return'PASS';return'PASS'}"]], [45]],
+  'row-badge-without-sla': ['a row says OK when no SLA is set', [["if(!s||!Object.keys(s).length)return'';", "if(!s||!Object.keys(s).length)return'OK';"]], [45]],
   'error-heading-counts-records': ['the error counts from the records kept', [["var total=(S.cumulative&&S.cumulative.totalErrors!=null)?S.cumulative.totalErrors:errs.length;", "var total=errs.length;"]], [12, 55]],
   'max-threads-card-shows-active': ['the Max Threads card shows the active threads', [["setText('valThreads',cum.maxThreads||0);", "setText('valThreads',cum.activeThreads||0);"]], [5]],
   'colour-index-off-by-one': ['the colour of the next sampler', [["return pal[idx%pal.length]}", "return pal[(idx+1)%pal.length]}"]], [46]],
@@ -254,8 +260,11 @@ export const PAGE_FAULTS = {
   'hidden-columns-not-restored': ['the hidden columns not loaded after a reload', [["if(hc)S.hiddenCols=JSON.parse(hc)", "if(false)S.hiddenCols=JSON.parse(hc)"]], [51]],
   'message-cut-at-50': ['the error message cut at 50 characters', [["escH((e.responseMessage||'').substring(0,60))", "escH((e.responseMessage||'').substring(0,50))"]], [57]],
   'column-hide-not-applied': ['a hidden column\'s cells stay shown', [["return hc[k]?' style=\"display:none\"':''", "return ''"]], [51]],
-  'avg-card-not-cut': ['the Avg Response Time card rounded, not cut', [["setText('valAvgRT',fmtMs(Math.trunc(cum.avgResponseTime||0)));", "setText('valAvgRT',fmtMs(cum.avgResponseTime||0));"]], [6]],
-  'throughput-card-no-unit': ['the Throughput card without its unit', [["setText('valThroughput',fmtN(cum.overallThroughput)+'/s');", "setText('valThroughput',fmtN(cum.overallThroughput));"]], [8]],
+  'avg-card-not-cut': ['the Average Response Time card rounded, not cut', [["setText('valAvgRT',fmtMs(Math.trunc(cum.avgResponseTime||0)));", "setText('valAvgRT',fmtMs(cum.avgResponseTime||0));"]], [6]],
+  'throughput-card-no-unit': ['the Throughput card without its unit', [["setText('valThroughput',fmtRate(cum.overallThroughput));", "setText('valThroughput',fmtRate(cum.overallThroughput).split('/')[0]);"]], [8]],
+  'median-cells-show-the-mean': ['the rows\' Median cells show the mean', [["'>'+fmtCellMs(s.p50)+'</td>", "'>'+fmtCellMs(s.avgResponseTime)+'</td>"]], [43]],
+  'rate-always-per-second': ['a rate under one a second stays per second', [["if(n<1){n*=60;u='min'}if(n<1){n*=60;u='hour'}", '']], [26, 38, 44]],
+  'csv-throughput-one-decimal': ['the CSV\'s throughput with one decimal', [["function fmtRateCSV(n){return fmtDec(n||0,5)}", "function fmtRateCSV(n){return fmtDec(n||0,1)}"]], [53]],
   'sla-header-warn-as-pass': ['the header SLA badge reads PASS for a WARN', [["if(v==='WARN')worst='WARN'}", "if(v==='WARN')worst='PASS'}"]], [13]],
 };
 // The Docker gate's D20: two faults the gate's run and states always reach, planted together.
@@ -302,13 +311,13 @@ function readPage() {
   return { cards, cardErrorRed: document.getElementById('cardErrorRate').classList.contains('card-error'), trends,
     threadInfo: t('threadInfo'), sla: { shown: shown(sla), text: sla.textContent, cls: sla.className },
     apdex: { shown: shown(ap), text: ap.textContent, cls: ap.className, title: ap.title },
-    errorTab: t('errorTabCount'), errorCount: t('errorCount'), head, rows, errRows, pills,
+    errorTab: t('errorTabCount'), errorCount: t('errorCount'), errorHelp: t('recentErrorsHelp'), head, rows, errRows, pills,
     childrenBtn: t('btnToggleChildren'), samplersActive: document.getElementById('tab-samplers').classList.contains('active') };
 }
 
 // --- the run ------------------------------------------------------------------------------------------
 export async function runL3(ctx) {
-  const { root, runDir, add, rel, jtl, child, statesDir, faults, outDir, scope } = ctx;
+  const { root, runDir, aggFile, add, rel, jtl, child, statesDir, faults, outDir, scope } = ctx;
   const require = createRequire(path.join(root, 'tests', 'playwright', 'package.json'));
   const { chromium } = require('playwright');
   const { startServer } = require(path.join(root, 'tests', 'playwright', 'setup', 'test-server.js'));
@@ -368,7 +377,7 @@ export async function runL3(ctx) {
     chk(3, `${where}: card Error Rate red`, num(T.errorPct) > 0 ? 'red' : 'not red', p.cardErrorRed ? 'red' : 'not red', p.cardErrorRed === (num(T.errorPct) > 0), src, { evidence });
     card(4, 'valDuration', 'Duration', [FMT.dur(o.durationMs)]);
     card(5, 'valThreads', 'Max Threads', [FMT.count(o.maxThreads)]);
-    card(6, 'valAvgRT', 'Avg Response Time', [FMT.short(Math.trunc(num(T.mean)))]);
+    card(6, 'valAvgRT', 'Average Response Time', [FMT.short(Math.trunc(num(T.mean)))]);
     card(7, 'valP95', 'P95', pctTexts(T.p95, FMT.short));
     card(8, 'valThroughput', 'Throughput', [FMT.rate(T.throughput)]);
     card(9, 'valTotalErrors', 'Total Errors', [FMT.count(T.errors)]);
@@ -405,8 +414,8 @@ export async function runL3(ctx) {
     const want = `(${FMT.count(o.errorsTotal)}${o.errorsTotal > shownN ? `, showing ${shownN}` : ''})`;
     chk(55, `${where}: Recent Errors heading`, `${want} above ${shownN} rows`, `${p.errorCount} above ${p.errRows.length} rows`,
       p.errorCount === want && p.errRows.length === shownN, `${src}; the heading (total, showing N) of docs/FEATURES.md`, { evidence });
-    chk(56, `${where}: Recent Errors heading's count against its rows`, `a count of at least the ${p.errRows.length} rows it heads`, p.errorCount,
-      o.errorsTotal >= p.errRows.length, 'Decision 11, question 3: one rule for every error count', { evidence,
+    chk(56, `${where}: the help at Recent Errors`, 'up to 50 results, and failed steps inside a transaction listed too', p.errorHelp,
+      /\bup to 50 results\b/.test(p.errorHelp || '') && /failed steps inside a transaction/i.test(p.errorHelp || ''), 'docs/Tutorial/05-Errors-Tab.md', { evidence,
         note: o.errorsTotal < p.errRows.length ? `the heading counts ${o.errorsTotal} errors, the table under it lists ${p.errRows.length}: the records include failed transaction steps, the count does not` : '' });
     const pad = (v) => String(v).padStart(2, '0');
     const clock = (ts) => { const d = new Date(ts); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`; };
@@ -427,7 +436,9 @@ export async function runL3(ctx) {
         !orphan.length, 'results.jtl: its failed rows, steps included', { evidence });
     }
   }
-  const PALETTE_ECHARTS = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc'];
+  // ECharts' default palette as the light theme draws it: #91cc75, #fac858, #73c0de, #fc8452 and #ea7ccc are under 3:1 on
+  // white, and are drawn in the darker shades JMeter Web Insight Report draws them in (its docs and this plugin's agree).
+  const PALETTE_ECHARTS = ['#5470c6', '#488f42', '#b48a1f', '#ee6666', '#439bad', '#3ba272', '#d05d28', '#9a60b4', '#b74d9c'];
   function checkTable(o, p, where, evidence, { full = true } = {}) {
     const src = o.source; const T = o.total;
     const labels = Object.keys(o.rows);
@@ -439,10 +450,7 @@ export async function runL3(ctx) {
     const heads = p.head.map((h) => h.text);
     const wantHeads = ['Sampler', ...COLS];
     if (full) {
-      chk(42, `${where}: Samplers table columns`, wantHeads.join(' | '), heads.join(' | '), heads.join('|') === wantHeads.join('|'), 'docs/Tutorial/04-Samplers-Tab.md: the 13 columns', { evidence });
-      const hasMedian = heads.some((h) => /median|p50/i.test(h));
-      chk(43, `${where}: Samplers table columns`, 'a Median column', hasMedian ? 'a Median column' : `no Median column: ${heads.join(', ')}`, hasMedian,
-        "JMeter's Aggregate Report: Label, # Samples, Average, Median, 90% Line, 95% Line, 99% Line, Min, Max, Error %, Throughput, Received KB/sec, Sent KB/sec", { evidence });
+      chk(42, `${where}: Samplers table columns`, wantHeads.join(' | '), heads.join(' | '), heads.join('|') === wantHeads.join('|'), 'docs/Tutorial/04-Samplers-Tab.md: the 14 columns', { evidence });
     }
     const body = p.rows.filter((r) => !r.noData);
     const order = body.map((r) => (r.total ? 'Σ Total' : r.sampler));
@@ -454,11 +462,11 @@ export async function runL3(ctx) {
     const checkRow = (r, want, base, label) => {
       COL_KEYS.forEach((k, i) => {
         const texts = cellTexts(k, want[k]); const got = r.cells[i]?.text;
-        chk(base + i, `${where}: ${label} ${COLS[i]}`, exp(texts), got, oneOf(texts, got), src, { evidence });
+        chk(checkOf(base, i), `${where}: ${label} ${COLS[i]}`, exp(texts), got, oneOf(texts, got), src, { evidence });
       });
       const red = num(want.errorPct) > 0;
       chk(41, `${where}: ${label} Error % red`, red ? 'red' : 'not red', r.cells[2]?.red ? 'red' : 'not red', !!r.cells[2]?.red === red, src, { evidence });
-      const j = jmeterRate(want.throughput); const got = r.cells[9]?.text;
+      const j = jmeterRate(want.throughput); const got = r.cells[RATE]?.text;
       chk(44, `${where}: ${label} Throughput unit`, j.text, got, unitOf(got) === j.unit, "JMeter's Aggregate Report (RateRenderer, \"#.0\")", { evidence });
     };
     const totalRow = body.find((r) => r.total);
@@ -467,17 +475,17 @@ export async function runL3(ctx) {
       const want = o.rows[r.sampler]; if (!want) continue;
       const label = `row '${r.sampler}'`;
       checkRow(r, want, 29, label);
-      const s = slaOf(want, o.sla); const bw = s || 'OK'; const bcls = `sla-badge-${(s || 'PASS').toLowerCase()}`;
+      const s = slaOf(want, o.sla); const bwant = s ? `${s} (sla-badge-${s.toLowerCase()})` : 'no badge';
       const bgot = r.badge ? `${r.badge.text} (${r.badge.cls.replace('sla-badge-mini', '').trim()})` : 'no badge';
-      chk(45, `${where}: ${label} SLA badge`, `${bw} (${bcls})`, bgot, bgot === `${bw} (${bcls})`,
-        `${src}; docs/Tutorial/04-Samplers-Tab.md: OK without a threshold, FAIL above it, WARN above 80% of it`, { evidence });
+      chk(45, `${where}: ${label} SLA badge`, bwant, bgot, bgot === bwant,
+        `${src}; docs/Tutorial/04-Samplers-Tab.md: no badge without a threshold, FAIL above it, WARN above 80% of it`, { evidence });
       if (full) {
         const idx = o.known.indexOf(r.sampler);
         const pal = idx >= 0 && idx % 20 < PALETTE_ECHARTS.length ? hexRgb(PALETTE_ECHARTS[idx % 20]) : null;
         const pill = p.pills[r.sampler] ?? null;
         const want2 = pal ? `${pal}, as its pill` : `as its pill (${pill})`;
         chk(46, `${where}: ${label} colour square`, want2, r.dot, r.dot === pill && (!pal || r.dot === pal),
-          pal ? "ECharts' default palette (docs/Tutorial/06-Filter-Bar.md: the standard ECharts palette), at the sampler's place in the known samplers" : "the sampler's filter pill (its place is past ECharts' 9 colours)", { evidence });
+          pal ? "ECharts' default palette (docs/Tutorial/06-Filter-Bar.md: the standard ECharts palette, a pale colour in a darker shade), at the sampler's place in the known samplers" : "the sampler's filter pill (its place is past ECharts' 9 colours)", { evidence });
         const parent = o.children[r.sampler];
         const wantT = parent ? `${r.sampler} (child of ${parent}), indented 24px` : `${r.sampler}, not indented`;
         const gotT = `${r.title}${r.indent ? `, indented ${r.indent}` : ', not indented'}`;
@@ -499,6 +507,10 @@ export async function runL3(ctx) {
     }
   }
 
+  // Two rates can be the same and still differ in a double's last digit: 44 bytes in 27.83 s and 40 bytes in 25.3 s
+  // (seen 2026-12-26). Nobody can say which of the two comes first, so either order is right.
+  const tied = (a, b) => Math.abs(a - b) <= 1e-12 * Math.max(Math.abs(a), Math.abs(b));
+
   // Interactions on the Samplers tab: sort, search, columns, children, CSV.
   async function checkInteractions(page, o, where, evidence, csvDir, reload) {
     const labels = Object.keys(o.rows);
@@ -515,7 +527,7 @@ export async function runL3(ctx) {
         let broken = null;
         for (let i = 1; i < names.length && !broken; i++) {
           const a = val(names[i - 1], k); const b = val(names[i], k);
-          const c = k === 'name' ? a.localeCompare(b) : a - b;
+          const c = k === 'name' ? a.localeCompare(b) : tied(a, b) ? 0 : a - b;
           if (asc ? c > 0 : c < 0) broken = `${names[i - 1]} before ${names[i]}`;
         }
         const th = p.head.find((h, i) => i === (k === 'name' ? 0 : SORT_KEYS.indexOf(k) + 1));
@@ -553,7 +565,7 @@ export async function runL3(ctx) {
         const p = await read(page);
         const rowsBad = p.rows.filter((r) => !r.noData && r.cells.some((c, j) => c.shown === (j === i)));
         const headBad = p.head.filter((h, j) => j > 0 && h.shown === (j - 1 === i));
-        chk(51, `${where}: Columns menu hides ${COLS[i]} (${when})`, `${COLS[i]} hidden in the header and ${p.rows.length} rows, the other 11 shown`,
+        chk(51, `${where}: Columns menu hides ${COLS[i]} (${when})`, `${COLS[i]} hidden in the header and ${p.rows.length} rows, the other ${COLS.length - 1} shown`,
           rowsBad.length || headBad.length ? `${headBad.length} headers and ${rowsBad.length} rows wrong` : 'as expected', !rowsBad.length && !headBad.length,
           'docs/Tutorial/04-Samplers-Tab.md: hidden from the header and all data rows', { evidence });
       };
@@ -571,7 +583,7 @@ export async function runL3(ctx) {
       const p = await read(page);
       const rowsBad = p.rows.filter((r) => !r.noData && r.cells.some((c, j) => c.shown === (j === i)));
       const headBad = p.head.filter((h, j) => j > 0 && h.shown === (j - 1 === i));
-      chk(51, `${where}: Columns menu hides ${COLS[i]} (after a reload)`, `${COLS[i]} hidden in the header and ${p.rows.length} rows, the other 11 shown`,
+      chk(51, `${where}: Columns menu hides ${COLS[i]} (after a reload)`, `${COLS[i]} hidden in the header and ${p.rows.length} rows, the other ${COLS.length - 1} shown`,
         rowsBad.length || headBad.length ? `${headBad.length} headers and ${rowsBad.length} rows wrong` : 'as expected', !rowsBad.length && !headBad.length,
         'docs/Tutorial/04-Samplers-Tab.md: state persists in localStorage', { evidence });
       await page.click('button[title="Toggle columns"]'); await page.locator('#colMenu label').nth(i).locator('input').check();
@@ -611,7 +623,7 @@ export async function runL3(ctx) {
     if (kids.length) await page.click('#btnToggleChildren');
     const csvEv = rel(plain.file);
     const parsed = parseCsv(plain.text);
-    const headWant = ['Sampler', 'Samples', 'Errors', 'Error %', 'Mean (ms)', 'P90 (ms)', 'P95 (ms)', 'P99 (ms)', 'Min (ms)', 'Max (ms)', 'Throughput', 'Recv KB/s', 'Sent KB/s'];
+    const headWant = ['Sampler', ...COLS];
     const lines = parsed.slice(1).map((r) => r[0]);
     const codeOrder = [...labels].sort(); const localeOrder = [...labels].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
     const orderOk = lines.join('\n') === codeOrder.join('\n') || lines.join('\n') === localeOrder.join('\n');
@@ -620,14 +632,14 @@ export async function runL3(ctx) {
     chk(52, `${where}: Export CSV`, `live-samplers_<UTC time>.csv, every cell quoted, ${headWant.length} headers, ${labels.length} lines sorted by name, no Σ Total`,
       `${plain.name}${quoted ? ', every cell quoted' : ', a cell not quoted'}, ${parsed[0]?.length} headers${parsed[0]?.join('|') === headWant.join('|') ? '' : ' (' + parsed[0]?.join(', ') + ')'}, ${lines.length} lines${orderOk ? ' sorted by name' : ' in another order: ' + lines.join(', ')}${lines.includes('Σ Total') ? ', with Σ Total' : ''}`,
       nameOk && quoted && parsed[0]?.join('|') === headWant.join('|') && lines.length === labels.length && orderOk && !lines.includes('Σ Total'),
-      'docs/Tutorial/04-Samplers-Tab.md: every sampler, all 13 columns, no Σ Total, quoted fields', { evidence: csvEv,
+      'docs/Tutorial/04-Samplers-Tab.md: every sampler, all 14 columns, no Σ Total, quoted fields', { evidence: csvEv,
         note: orderOk ? (lines.join('\n') === codeOrder.join('\n') && codeOrder.join('\n') !== localeOrder.join('\n') ? 'sorted by code units, where the table sorts by the locale' : '') : '' });
     let csvBad = [];
     for (const r of parsed.slice(1)) {
       const want = o.rows[r[0]]; if (!want) continue;
       COL_KEYS.forEach((k, i) => { const texts = csvTexts(k, want[k]); if (!texts.includes(r[i + 1])) csvBad.push(`'${r[0]}' ${headWant[i + 1]}: expected ${exp(texts)}, got ${r[i + 1]}`); });
-      chk(53, `${where}: Export CSV line '${r[0]}'`, 'every cell in the CSV format', csvBad.length ? csvBad.join('; ') : 'all 12 cells', !csvBad.length,
-        `${o.source}; the CSV's formats (inventory LID-C-039: no grouping, the mean cut, throughput one decimal, KB/s two decimals)`, { evidence: csvEv });
+      chk(53, `${where}: Export CSV line '${r[0]}'`, 'every cell in the CSV format', csvBad.length ? csvBad.join('; ') : `all ${COLS.length} cells`, !csvBad.length,
+        `${o.source}; the CSV's formats (inventory LID-C-039: no grouping, the mean cut, throughput per second with five decimals, KB/s two decimals)`, { evidence: csvEv });
       csvBad = [];
     }
     chk(54, `${where}: Export CSV with a search, a hidden column and the steps hidden`, 'the same file', filtered.text === plain.text ? 'the same file' : 'a different file',
@@ -683,7 +695,6 @@ export async function runL3(ctx) {
   try {
     // 1. The real run, if the folder has one.
     const finalFile = runDir ? path.join(runDir, 'dashboard-final.json') : null;
-    const aggFile = runDir ? path.join(runDir, 'jmeter-aggregate.json') : null;
     if (finalFile && fs.existsSync(finalFile)) {
       let catchup = null; let agg = null;
       try { catchup = JSON.parse(fs.readFileSync(finalFile, 'utf8')); } catch { catchup = null; }

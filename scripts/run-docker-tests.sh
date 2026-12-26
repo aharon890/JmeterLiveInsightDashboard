@@ -381,7 +381,7 @@ fi
 # At 6s/10s/30s/1m the Timeline plots one point per clock period [kG, (k+1)G), which is how
 # JMeter's own over-time graphs define a point. JMeter's calculator computes every period
 # from this run's JTL inside the image (jmeter-buckets.groovy); chart-vs-jmeter.mjs loads the
-# real index.html with the run's final catch-up and compares every plotted point: Mean, Max,
+# real index.html with the run's final catch-up and compares every plotted point: Average, Max,
 # throughput and error % for each sampler and the total, and P95 at 1m. Points used to be
 # groups counted from the window's start, which match a JMeter period only by chance.
 # Needs Node and the Playwright install in tests/playwright, as the WEB layer does.
@@ -481,9 +481,9 @@ fi
 
 # --- D20: L3 catches a wrong page ---
 # The same reads of a page with two planted faults (l3-display.mjs GATE_FAULTS: the Max
-# Threads card shows the active threads, the Mean cells are rounded instead of cut): L3
+# Threads card shows the active threads, the Average cells are rounded instead of cut): L3
 # must fail on each, or D19's PASS would say nothing. scripts/suite/l3-display.mjs holds
-# 23 such faults for a red proof run by hand (--page-fault).
+# 30 such faults for a red proof run by hand (--page-fault).
 if [[ ! -s "$DASH_FINAL" || ! -s "$DOCKER_RESULTS/jmeter-aggregate.json" ]]; then
     record D20 "L3 fails a page with two planted faults" FAIL "no final catch-up or no output of JMeter's calculator (see D13)"
 else
@@ -867,7 +867,6 @@ fi
 docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
 
 # --- D25: L1, L2 and L6 on real HTTP samples = the JTL and JMeter's calculator ---
-# Failed lines that a candidate names (`known`: C-0111, C-0112 in L6) stay counted, as in D23.
 L2H_SUITE_ARGS=(--children "$L2H_CHILDREN" --scope "gate HTTP run" --version "$suite_version")
 if [[ $l2h_ok -ne 1 || ! -s "$L2H_RESULTS/sse.ndjson" || ! -s "$L2H_RESULTS/jmeter-aggregate.json" ]]; then
     record D25 "L1, L2 and L6 on real HTTP samples = the JTL and JMeter's calculator" FAIL \

@@ -8,7 +8,7 @@
 // read back from the charts. jmeter-buckets.json (jmeter-buckets.groovy) holds JMeter's own
 // calculator's numbers per period [kG, (k+1)G) of sample end times, which is how JMeter's
 // over-time graphs define a point. Compared, per line (each visible sampler, and Σ Total):
-//   Mean, Max, error %  exactly (within the 7 significant digits the wire carries);
+//   Average, Max, error %  exactly (within the 7 significant digits the wire carries);
 //   throughput          as JMeter's report computes it (TimeRateAggregator): the period's
 //                       count x 1000 / its length, the run's partial first and last periods
 //                       included (the run has ended, so every period is closed);

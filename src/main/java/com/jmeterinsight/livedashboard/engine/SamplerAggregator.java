@@ -52,22 +52,38 @@ public class SamplerAggregator {
                 LiveAggregator.DEFAULT_APDEX_TOLERATED_MS, timestamp);
     }
 
-    // No lock at all: counters, apdex, min/max and the histogram are atomic.
     public void addSample(long elapsed, boolean success, long bytes, long sentBytes,
                           long connectTime, long latency, double apdexThreshold,
                           double apdexToleratedThreshold, long timestamp) {
-        if (timestamp > 0) {
-            firstTimestamp.accumulateAndGet(timestamp, (cur, val) -> cur == 0 ? val : Math.min(cur, val));
-            lastTimestamp.accumulateAndGet(timestamp + elapsed, Math::max);
+        addResult(1, success ? 0 : 1, elapsed, bytes, sentBytes, connectTime, latency,
+                apdexThreshold, apdexToleratedThreshold, timestamp, timestamp + elapsed);
+    }
+
+    /**
+     * One result standing for {@code samples} samples, {@code errors} of them failed: 1 for a
+     * normal result, a batch for the summary of a remote engine whose sample sender is
+     * Statistical (see {@link LiveAggregator#timeOfEach}). The times and bytes are the result's
+     * own, which a summary adds up over its samples.
+     */
+    // No lock at all: counters, apdex, min/max and the histogram are atomic.
+    void addResult(int samples, int errors, long elapsed, long bytes, long sentBytes,
+                   long connectTime, long latency, double apdexThreshold,
+                   double apdexToleratedThreshold, long start, long end) {
+        if (start > 0) {
+            firstTimestamp.accumulateAndGet(start, (cur, val) -> cur == 0 ? val : Math.min(cur, val));
+            lastTimestamp.accumulateAndGet(end, Math::max);
         }
-        sampleCount.incrementAndGet();
-        if (!success) {
-            errorCount.incrementAndGet();
-            apdexFrustrated.incrementAndGet();
-        } else if (apdexThreshold > 0) {
-            if (elapsed <= apdexThreshold) apdexSatisfied.incrementAndGet();
-            else if (elapsed <= apdexToleratedThreshold) apdexTolerating.incrementAndGet();
-            else apdexFrustrated.incrementAndGet();
+        long each = LiveAggregator.timeOfEach(elapsed, samples);
+        int passed = samples - errors;
+        sampleCount.addAndGet(samples);
+        if (errors > 0) {
+            errorCount.addAndGet(errors);
+            apdexFrustrated.addAndGet(errors);
+        }
+        if (passed > 0 && apdexThreshold > 0) {
+            if (each <= apdexThreshold) apdexSatisfied.addAndGet(passed);
+            else if (each <= apdexToleratedThreshold) apdexTolerating.addAndGet(passed);
+            else apdexFrustrated.addAndGet(passed);
         }
         totalResponseTime.addAndGet(elapsed);
         totalBytes.addAndGet(bytes);
@@ -75,9 +91,9 @@ public class SamplerAggregator {
         totalConnectTime.addAndGet(connectTime);
         totalLatency.addAndGet(latency);
 
-        minResponseTime.accumulateAndGet(elapsed, Math::min);
-        maxResponseTime.accumulateAndGet(elapsed, Math::max);
-        histogram.add(elapsed);
+        minResponseTime.accumulateAndGet(each, Math::min);
+        maxResponseTime.accumulateAndGet(each, Math::max);
+        histogram.add(each, samples);
     }
 
     /** Percentile for a percent such as 95, as the Aggregate Report's column shows it. */

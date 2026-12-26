@@ -12,7 +12,9 @@
  * period t - t % G (TimeStampKeysSelector), a rate is count x 1000 / granularity
  * (TimeRateAggregator), a mean over periods is weighted by the sample count, and the
  * Aggregate Report cuts a mean to whole milliseconds. G1-G13 group, F1-F14 format, D1-D6
- * decode; each function below says its law in one line.
+ * decode; each function below says its law in one line. F16 (a rate as text) is held to JMeter's
+ * own words for a list of rates, data/jmeter-rates.json, which JMeterRateTextsTest.java makes again
+ * with the classes of JMeter's Aggregate Report.
  */
 'use strict';
 
@@ -659,6 +661,20 @@ function F15(page) {
     return t;
 }
 
+/**
+ * F16 fmtRate as the Aggregate Report's Throughput column, fmtRateCSV as its saved table. Of the rates tried one is
+ * not in the list: 0.000005 a second, one sample in 55 hours, which Java saves as .00000 though it is above the half.
+ */
+function F16(page) {
+    const t = tally();
+    for (const [n, cell, saved] of require('./data/jmeter-rates.json')) {
+        t.check(page.fmtRate(n) === cell, () => 'fmtRate(' + n + ') = "' + page.fmtRate(n) + '", JMeter "' + cell + '"');
+        t.check(page.fmtRateCSV(n) === saved, () => 'fmtRateCSV(' + n + ') = "' + page.fmtRateCSV(n) + '", JMeter "' + saved + '"');
+    }
+    for (const n of [null, undefined, NaN]) t.check(page.fmtRate(n) === '.0/hour', () => 'fmtRate(' + n + ') = "' + page.fmtRate(n) + '"');
+    return t;
+}
+
 /** F9 fmtSpan, over every button at every interval the setting can give. */
 function F9(page) {
     const t = tally();
@@ -755,7 +771,7 @@ function F14(page, german) {
     t.check(vmText(de, '(1234.5).toLocaleString()') === '1.234,5', () => 'the German reader is not German: '
         + vmText(de, '(1234.5).toLocaleString()') + ' (the harness\'s locale did not take, so this law proves nothing)');
     for (const n of formatNumbers()) {
-        for (const f of ['fmtN', 'fmtMs', 'fmtMsAxis', 'fmtCellMs', 'fmtKB', 'fmtPct', 'fmtDur']) {
+        for (const f of ['fmtN', 'fmtMs', 'fmtMsAxis', 'fmtCellMs', 'fmtKB', 'fmtRate', 'fmtRateCSV', 'fmtPct', 'fmtDur']) {
             t.check(page[f](n) === de[f](n), () => f + '(' + n + ') reads "' + page[f](n) + '" in English and "' + de[f](n) + '" in German');
         }
     }
@@ -924,7 +940,7 @@ function D6(page) {
 const LAWS = {
     G1, G2, G3, G4, G5, G6, G7, G8, G9, G10, G11,
     G12: (p) => G12G13(p, 'G12'), G13: (p) => G12G13(p, 'G13'),
-    F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13: (p) => F13(p, 'F13'), F13b: (p) => F13(p, 'F13b'), F14, F15,
+    F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13: (p) => F13(p, 'F13'), F13b: (p) => F13(p, 'F13b'), F14, F15, F16,
     D1: (p) => D1(p, 'D1'), D2: (p) => D1(p, 'D2'), D3, D4, D5, D6
 };
 

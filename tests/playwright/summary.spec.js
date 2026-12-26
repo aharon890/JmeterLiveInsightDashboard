@@ -12,7 +12,7 @@ test.describe('Summary Tab', () => {
   test('metric cards display values @smoke', async ({ page }) => {
     await expect(page.locator('#valSamples')).not.toHaveText('0');
     await expect(page.locator('#valErrorRate')).toContainText('%');
-    await expect(page.locator('#valThroughput')).toContainText('/s');
+    await expect(page.locator('#valThroughput')).toHaveText(/^\d+\.\d\/sec$/);
   });
 
   test('error rate card has error styling when errors exist', async ({ page }) => {
@@ -33,7 +33,7 @@ test.describe('Summary Tab', () => {
     await expect(canvas.first()).toBeVisible();
   });
 
-  test('avg response time card shows ms or s', async ({ page }) => {
+  test('average response time card shows ms or s', async ({ page }) => {
     const text = await page.locator('#valAvgRT').textContent();
     expect(text).toMatch(/\d+\s*(ms|s|min)/);
   });
@@ -55,18 +55,19 @@ test.describe('Summary Tab', () => {
   });
 });
 
-// Copy Summary (docs/Tutorial/09-Export-Snapshot.md: "an HTML table ... containing all 8 metric card values",
-// and the same as key-value pairs in plain text): each card's label and value, in the cards' order. The
+// Copy Summary (docs/Tutorial/09-Export-Snapshot.md: "an HTML table ... containing the state of the run ... and all
+// 8 metric card values", and the same as key-value pairs in plain text): the state, then each card's label and value,
+// in the cards' order. The
 // values are written out here for each data set, so a copy that took the wrong card, or a card that read
 // wrong, both fail.
-test.describe('Copy Summary copies the eight cards', () => {
+test.describe('Copy Summary copies the state and the eight cards', () => {
   const DATA = [
-    { name: 'data set 1, the fixture', load: (page) => openDashboard(page), caption: 'Smoke Test — Live Dashboard Summary',
+    { name: 'data set 1, the fixture', load: (page) => openDashboard(page), caption: 'Smoke Test — Live Dashboard Summary', state: 'Running',
       cards: [['Total Samples', '500'], ['Error Rate', '1.00%'], ['Duration', '00:00:30'], ['Max Threads', '5'],
-        ['Avg Response Time', '234 ms'], ['P95', '450 ms'], ['Throughput', '16.7/s'], ['Total Errors', '5']] },
-    { name: 'data set 2, a run', load: (page) => loadRun(page, runCatchup()), caption: 'Run Data — Live Dashboard Summary',
+        ['Average Response Time', '234 ms'], ['P95', '450 ms'], ['Throughput', '16.7/sec'], ['Total Errors', '5']] },
+    { name: 'data set 2, a run', load: (page) => loadRun(page, runCatchup()), caption: 'Run Data — Live Dashboard Summary', state: 'Ended',
       cards: [['Total Samples', '3,276'], ['Error Rate', '3.45%'], ['Duration', '00:05:02'], ['Max Threads', '10'],
-        ['Avg Response Time', '314 ms'], ['P95', '713 ms'], ['Throughput', '10.8/s'], ['Total Errors', '113']] },
+        ['Average Response Time', '314 ms'], ['P95', '713 ms'], ['Throughput', '10.8/sec'], ['Total Errors', '113']] },
   ];
   for (const ds of DATA) {
     test(`as text and as a table (${ds.name})`, async ({ page, context }) => {
@@ -84,17 +85,18 @@ test.describe('Copy Summary copies the eight cards', () => {
         return { text, caption: doc.querySelector('caption') && doc.querySelector('caption').textContent,
           rows: [...doc.querySelectorAll('tbody tr')].map((r) => [...r.children].map((td) => td.textContent)) };
       });
+      const lines = [['Status when saved', ds.state], ...ds.cards];
       // The system clipboard on Windows gives the text with CRLF line ends.
-      expect(copied.text.replace(/\r\n/g, '\n'), 'text/plain').toBe(ds.cards.map(([label, value]) => `${label}: ${value}`).join('\n'));
+      expect(copied.text.replace(/\r\n/g, '\n'), 'text/plain').toBe(lines.map(([label, value]) => `${label}: ${value}`).join('\n'));
       expect(copied.caption).toBe(ds.caption);
-      expect(copied.rows, 'text/html').toEqual(ds.cards);
+      expect(copied.rows, 'text/html').toEqual(lines);
     });
   }
 });
 
 // Save PNG (docs/Tutorial/02-Summary-Tab.md, "PNG export — download icon in the chart toolbox (top-right;
 // hover shows 'Save PNG')"): the button in each chart's toolbox, clicked where it is drawn, downloads a PNG
-// of that chart at twice its size (the page asks for pixelRatio 2), on the Light theme's white, with the
+// of that chart at twice its size (the page asks for pixelRatio 2), on the chart card's colour, with the
 // chart's lines in it. The PNG's own header gives its size; its pixels are read back in the page.
 test.describe('Save PNG', () => {
   const CHARTS = [['summary', 'summaryRTChart'], ['timeline', 'responseTimeChart'], ['timeline', 'throughputChart'],
@@ -153,6 +155,18 @@ test.describe('Save PNG', () => {
       }
     });
   }
+
+  // ECharts saves on white unless told otherwise, where the dark theme's light grey total line is 1.2:1.
+  test('a chart saved in the dark theme is on the dark card, with the total line in it', async ({ page }) => {
+    await loadRun(page, runCatchup());
+    await page.click('button[title="Toggle dark mode"]');
+    await page.click('.filter-link-btn:has-text("All") >> nth=0');
+    for (const [tab, id] of [CHARTS[0], CHARTS[2]]) {
+      const px = await pixels(page, (await save(page, tab, id)).png, '#e2e8f0');
+      expect(px.corner, `${id}: the dark card, #1e293b`).toEqual([0x1e, 0x29, 0x3b, 255]);
+      expect(px.lineDrawn, `${id}: the total line`).toBeGreaterThan(50);
+    }
+  });
 
   // Candidate C-0188 (M-LID-DISPLAY-04): the Timeline's charts are connected for the shared zoom, and ECharts
   // then saves every connected chart into one image: Save PNG on any of the five gives all five stacked, with

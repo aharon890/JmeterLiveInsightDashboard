@@ -14,6 +14,7 @@ The **"Export Snapshot"** button in the footer downloads a self-contained HTML f
 - Current dark mode setting preserved
 - Filter state (palette, line thickness, metric selection)
 - All cumulative data at the time of export
+- The state of the run, under the test's name: "Status when saved: Running", Stopping, Ended or Connection lost. Only the numbers and the SLA badge of an Ended run are final
 
 ### What's Not Included
 
@@ -24,7 +25,7 @@ The **"Export Snapshot"** button in the footer downloads a self-contained HTML f
 - The Σ Total pill, filter presets, the Columns menu and Show/Hide Children
 - Per-sampler detail charts and the trend arrows on the metric cards
 
-The snapshot's error table lists up to 100 error records (all the server keeps at the default `live.dashboard.error.samples.max`); the live table shows 50.
+The snapshot's error table lists up to 100 error records (all the server keeps at the default `live.dashboard.error.samples.max`); the live table shows 50. The ⓘ beside its heading says so.
 
 ### File Details
 
@@ -44,7 +45,7 @@ The snapshot's error table lists up to 100 error records (all the server keeps a
 
 ## Copy Summary as HTML
 
-The **"Copy Summary"** button in the footer copies an HTML table to the clipboard containing all 8 metric card values.
+The **"Copy Summary"** button in the footer copies an HTML table to the clipboard containing the state of the run ("Status when saved: Running", as in the snapshot) and all 8 metric card values.
 
 ### Clipboard Contents
 
@@ -74,14 +75,15 @@ Two CSV export buttons are available:
 
 - **Location:** Samplers tab toolbar
 - **Filename:** `live-samplers_<timestamp>.csv` (`snapshot-samplers_<timestamp>.csv` from a snapshot)
-- **Columns:** All 13 columns (Sampler, Samples, Errors, Error %, Mean, P90, P95, P99, Min, Max, Throughput, Recv KB/s, Sent KB/s)
+- **Columns:** All 14 columns (Sampler, # Samples, Errors, Error %, Average, Median, 90% Line, 95% Line, 99% Line, Min, Max, Throughput, Received KB/sec, Sent KB/sec)
+- **Throughput:** always per second, with five decimals and without a unit, as JMeter's Aggregate Report saves its table
 - **Scope:** All samplers including hidden rows and columns. The Σ Total row is not included
 
 ### Error Details CSV
 
 - **Location:** Errors tab toolbar
 - **Filename:** `live-errors_<timestamp>.csv` (`snapshot-errors_<timestamp>.csv` from a snapshot)
-- **Columns:** 5 columns (Time, Sampler, Code, Message, URL)
+- **Columns:** 5 columns (Time, Sampler, Response Code, Response Message, URL). Time is the start of the failed sample, in UTC
 - **Scope:** The error records the server keeps: the latest `live.dashboard.error.samples.max` (default 100), including those past the 50 the table shows
 
 ### CSV Format

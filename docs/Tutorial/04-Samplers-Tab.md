@@ -6,23 +6,24 @@ Detailed per-sampler statistics table with sorting, filtering, column control, a
 
 ## Statistics Table
 
-### Columns (13 total)
+### Columns (14 total)
 
 | Column | Description | Format |
 |--------|-------------|--------|
-| **Sampler** | Request label with color dot and SLA badge | Text (truncated at 350px, hover for full name) |
-| **Samples** | Total request count | Integer with comma separator |
+| **Sampler** | Request label with color dot and, when an SLA is set, its badge | Text (truncated at 350px, hover for full name) |
+| **# Samples** | Total request count | Integer with comma separator |
 | **Errors** | Failed request count | Integer |
 | **Error %** | Error rate | Percentage (e.g., "4.05%") |
-| **Mean (ms)** | Average response time | Whole ms with comma separator (e.g., "1,077"), truncated as JMeter's Aggregate Report shows it |
-| **P90 (ms)** | 90th percentile | Whole ms with comma separator |
-| **P95 (ms)** | 95th percentile | Whole ms with comma separator |
-| **P99 (ms)** | 99th percentile | Whole ms with comma separator |
+| **Average (ms)** | Average response time | Whole ms with comma separator (e.g., "1,077"), truncated as JMeter's Aggregate Report shows it |
+| **Median (ms)** | 50th percentile: half of the requests were at least this fast | Whole ms with comma separator |
+| **90% Line (ms)** | 90th percentile | Whole ms with comma separator |
+| **95% Line (ms)** | 95th percentile | Whole ms with comma separator |
+| **99% Line (ms)** | 99th percentile | Whole ms with comma separator |
 | **Min (ms)** | Minimum response time | Whole ms with comma separator |
 | **Max (ms)** | Maximum response time | Whole ms with comma separator |
-| **Throughput** | Requests per second | One decimal (e.g., "15.2/s") |
-| **Recv KB/s** | Received kilobytes per second | Two decimals (e.g., "12.34") |
-| **Sent KB/s** | Sent kilobytes per second | Two decimals |
+| **Throughput** | Request rate, in the unit JMeter's Aggregate Report picks: per second, per minute below 1 a second, per hour below 1 a minute | One decimal, written as JMeter writes it ("15.2/sec", "46.3/min", ".5/hour") |
+| **Received KB/sec** | Received kilobytes per second | Two decimals (e.g., "12.34") |
+| **Sent KB/sec** | Sent kilobytes per second | Two decimals |
 
 **Cumulative statistics:** The table always shows full-test cumulative values, not windowed data. This ensures consistent reporting regardless of the selected time window.
 
@@ -32,25 +33,26 @@ A synthetic aggregate row pinned at the top of the table with bold styling. Its 
 
 | Metric Type | Calculation |
 |-------------|-------------|
-| Samples, Errors | Counted over all top-level samples |
-| Mean | Mean of all top-level samples |
-| P90, P95, P99 | Exact percentile of all top-level samples (not an average of the samplers' percentiles) |
+| # Samples, Errors | Counted over all top-level samples |
+| Average | Average of all top-level samples |
+| Median, 90% Line, 95% Line, 99% Line | Exact percentile of all top-level samples (not an average of the samplers' percentiles) |
 | Min, Max | Overall minimum and maximum |
 | Error % | Total errors / total samples |
-| Throughput, Recv KB/s, Sent KB/s | Totals divided by the run's duration |
+| Throughput, Received KB/sec, Sent KB/sec | Totals divided by the run's duration |
 
 ### SLA Badges
 
-Each sampler row shows an inline badge:
+When an SLA is set, each sampler row shows an inline badge. Without one nothing is judged, and the rows have no badge.
 
 | Badge | Condition |
 |-------|-----------|
-| **OK** (green) | No SLA configured |
 | **PASS** (green) | All metrics under 80% of threshold |
 | **WARN** (amber) | At least one metric between 80% and 100% of threshold |
 | **FAIL** (red) | At least one metric exceeds threshold |
 
-![Sampler rows with PASS, WARN and FAIL badges, under a P95 SLA of 1000 ms and an error-rate SLA of 4%](../images/samplers-table.png)
+Above 10 seconds a percentile reads up to 0.1% low, so a P95 that is over an edge by no more than that gets the badge below it: with a limit of 35,000 ms, a true P95 of 35,006 ms can read 34,987 and WARN.
+
+![Sampler rows with PASS, WARN and FAIL badges, under a P95 SLA of 800 ms and an error-rate SLA of 10%](../images/samplers-table.png)
 
 ### Color Dots
 
@@ -63,6 +65,7 @@ Each sampler row includes a colored square matching its chart series color, prov
 - Click any **column header** to sort ascending
 - Click the **same header again** to sort descending
 - Visual indicator (triangle) appears on the sorted column
+- Throughput sorts by the rate itself, not by the text: 46.3/min stands below 1.2/sec
 
 ### Search / Filter
 
@@ -78,7 +81,7 @@ Each sampler row includes a colored square matching its chart series color, prov
 ![The Columns dropdown with a checkbox per column](../images/column-menu.png)
 
 - Click the **"Columns"** button to open a dropdown
-- The 12 data columns are listed with checkboxes; the Sampler column is always shown
+- The 13 data columns are listed with checkboxes; the Sampler column is always shown
 - Uncheck a column to hide it from the header and all data rows
 - Re-check to restore it in its original position
 - State persists in localStorage
@@ -86,7 +89,8 @@ Each sampler row includes a colored square matching its chart series color, prov
 ### CSV Export
 
 - Click the **"Export CSV"** button to download `live-samplers_<timestamp>.csv`
-- Exports every sampler and all 13 columns, including rows and columns hidden in the table. The Σ Total row is not included
+- Exports every sampler and all 14 columns, including rows and columns hidden in the table. The Σ Total row is not included
+- Throughput is always per second here, with five decimals and without a unit (`.77131`), as the Aggregate Report's "Save Table Data" writes it, so the column can be sorted and compared
 - CSV uses UTF-8 encoding with quoted fields
 
 ## Per-Sampler Detail Expansion

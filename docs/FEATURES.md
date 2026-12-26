@@ -21,8 +21,8 @@ The dashboard is organized into **4 tabs**:
 ### Header
 A sticky header displays (ordered left to right):
 - **Test name** -- the Test Plan's name: from the GUI tree, or in non-GUI mode from the `.jmx` being run (its file name if the plan has no name). `-JtestPlanName=...` overrides it
-- **Elapsed time** -- live timer that freezes when the test ends
-- **Test status** -- Running / Stopping / Ended
+- **Elapsed time** -- live timer that freezes when the test ends, and stops at the last update when the connection is lost
+- **Test status** -- Running / Stopping / Ended, or "Connection lost, last update 13:44:54, 5 minutes ago"
 - **Thread count** -- active/max threads
 - **SLA badge** -- SLA PASS / SLA WARN / SLA FAIL (hidden when no SLA configured)
 - **Apdex badge** -- color-coded score (hidden until data arrives)
@@ -53,14 +53,14 @@ Eight cards arranged in a 4x2 grid, each updating in real-time from cumulative s
 | Error Rate | Percentage with 2 decimal places |
 | Duration | HH:MM:SS elapsed time |
 | Max Threads | Peak concurrent thread count |
-| Avg Response Time | Mean response time in ms/s/min |
+| Average Response Time | Average response time in ms/s/min |
 | P95 | The exact 95th percentile of all samples (the Aggregate Report's TOTAL row) |
-| Throughput | Overall requests per second |
+| Throughput | Overall request rate, in the units and format of JMeter's Aggregate Report: "49.8/sec", "46.3/min", ".5/hour" |
 | Total Errors | Running error count |
 
 **Duration and Throughput calculation:** Throughput divides by the time from the first sample's start to the last sample's end, as JMeter's Aggregate Report does. Duration counts from the first sample: up to now while the test runs, and to the last sample's end once it has ended.
 
-**Trend arrows:** Six cards (Total Samples, Error Rate, Avg Response Time, P95, Throughput, Total Errors) show directional trend arrows comparing the current cumulative value to the previous update. Arrows are color-coded: green for favorable change, red for unfavorable change. The "good direction" varies by metric -- increasing throughput is good, increasing error rate is bad.
+**Trend arrows:** Six cards (Total Samples, Error Rate, Average Response Time, P95, Throughput, Total Errors) show directional trend arrows comparing the current cumulative value to the previous update. Arrows are color-coded: green for favorable change, red for unfavorable change. The "good direction" varies by metric -- increasing throughput is good, increasing error rate is bad.
 
 **Error card highlight:** The Error Rate card switches to a red-tinted error style when the error rate exceeds 0%.
 
@@ -74,7 +74,7 @@ A duplicated copy of the Timeline response time chart for quick reference withou
 Five time-series charts, each with a drag grip handle for reordering:
 
 ### Response Time Over Time
-Per-sampler response time lines with the configurable metric (Mean, P50, P90, P95, P99, or Max). When the P95 SLA threshold is set, a horizontal red dashed markline shows it while the metric is P95 or P99.
+Per-sampler response time lines with the configurable metric (Average, P50, P90, P95, P99, or Max). When the P95 SLA threshold is set, a horizontal red dashed markline shows it while the metric is P95 or P99.
 
 ### Throughput Over Time
 Per-sampler throughput lines (req/s) on the primary Y-axis. An "Active Threads" dashed line on a secondary Y-axis shows thread ramp-up and ramp-down: the mean active threads per interval, as JMeter's HTML report computes it.
@@ -83,7 +83,7 @@ Per-sampler throughput lines (req/s) on the primary Y-axis. An "Active Threads" 
 Per-sampler error rate percentage with semi-transparent area fill beneath each line. When SLA error rate thresholds are configured, a horizontal red dashed markline shows the SLA limit.
 
 ### Bytes Throughput Over Time
-Per-sampler received bytes per second, displayed in KB/s.
+Per-sampler received bytes per second, in KB/sec. Each line is named after its sampler with "(Received)".
 
 ### Connect Time and Latency Over Time
 Per-sampler latency (solid lines) and connect time (dashed lines with reduced thickness), both in milliseconds. Uses the same color for both latency and connect of the same sampler.
@@ -114,19 +114,20 @@ Full table with the following columns:
 
 | Column | Description |
 |--------|-------------|
-| Sampler | Name with color dot and SLA badge |
-| Samples | Total request count |
+| Sampler | Name with color dot and, when an SLA is set, its badge |
+| # Samples | Total request count |
 | Errors | Total error count |
 | Error % | Error rate as percentage |
-| Mean (ms) | Average response time |
-| P90 (ms) | 90th percentile response time |
-| P95 (ms) | 95th percentile response time |
-| P99 (ms) | 99th percentile response time |
+| Average (ms) | Average response time |
+| Median (ms) | 50th percentile response time |
+| 90% Line (ms) | 90th percentile response time |
+| 95% Line (ms) | 95th percentile response time |
+| 99% Line (ms) | 99th percentile response time |
 | Min (ms) | Minimum response time |
 | Max (ms) | Maximum response time |
-| Throughput | Requests per second |
-| Recv KB/s | Received kilobytes per second |
-| Sent KB/s | Sent kilobytes per second |
+| Throughput | Request rate as JMeter's Aggregate Report writes it: per second, per minute below 1 a second, per hour below 1 a minute |
+| Received KB/sec | Received kilobytes per second |
+| Sent KB/sec | Sent kilobytes per second |
 
 **Cumulative statistics:** The table always shows full-test cumulative values, not windowed data. This ensures consistent reporting regardless of the selected time window.
 
@@ -141,11 +142,10 @@ A "Columns" dropdown with checkboxes for each data column. Hidden columns are re
 
 ### Sigma Total Row
 A synthetic aggregate row pinned at the top of the table with bold styling:
-- **Exact, not derived from the rows:** every value is the server's cumulative statistic over all top-level samples, as JMeter's Aggregate Report computes its TOTAL row. Mean, P90, P95 and P99 are over all samples (averaging the samplers' percentiles would not give a percentile), throughput and KB/s divide by the run's duration, and transaction children are not counted twice.
+- **Exact, not derived from the rows:** every value is the server's cumulative statistic over all top-level samples, as JMeter's Aggregate Report computes its TOTAL row. Average, Median, 90% Line, 95% Line and 99% Line are over all samples (averaging the samplers' percentiles would not give a percentile), throughput and KB/s divide by the run's duration, and transaction children are not counted twice.
 
 ### SLA Badges
-Each sampler row shows an inline SLA badge:
-- **OK** -- no SLA configured
+When an SLA is set, each sampler row shows an inline SLA badge. Without one nothing is judged, and the rows have no badge:
 - **PASS** -- all metrics under 80% of threshold
 - **WARN** -- at least one metric between 80% and 100% of threshold
 - **FAIL** -- at least one metric exceeds threshold
@@ -180,9 +180,11 @@ Each sampler row includes a small colored square matching the chart series color
 Two charts displayed side by side:
 
 **Errors by Response Code (Pie/Donut):**
-- Donut chart showing error distribution by HTTP status code
-- Labels shown when 8 or fewer unique codes exist
-- Hover tooltip shows count and percentage
+- Donut chart of the errors by type, named and counted as in the Errors table of JMeter's HTML report: response code and message (`503/Service Unavailable`), or the text of the check that failed; an error with no code, message or check is `No response code`
+- A failed step of a transaction counts once, under the step
+- Labels shown when there are 8 or fewer types; up to 100 types are named, later ones count as `Other errors`
+- Labels and legend leave out the beginning that JMeter's names share and cut a long one in the middle, so a timeout, a refused connection and two failed checks can be told apart
+- Hover tooltip shows the name, count and percentage; a name is cut at 200 characters
 
 **Errors by Sampler (Bar):**
 - Vertical bar chart showing the top 15 samplers by error count with per-sampler colors
@@ -191,14 +193,15 @@ Two charts displayed side by side:
 - Charts refresh automatically on tab switch
 
 ### Error Details Table
-A table of individual error records with columns: Time, Sampler, Code, Message, URL.
+A table of individual error records with columns: Time, Sampler, Response Code, Response Message, URL.
+- **Time** -- the failed sample's own start, as in JMeter's results file (a transaction's failed step has its own); newest first
 - **Error count** displayed in both the section header and the Errors tab label (e.g., "Errors (42)")
 - **Error code badges** -- colored badges for response codes
 - **Sampler name truncation** -- names capped at 250px with hover tooltip
-- **Message and URL truncation** -- capped at 60 characters
+- **Response Message and URL truncation** -- capped at 60 characters
 - **CSV export** -- "Export CSV" button downloads every error record the server keeps (up to 100 by default), not only the 50 shown
 
-The server retains up to 100 recent error samples (configurable). The table displays up to 50 at a time.
+The server retains up to 100 recent error samples (configurable). The table shows up to 50 results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors; the ⓘ beside the heading says both.
 
 ---
 
@@ -212,7 +215,9 @@ Each sampler appears as a pill-shaped label with:
 - A color dot matching the chart series color
 - A truncated sampler name (max 200px) with hover tooltip
 
-Checked pills appear at full opacity with the checkbox filled in the primary color. Unchecked pills appear at 45% opacity.
+A checked pill has its checkbox filled in the primary color. An unchecked pill shows an empty box and a grey name, still readable (4.5:1 or more), and keeps its color dot.
+
+The pills take up to three rows. When there are more samplers than that, the list gets its own scroll bar and a **Show all (N)** link under it, where N is the number of samplers; the link opens the whole list, and **Show fewer** folds it again. The exported snapshot does the same.
 
 ### Select All / None
 Quick toggle links to check or uncheck all samplers at once, including the Sigma Total.
@@ -225,7 +230,7 @@ A synthetic "Sigma Total" entry appears first in the filter bar, separated by a 
 - Off by default
 - When enabled, appears as a dashed line in the Response Time and Throughput charts. Its values are the server's overall figures over all top-level samples, not an average or sum of the sampler lines
 - The bold top row of the sampler statistics table is always shown, whether or not this entry is checked
-- Uses a fixed dark color (#333333) distinct from the sampler palette
+- Drawn in a grey that is in no palette: dark (#333333) in the light theme, light (#e2e8f0) in the dark theme
 
 ### Filter Presets
 Save and restore sampler visibility configurations:
@@ -244,6 +249,8 @@ Three built-in palettes available via toggle buttons in the filter bar:
 - **Okabe-Ito** -- colorblind-friendly palette optimized for deuteranopia and protanopia (10 colors)
 - **High Contrast** -- maximum visual separation using primary colors (10 colors)
 
+A palette color that is too faint for the theme, under 3:1 against the chart card (WCAG 2.1, 1.4.11), is drawn in a stronger shade of itself: darker in the light theme, lighter in the dark one. This holds for the lines, their legend marks, the color dots and squares, the error charts and the Active Threads line, on the page and in the exported snapshot. The shades are the ones JMeter Web Insight Report uses. The color picker offers the palettes as they are published, and a color you pick yourself is drawn as you picked it.
+
 ### Per-Sampler Color Override
 Click the color dot next to any sampler name in the filter bar to open a color picker:
 - Grid of swatches from all three palettes plus additional standard colors
@@ -261,7 +268,7 @@ The Sigma Total line is always 1px thicker than the selected thickness.
 
 ### Percentile Metric Toggle
 Switch the response time charts between metrics:
-- **Mean** -- average response time
+- **Average** -- average response time
 - **P50** -- 50th percentile (median)
 - **P90** -- 90th percentile
 - **P95** -- 95th percentile (default)
@@ -279,13 +286,13 @@ Palette, line thickness and custom colors persist in localStorage. The metric do
 ### Dark Mode
 Toggle via the crescent/sun icon in the header. Full dark theme for all components:
 - CSS variables switch to dark palette (dark backgrounds, light text, adjusted borders)
-- Charts reinitialize with dark-appropriate text, axis and grid line colors (the Summary and Timeline chart tooltips are dark in both modes, the other charts' tooltips light)
+- Charts reinitialize with dark-appropriate text, axis, grid and series colors (the Summary and Timeline chart tooltips are dark in both modes, the other charts' tooltips light)
 - All UI elements -- cards, tables, badges, filter bar, footer -- adapt automatically
 - Persists in localStorage
 
 ### Colorblind Mode
 Toggle via the eye icon in the header. Swaps semantic green/red colors to blue/orange:
-- Pass/OK badges become blue, Fail badges become orange
+- Pass badges become blue, Fail badges become orange
 - Error cards and error code badges switch to orange tones
 - Works independently with dark mode, producing **4 combinations**: light, dark, light+colorblind, dark+colorblind
 - Persists in localStorage
@@ -300,13 +307,15 @@ SLA thresholds are configured via JMeter properties:
 - `live.dashboard.sla.default.p95` -- P95 response time threshold in milliseconds (default: -1, disabled)
 - `live.dashboard.sla.default.errorRate` -- error rate threshold as percentage (default: -1, disabled)
 
-Set to -1 to disable a metric. When both are disabled, the header SLA badge is hidden and every row in the Samplers table shows OK.
+Set to -1 to disable a metric. When both are disabled, the header SLA badge is hidden and the rows of the Samplers table have no badge.
 
 ### SLA Evaluation
 Three-level evaluation against thresholds:
 - **PASS** -- metric under 80% of threshold
 - **WARN** -- metric between 80% and 100% of threshold
 - **FAIL** -- metric exceeds threshold
+
+Above 10 seconds a percentile reads up to 0.1% low, so a P95 that is over an edge by no more than that gets the verdict below it. For example, with a limit of 35,000 ms a true P95 of 35,006 ms can read 34,987 ms and WARN. The same holds at 80% of the limit, between PASS and WARN.
 
 ### SLA Display
 - **Header badge** -- overall SLA status across all samplers: SLA PASS (green), SLA WARN (amber), SLA FAIL (red)
@@ -329,6 +338,8 @@ Apdex (Application Performance Index) is computed from cumulative data exactly a
 
 Total is every sample the report counts for its Apdex Total: a transaction's steps, redirect hops and embedded resources as well as the samples that hold them, so it covers more samples than the Σ row. A transaction that sampled nothing in an iteration is left out, as the report leaves it out.
 
+The one difference is a distributed run with JMeter's Statistical sample sender, where the engines send summaries of up to 100 samples each. The dashboard scores every sample of a summary: the failed ones as frustrated, the others by the summary's average time, the only time it carries. JMeter's HTML report scores a summary as one sample, with the times of all its samples added up, and as failed if one of them failed.
+
 T and F are JMeter's report thresholds, `jmeter.reportgenerator.apdex_satisfied_threshold` (500 ms) and `jmeter.reportgenerator.apdex_tolerated_threshold` (1500 ms). F is deliberately not the textbook 4T: that would count samples of 1501-2000 ms as tolerating while JMeter's report counts them as frustrated, and the two scores would disagree. Hovering the badge shows the thresholds in use.
 
 Score from 0 to 1, displayed as a badge in the header, color-coded:
@@ -337,7 +348,7 @@ Score from 0 to 1, displayed as a badge in the header, color-coded:
 - > 0.70 = amber (Fair)
 - <= 0.70 = red (Poor/Unacceptable)
 
-**Configuration:** set JMeter's two report properties (in `user.properties` or with `-J`) and the report and the dashboard both use them. `-Jlive.dashboard.apdex.threshold=300` overrides T for the dashboard only.
+**Configuration:** set JMeter's two report properties (in `user.properties` or with `-J`) and the report and the dashboard both use them. `-Jlive.dashboard.apdex.threshold=300` overrides T for the dashboard only. A T above F is refused with a warning in `jmeter.log` that names both settings, and JMeter's own two thresholds are used.
 
 ---
 
@@ -371,7 +382,7 @@ A rolling window selector in the filter bar controls how much time-series data i
 | 30m | Last 30 minutes |
 | Full | The whole run since test start (default) |
 
-**On a finished run:** the window is the last minutes *of the run*. While the test runs it ends now; once it has ended it ends where the run ended, so 1m on a finished run shows its last minute however long ago that was.
+**On a finished run:** the window is the last minutes *of the run*. While the test runs it ends now; once it has ended it ends where the run ended, so 1m on a finished run shows its last minute however long ago that was. While the connection to JMeter is lost it ends at the last update.
 
 **Default is Full:** The window defaults to Full, showing all data since the test started. This changed from the previous default of 5m to provide a complete view by default.
 
@@ -400,7 +411,7 @@ The buttons stand for 1, 3, 5, 15 or 30 updates, and each is labelled with the t
 
 At a 5 s interval the same buttons read 5s, 15s, 25s, 1m15s and 2m30s.
 
-**What a point holds:** rates (throughput, KB/s), means, error % and max are exact for its period. A rate is the period's samples over its length, as JMeter's report divides, the run's partial first and last periods included; a sampler that ran in only some of the period's 2 s slots counts as having no samples in the others. A mean is weighted by sample count. A percentile cannot be rebuilt from 2 s percentiles: at 1m the chart draws each closed minute's exact value from the server's 1-minute slots, and at 6s, 10s and 30s it is the 2 s values averaged by sample count, an approximation. While the test runs, the newest point covers its period so far, and at 1m its percentiles are the average until that minute closes.
+**What a point holds:** rates (throughput, KB/sec), means, error % and max are exact for its period. A rate is the period's samples over its length, as JMeter's report divides, the run's partial first and last periods included; a sampler that ran in only some of the period's 2 s slots counts as having no samples in the others. A mean is weighted by sample count. A percentile cannot be rebuilt from 2 s percentiles: at 1m the chart draws each closed minute's exact value from the server's 1-minute slots, and at 6s, 10s and 30s it is the 2 s values averaged by sample count, an approximation. While the test runs, the newest point covers its period so far, and at 1m its percentiles are the average until that minute closes.
 
 The Summary tab's Response Time chart and the per-sampler charts in the Samplers tab are grouped the same way.
 
@@ -430,7 +441,9 @@ requests carry a per-server token so a foreign page cannot trigger them.
 Sends a graceful stop request (`POST /api/stop`): currently running samplers
 finish before the test ends. Once the request is accepted the button is disabled
 and the header status shows "Stopping" until the test actually ends -- data
-updates that arrive during the wind-down do not re-enable it.
+updates that arrive during the wind-down do not re-enable it. While the
+connection to JMeter is lost, Stop Test and Shutdown are disabled: neither would
+reach it.
 
 ### Shutdown
 Sends `POST /api/stop-now`, which stops the test immediately (in-flight samplers
@@ -461,19 +474,20 @@ Downloads a self-contained HTML file with all current dashboard data embedded as
 - Works offline with no server and no network connection — the charting library is embedded, not linked
 - Filename includes a timestamp: `live-dashboard-snapshot_2026-03-31T14-30-50.html`
 - Preserves the current dark mode setting
+- Says under the test's name what state the run was in: "Status when saved: Running", Stopping, Ended or Connection lost. Only the numbers of an Ended run are final
 
 ### CSV Export
 Two CSV export buttons:
-- **Sampler Statistics CSV** -- exports all samplers with 13 columns (header row + data rows); the Σ Total row is not included
-- **Error Details CSV** -- exports the error records the server keeps (up to `live.dashboard.error.samples.max`, default 100) with 5 columns (Time, Sampler, Code, Message, URL)
+- **Sampler Statistics CSV** -- exports all samplers with 14 columns (header row + data rows); the Σ Total row is not included. Throughput is per second with five decimals, as the Aggregate Report saves its table
+- **Error Details CSV** -- exports the error records the server keeps (up to `live.dashboard.error.samples.max`, default 100) with 5 columns (Time, Sampler, Response Code, Response Message, URL)
 
 CSV files use UTF-8 encoding with quoted fields and escaped double quotes.
 
 ### PNG Chart Export
-The Summary response time chart and the five Timeline charts include a save-as-image button in the ECharts toolbox (download icon; hover shows "Save PNG"). Downloads a PNG at 2x pixel ratio for retina clarity. The error charts and the per-sampler mini-charts have none.
+The Summary response time chart and the five Timeline charts include a save-as-image button in the ECharts toolbox (download icon; hover shows "Save PNG"). Downloads a PNG at 2x pixel ratio for retina clarity, on the chart card's background: white in the light theme, dark in the dark one. The error charts and the per-sampler mini-charts have none.
 
 ### Copy Summary as HTML
-The "Copy Summary" button in the footer copies an HTML table to the clipboard containing all 8 metric card values, formatted for pasting into:
+The "Copy Summary" button in the footer copies an HTML table to the clipboard containing the state of the run ("Status when saved: Running", as in the snapshot) and all 8 metric card values, formatted for pasting into:
 - Confluence pages
 - SharePoint documents
 - Email reports
@@ -501,7 +515,8 @@ Two deliberate exceptions:
   have no GUI field either: set them with `-J`, or by hand in the `.jmx`, where the element
   value still wins.
 
-See [Configuration](Tutorial/10-Configuration.md) for the full precedence rules.
+See [Configuration](Tutorial/10-Configuration.md) for the full precedence rules, and its
+[What each value does](Tutorial/10-Configuration.md#what-each-value-does) for the values a setting takes.
 
 ### Server Properties
 
@@ -512,7 +527,7 @@ See [Configuration](Tutorial/10-Configuration.md) for the full precedence rules.
 | `live.dashboard.bind` | `localhost` | Bind address (use `0.0.0.0` for remote access) |
 | `live.dashboard.access.token` | *(not set)* | Access link, meant for a dashboard bound beyond `localhost`: `generate`, a token of your own, or `not_required`. Once set it is asked for on every bind. Not set: open, with a warning at start beyond `localhost`. `-J` only. See Tutorial 10, "Example: Team Sharing" |
 | `live.dashboard.update.interval` | `2` | Data push interval in seconds |
-| `live.dashboard.open.browser` | `true` | Auto-open the dashboard in the default browser on test start |
+| `live.dashboard.open.browser` | `true` | Auto-open the dashboard in the default browser on test start. Only the word `true` opens it |
 
 ### Window and Retention
 
@@ -530,21 +545,21 @@ See [Configuration](Tutorial/10-Configuration.md) for the full precedence rules.
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `live.dashboard.sla.default.p95` | `-1` | P95 threshold in ms (-1 = disabled) |
-| `live.dashboard.sla.default.errorRate` | `-1` | Error rate threshold as % (-1 = disabled) |
-| `live.dashboard.apdex.threshold` | JMeter's `apdex_satisfied_threshold` (`500`) | Apdex T in milliseconds. F is always JMeter's `jmeter.reportgenerator.apdex_tolerated_threshold` (`1500`) |
+| `live.dashboard.sla.default.p95` | `-1` | P95 threshold in ms, a plain number (-1 = disabled) |
+| `live.dashboard.sla.default.errorRate` | `-1` | Error rate threshold as %, a plain number (-1 = disabled) |
+| `live.dashboard.apdex.threshold` | JMeter's `apdex_satisfied_threshold` (`500`) | Apdex T in milliseconds. F is always JMeter's `jmeter.reportgenerator.apdex_tolerated_threshold` (`1500`). A T above F is refused with a warning |
 
 ### Error Sampling
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `live.dashboard.error.samples.max` | `100` | Maximum number of recent error samples retained |
+| `live.dashboard.error.samples.max` | `100` | Maximum number of recent error samples retained (0 or less = none) |
 
 ### Idle Timeout
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `live.dashboard.idle.timeout` | `600` | Seconds the server stays up after the test ends with no browser connected (0 = disabled) |
+| `live.dashboard.idle.timeout` | `600` | Seconds the server stays up after the test ends with no browser connected (0 or less = never stops) |
 
 ### Server Lifecycle — what to expect
 
@@ -605,10 +620,11 @@ A plan saved from the JMeter GUI always holds Port, Update Interval, Chart Histo
 ## Connection Resilience
 
 ### Server-Sent Events (SSE)
-The dashboard communicates with the JMeter server via a single SSE connection (`/api/events`). Three event types are handled:
+The dashboard communicates with the JMeter server via a single SSE connection (`/api/events`). Four event types are handled:
 - **catchup** -- full state payload sent on initial connection or reconnect
 - **bucket** -- incremental time-series data pushed at the configured interval
 - **event** -- lifecycle events (testStarted, testEnded, serverClosing)
+- **heartbeat** -- a sign of life every 2 seconds, from the start of the server until it stops, whatever the update interval is
 
 ### Auto-Reconnect
 When the SSE connection drops (server restart, network interruption), the dashboard:
@@ -617,6 +633,15 @@ When the SSE connection drops (server restart, network interruption), the dashbo
 3. Automatically reconnects
 
 **Exception:** When a new test starts, the server broadcasts a `serverClosing` event before shutting down. The browser receives this and permanently disables auto-reconnect, showing "CLOSED" status. This prevents the old tab from connecting to the new test's server. The old tab preserves all data from the previous test.
+
+### Connection Lost
+The page says what the run is doing only while it hears from JMeter. When the connection ends, or stays open but brings nothing for 15 seconds:
+- The status reads "Connection lost, last update 13:44:54, 5 minutes ago" in place of "Running" or "Stopping"
+- The elapsed timer and the 1m to 30m windows stop at that last update
+- Stop Test and Shutdown are disabled
+- An ended run stays "Ended": only the badge shows DISCONNECTED
+
+A busy JMeter is not called lost: 15 seconds are seven signs of life in a row, and neither the update interval nor the first sample plays a part. When JMeter is back, everything goes on by itself. After 30 seconds of silence the page also takes a new connection, and again every 30 seconds, since a browser does not report a line that went quiet without closing. After a short network break the timer jumps to the present.
 
 ### Catch-Up Payload
 On reconnect, the server sends a full `catchup` event containing:
@@ -641,7 +666,7 @@ Status meanings:
 - **LIVE** -- connected and test is running
 - **ENDED** -- connected, test has finished
 - **EXPLORING** -- connected, test running, user has zoomed into charts
-- **DISCONNECTED** -- SSE connection lost, auto-reconnecting every 3s
+- **DISCONNECTED** -- connection lost: ended (auto-reconnecting every 3s), or silent for 15 seconds
 - **CONNECTING** -- initial connection attempt
 - **CLOSED** -- server shut down because a new test started; this tab preserves the old test data and will not reconnect
 

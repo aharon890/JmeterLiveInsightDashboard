@@ -45,7 +45,7 @@ test.describe('User Interactions', () => {
     page.on('dialog', async dialog => { await dialog.accept('ToDelete'); });
     await page.click('button:has-text("Save")');
     await page.selectOption('#presetSelect', 'ToDelete');
-    await page.click('button:has-text("Del")');
+    await page.click('button:has-text("Delete")');
     await expect.poll(() => page.locator('#presetSelect option').allTextContents()).not.toContain('ToDelete');
   });
 
@@ -55,7 +55,7 @@ test.describe('User Interactions', () => {
     page.on('dialog', async dialog => { await dialog.accept('Gone'); });
     await page.click('button:has-text("Save")');
     await page.selectOption('#presetSelect', 'Gone');
-    await page.click('button:has-text("Del")');
+    await page.click('button:has-text("Delete")');
     await expect.poll(() => page.locator('#presetSelect').evaluate(s =>
       [s.selectedIndex, s.selectedIndex >= 0 ? s.options[s.selectedIndex].text : null])).toEqual([0, '--']);
   });
@@ -206,7 +206,8 @@ test.describe('User Interactions', () => {
 
   // --- Palette Persistence ---
   // Kept after a reload, and applied: Okabe-Ito active and the lines in its colours, in order (orange,
-  // sky blue, bluish green: Okabe and Ito's published palette).
+  // sky blue, bluish green: Okabe and Ito's published palette). The orange and the sky blue, 2.3:1 on white, are
+  // drawn in the darker shades JMeter Web Insight Report draws them in (docs/FEATURES.md, "Palette Selection").
   test('palette persists across reload', async ({ page }) => {
     await page.click('#paletteToggle .filter-toggle-btn[data-palette="okabe-ito"]');
     await page.reload();
@@ -216,8 +217,8 @@ test.describe('User Interactions', () => {
     await settled(page);
     const lines = (await lineStyles(page)).summaryRTChart;
     const names = await page.evaluate(() => S.knownSamplers.slice());
-    expect(names.map((n) => lines[n] && lines[n].color)).toEqual(['#E69F00', '#56B4E9', '#009E73']);
-    await expect(pill(page, names[0]).locator('.sampler-color-dot')).toHaveCSS('background-color', rgb('#E69F00'));
+    expect(names.map((n) => lines[n] && lines[n].color)).toEqual(['#8e5a01', '#30789f', '#009E73']);
+    await expect(pill(page, names[0]).locator('.sampler-color-dot')).toHaveCSS('background-color', rgb('#8e5a01'));
   });
 
   // The other saved preferences (docs/Tutorial/01-Overview.md "Persistence": dark and colorblind mode, palette,
@@ -254,25 +255,25 @@ test.describe('User Interactions', () => {
   test('a hidden column stays hidden after a reload', async ({ page }) => {
     await page.click('.tab-btn[data-tab="samplers"]');
     await page.click('button:has-text("Columns")');
-    await page.locator('#colMenu label:has-text("P90") input').uncheck();
+    await page.locator('#colMenu label:has-text("90% Line") input').uncheck();
     await page.reload();
     await dashboardReady(page);
     await page.click('.tab-btn[data-tab="samplers"]');
     const shown = await page.evaluate(() => {
       const heads = [...document.querySelectorAll('#samplerTable thead th')];
-      const col = heads.findIndex((t) => t.textContent.trim() === 'P90 (ms)');
+      const col = heads.findIndex((t) => t.textContent.trim() === '90% Line (ms)');
       const rows = [...document.querySelectorAll('#samplerTableBody > tr')].filter((r) => r.children.length === heads.length);
       return { col, header: col < 0 ? null : getComputedStyle(heads[col]).display,
         cells: rows.map((r) => getComputedStyle(r.children[col]).display),
         others: heads.filter((t, i) => i !== col && getComputedStyle(t).display === 'none').length };
     });
-    expect(shown.col, 'a P90 column').toBeGreaterThan(0);
-    expect(shown.header, 'the P90 header').toBe('none');
+    expect(shown.col, 'a 90% Line column').toBeGreaterThan(0);
+    expect(shown.header, 'the 90% Line header').toBe('none');
     expect(shown.cells.length, 'rows read').toBeGreaterThanOrEqual(4);
-    expect([...new Set(shown.cells)], 'every P90 cell').toEqual(['none']);
+    expect([...new Set(shown.cells)], 'every 90% Line cell').toEqual(['none']);
     expect(shown.others, 'no other column hidden').toBe(0);
     await page.click('button:has-text("Columns")');
-    await expect(page.locator('#colMenu label:has-text("P90") input')).not.toBeChecked();
+    await expect(page.locator('#colMenu label:has-text("90% Line") input')).not.toBeChecked();
   });
 
   test('a preset persists across reload, and still applies its selection', async ({ page }) => {

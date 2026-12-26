@@ -10,11 +10,11 @@ Five charts are displayed in this default order:
 
 ### 1. Response Time Over Time
 
-Per-sampler response time lines with the configurable metric (Mean, P50, P90, P95, P99, or Max). When the P95 SLA threshold is set (`live.dashboard.sla.default.p95`), a horizontal red dashed markline shows it while the metric is P95 or P99.
+Per-sampler response time lines with the configurable metric (Average, P50, P90, P95, P99, or Max). When the P95 SLA threshold is set (`live.dashboard.sla.default.p95`), a horizontal red dashed markline shows it while the metric is P95 or P99.
 
 ### 2. Throughput Over Time
 
-Per-sampler throughput lines (req/s) on the primary Y-axis. An "Active Threads" dashed line on a secondary Y-axis shows thread ramp-up and ramp-down: the mean active threads per interval, as JMeter's HTML report computes it.
+Per-sampler throughput lines (req/s) on the primary Y-axis. The tooltip writes each value in JMeter's units ("46.3/min"). An "Active Threads" dashed line on a secondary Y-axis shows thread ramp-up and ramp-down: the mean active threads per interval, as JMeter's HTML report computes it.
 
 ### 3. Error Rate Over Time
 
@@ -22,7 +22,7 @@ Per-sampler error rate percentage with semi-transparent area fill beneath each l
 
 ### 4. Bytes Throughput Over Time
 
-Per-sampler received bytes per second, displayed in KB/s.
+Per-sampler received bytes per second, in KB/sec. Each line is named after its sampler with "(Received)".
 
 ### 5. Connect Time and Latency Over Time
 
@@ -90,7 +90,7 @@ All chart series use smooth interpolation. The `connectNulls` option bridges gap
 
 ## Metric Toggle Impact
 
-Changing the **Metric** toggle in the filter bar (Mean/P50/P90/P95/P99/Max) affects:
+Changing the **Metric** toggle in the filter bar (Average/P50/P90/P95/P99/Max) affects:
 - Chart 1 (Response Time Over Time)
 - The Summary tab response time chart
 - Per-sampler detail charts in the Samplers tab

@@ -54,14 +54,22 @@ public class TimeBucket {
 
     private final ConcurrentHashMap<String, SamplerBucket> samplerBuckets = new ConcurrentHashMap<>();
 
-    // No lock at all: counters, min/max and the histogram are atomic, so
-    // samplers never serialize on a monitor and perturb the measured latency.
     public void addSample(String label, long elapsed, boolean success,
                           long bytes, long sentBytes, int threads,
                           long connectTime, long latency) {
-        sampleCount.incrementAndGet();
-        if (!success) {
-            errorCount.incrementAndGet();
+        addResult(label, 1, success ? 0 : 1, elapsed, bytes, sentBytes, threads, connectTime, latency);
+    }
+
+    /** One result standing for {@code samples} samples, {@code errors} of them failed (see {@link LiveAggregator#timeOfEach}). */
+    // No lock at all: counters, min/max and the histogram are atomic, so
+    // samplers never serialize on a monitor and perturb the measured latency.
+    void addResult(String label, int samples, int errors, long elapsed,
+                   long bytes, long sentBytes, int threads,
+                   long connectTime, long latency) {
+        long each = LiveAggregator.timeOfEach(elapsed, samples);
+        sampleCount.addAndGet(samples);
+        if (errors > 0) {
+            errorCount.addAndGet(errors);
         }
         totalResponseTime.addAndGet(elapsed);
         totalBytes.addAndGet(bytes);
@@ -74,11 +82,11 @@ public class TimeBucket {
             threadSamples.incrementAndGet();
         }
 
-        minResponseTime.accumulateAndGet(elapsed, Math::min);
-        maxResponseTime.accumulateAndGet(elapsed, Math::max);
-        histogram.add(elapsed);
+        minResponseTime.accumulateAndGet(each, Math::min);
+        maxResponseTime.accumulateAndGet(each, Math::max);
+        histogram.add(each, samples);
 
-        addSamplerSample(label, elapsed, success, bytes, sentBytes, connectTime, latency);
+        addSamplerResult(label, samples, errors, elapsed, bytes, sentBytes, connectTime, latency);
     }
 
     /**
@@ -89,8 +97,14 @@ public class TimeBucket {
     public void addSamplerSample(String label, long elapsed, boolean success,
                                   long bytes, long sentBytes,
                                   long connectTime, long latency) {
+        addSamplerResult(label, 1, success ? 0 : 1, elapsed, bytes, sentBytes, connectTime, latency);
+    }
+
+    /** {@link #addSamplerSample} for a result that stands for {@code samples} samples. */
+    void addSamplerResult(String label, int samples, int errors, long elapsed,
+                          long bytes, long sentBytes, long connectTime, long latency) {
         samplerBuckets.computeIfAbsent(label, k -> new SamplerBucket())
-                .addSample(elapsed, success, bytes, sentBytes, connectTime, latency);
+                .addResult(samples, errors, elapsed, bytes, sentBytes, connectTime, latency);
     }
 
     public long getSampleCount() { return sampleCount.get(); }
@@ -148,9 +162,15 @@ public class TimeBucket {
 
         public void addSample(long elapsed, boolean success, long bytes, long sentBytes,
                               long connectTime, long latency) {
-            sampleCount.incrementAndGet();
-            if (!success) {
-                errorCount.incrementAndGet();
+            addResult(1, success ? 0 : 1, elapsed, bytes, sentBytes, connectTime, latency);
+        }
+
+        void addResult(int samples, int errors, long elapsed, long bytes, long sentBytes,
+                       long connectTime, long latency) {
+            long each = LiveAggregator.timeOfEach(elapsed, samples);
+            sampleCount.addAndGet(samples);
+            if (errors > 0) {
+                errorCount.addAndGet(errors);
             }
             totalResponseTime.addAndGet(elapsed);
             totalBytes.addAndGet(bytes);
@@ -158,9 +178,9 @@ public class TimeBucket {
             totalConnectTime.addAndGet(connectTime);
             totalLatency.addAndGet(latency);
 
-            minResponseTime.accumulateAndGet(elapsed, Math::min);
-            maxResponseTime.accumulateAndGet(elapsed, Math::max);
-            histogram.add(elapsed);
+            minResponseTime.accumulateAndGet(each, Math::min);
+            maxResponseTime.accumulateAndGet(each, Math::max);
+            histogram.add(each, samples);
         }
 
         public long getSampleCount() { return sampleCount.get(); }

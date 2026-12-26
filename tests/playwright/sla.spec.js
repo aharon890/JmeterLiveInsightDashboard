@@ -30,16 +30,16 @@ test.describe('SLA & Apdex', () => {
     await expect(chart.locator('canvas').first()).toBeVisible();
   });
 
-  // docs/Tutorial/04-Samplers-Tab.md "SLA Badges": OK (green) with no SLA, PASS (green) when every metric passes,
+  // docs/Tutorial/04-Samplers-Tab.md "SLA Badges": no badge with no SLA, PASS (green) when every metric passes,
   // WARN (amber) when one warns, FAIL (red) when one fails; FAIL beats WARN. The test this replaces ran on the
-  // fixture, whose slaStatus is empty, so every row said OK and any text passed (docs/TODO.md; repaired and shown red
+  // fixture, whose slaStatus is empty, so every row said OK (as it did then) and any text passed (docs/TODO.md; repaired and shown red
   // by M-LID-SELFTEST-02). The statuses arrive before the tab opens (with it open, F-110).
   test('per-sampler SLA badges in table', async ({ page }) => {
     const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'catchup-basic.json'), 'utf8'));
     const rows = { 'GET /api/products': [{ p95: 'PASS', errorRate: 'PASS' }, 'PASS', 'pass'],
       'POST /api/cart': [{ p95: 'WARN', errorRate: 'FAIL' }, 'FAIL', 'fail'],
       'GET /api/checkout': [{ p95: 'WARN', errorRate: 'PASS' }, 'WARN', 'warn'],
-      'GET /api/health': [{}, 'OK', 'pass'] };
+      'GET /api/health': [{}, null] }; // nothing was judged, so nothing is said
     const catchup = { ...fixture, knownSamplers: Object.keys(rows),
       samplerStats: { ...fixture.samplerStats, 'GET /api/health': { ...fixture.samplerStats['GET /api/checkout'], name: 'GET /api/health' } },
       slaStatus: Object.fromEntries(Object.entries(rows).map(([n, [s]]) => [n, s])) };
@@ -49,10 +49,26 @@ test.describe('SLA & Apdex', () => {
     await page.waitForFunction(() => S.slaStatus['POST /api/cart'] && S.slaStatus['POST /api/cart'].errorRate === 'FAIL');
     await page.click('.tab-btn[data-tab="samplers"]');
     for (const [name, [, label, colour]] of Object.entries(rows)) {
+      await expect(page.locator(`#samplerTableBody tr.expandable[data-sampler="${name}"]`), name).toHaveCount(1);
       const badge = page.locator(`#samplerTableBody tr.expandable[data-sampler="${name}"] .sla-badge-mini`);
+      if (!label) { await expect(badge, name).toHaveCount(0); continue; }
       await expect(badge, name).toHaveText(label);
       await expect(badge, name).toHaveClass(new RegExp(`\\bsla-badge-${colour}\\b`));
     }
+  });
+
+  // A green OK beside a sampler at 100 % errors read as a verdict, and no rule had been set to judge it by. The
+  // badge in the header is hidden then too.
+  test('without an SLA no row has a badge, whatever its errors', async ({ page }) => {
+    const c = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'catchup-basic.json'), 'utf8'));
+    c.slaConfig = {}; c.slaStatus = {};
+    Object.assign(c.samplerStats['POST /api/cart'], { errors: c.samplerStats['POST /api/cart'].samples, errorRate: 100 });
+    await sendToPage(page, 'catchup', c);
+    await page.click('.tab-btn[data-tab="samplers"]');
+    await expect(page.locator('#samplerTableBody tr.expandable')).toHaveCount(3);
+    await expect(page.locator('#samplerTableBody tr[data-sampler="POST /api/cart"] .cell-error')).toHaveText('100.00%');
+    await expect(page.locator('#samplerTableBody .sla-badge-mini')).toHaveCount(0);
+    await expect(page.locator('#slaBadge')).toBeHidden();
   });
 });
 

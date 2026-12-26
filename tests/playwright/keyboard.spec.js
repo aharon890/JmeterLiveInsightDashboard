@@ -313,7 +313,7 @@ const KNOWN_MOUSE_ONLY = [
   { candidate: 'C-0202', what: "the Timeline cards' drag grips (dragging is the only way to reorder)", match: (k) => /^span\.drag-grip in /.test(k) },
   { candidate: 'C-0211', what: "the header's info icon after the run: its text is a title, for a hovering mouse only", match: (k) => k === '#idleInfo' },
   // not a control: the shared table style gives every header a pointer; the Errors table's do nothing (pinned below)
-  { candidate: null, what: "the Errors table's headers", match: (k, tab) => tab === 'errors' && /^th\. "(Time|Sampler|Code|Message|URL)"$/.test(k) },
+  { candidate: null, what: "the Errors table's headers", match: (k, tab) => tab === 'errors' && /^th\. "(Time|Sampler|Response Code|Response Message|URL)"$/.test(k) },
 ];
 
 test.describe('What the mouse can click, Tab reaches', () => {

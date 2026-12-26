@@ -43,7 +43,7 @@ test.describe('Samplers Tab', () => {
 
   test('a header click sorts the rows, and the sorted column shows its direction', async ({ page }) => {
     const sampler = page.locator('#samplerTable thead th', { hasText: 'Sampler' });
-    const samples = page.locator('#samplerTable thead th', { hasText: /^Samples$/ });
+    const samples = page.locator('#samplerTable thead th', { hasText: /^# Samples$/ });
     const counts = async () => (await page.locator('#samplerTableBody tr.expandable td:nth-child(2)').allTextContents())
       .map((t) => Number(t.replace(/,/g, '')));
     await expect(sampler, 'by name, ascending, on load').toHaveClass(/sorted-asc/);
@@ -60,7 +60,7 @@ test.describe('Samplers Tab', () => {
   });
 
   // Each row's badge is its own sampler's SLA status, and stays with the row when the table is sorted or searched.
-  // The test this replaces counted the badges on data with no SLA results, where every row says OK (docs/TODO.md;
+  // The test this replaces counted the badges on data with no SLA results, where every row said OK (docs/TODO.md;
   // repaired and shown red by M-LID-SELFTEST-02). The statuses arrive while the tab is closed: with the tab open, a
   // catch-up is drawn before its statuses are read (F-110, held by the LID suite's L3 as a known difference).
   test('SLA badges display per row', async ({ page }) => {
@@ -77,7 +77,7 @@ test.describe('Samplers Tab', () => {
       rows.map((r) => [r.dataset.sampler, r.querySelector('.sla-badge-mini').textContent])));
     const expected = { 'GET /api/products': 'PASS', 'POST /api/cart': 'FAIL', 'GET /api/checkout': 'WARN' };
     expect(await badgeOf()).toEqual(expected);
-    await page.locator('#samplerTable thead th', { hasText: /^Samples$/ }).click();
+    await page.locator('#samplerTable thead th', { hasText: /^# Samples$/ }).click();
     expect(await badgeOf(), 'sorted: each badge with its own row').toEqual(expected);
     await page.fill('#samplerSearch', 'checkout');
     await expect.poll(badgeOf, 'searched: the one row keeps its badge').toEqual({ 'GET /api/checkout': 'WARN' });
@@ -126,11 +126,11 @@ test.describe('Samplers table precision', () => {
       });
       return rows;
     });
-    expect(table['POST /checkout']).toMatchObject({ 'Mean (ms)': '618', 'P95 (ms)': '1,077', 'P99 (ms)': '1,256',
-      'Max (ms)': '1,350', 'Recv KB/s': '0.08', 'Sent KB/s': '0.77' });
-    expect(table['GET /search']).toMatchObject({ 'Max (ms)': '1,048', 'Recv KB/s': '0.09' });
-    expect(table['POST /token']).toMatchObject({ 'Sent KB/s': '0.38' });
-    expect(table['TOTAL']).toMatchObject({ 'P99 (ms)': '1,030', 'Max (ms)': '1,350', 'Recv KB/s': '0.54', 'Sent KB/s': '2.01' });
+    expect(table['POST /checkout']).toMatchObject({ 'Average (ms)': '618', '95% Line (ms)': '1,077', '99% Line (ms)': '1,256',
+      'Max (ms)': '1,350', 'Received KB/sec': '0.08', 'Sent KB/sec': '0.77' });
+    expect(table['GET /search']).toMatchObject({ 'Max (ms)': '1,048', 'Received KB/sec': '0.09' });
+    expect(table['POST /token']).toMatchObject({ 'Sent KB/sec': '0.38' });
+    expect(table['TOTAL']).toMatchObject({ '99% Line (ms)': '1,030', 'Max (ms)': '1,350', 'Received KB/sec': '0.54', 'Sent KB/sec': '2.01' });
   });
 
   test('the CSV export keeps two decimals of KB/s too', async ({ page }) => {
@@ -146,14 +146,124 @@ test.describe('Samplers table precision', () => {
   });
 });
 
+// The table as JMeter's Aggregate Report has it: a Median after the mean, and throughput per second, per minute below
+// one a second, per hour below one a minute. Always per second, a sampler that ran 57 times an hour read "0.0/s", as
+// if it never ran. The texts are JMeter's own for these rates (tests/js-unit/data/jmeter-rates.json has them and 300
+// more); the medians are the run's.
+test.describe("Median and throughput as JMeter's Aggregate Report has them", () => {
+  const RATES = { 'GET /search': 0.01593499, 'POST /checkout': 13.5947, 'POST /token': 0.7713074 };
+  const run = () => {
+    const r = runCatchup();
+    for (const [n, v] of Object.entries(RATES)) {
+      r.samplerStats[n].throughput = v;
+      r.recentBuckets.forEach((b) => { b.samplers[n].throughput = v; });
+    }
+    r.cumulativeStats.overallThroughput = 50;
+    return r;
+  };
+  const table = (p) => p.evaluate(() => {
+    const heads = [...document.querySelectorAll('#samplerTable thead th')].map((t) => t.textContent.trim());
+    const at = (r, h) => r.children[heads.indexOf(h)]?.textContent.trim();
+    return { heads, rows: [...document.querySelectorAll('#samplerTableBody > tr')].map((r) =>
+      [r.querySelector('.sampler-name-text').textContent, at(r, 'Median (ms)'), at(r, 'Throughput')]) };
+  });
+  const csv = async (p) => {
+    const [download] = await Promise.all([p.waitForEvent('download'), p.click('#tab-samplers button:has-text("Export CSV")')]);
+    return fs.readFileSync(await download.path(), 'utf8').split('\n').map((l) => l.slice(1, -1).split('","'));
+  };
+  /** The words of a chart's tooltip in the middle of the run. */
+  const tooltip = (p, id) => p.evaluate(async (i) => {
+    const c = echarts.getInstanceByDom(document.getElementById(i));
+    c.dispatchAction({ type: 'showTip', seriesIndex: 0, dataIndex: c.getOption().series[0].data.length >> 1 });
+    await new Promise((done) => setTimeout(done, 100));
+    return [...c.getDom().querySelectorAll('div')].find((d) => d.style.zIndex === '9999999').innerText.replace(/\s+/g, ' ');
+  }, id);
+  async function open(page, where, testInfo) {
+    await loadRun(page, run());
+    if (where === 'the page') return page;
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Export Snapshot")')]);
+    const file = path.join(__dirname, 'tmp', `aggregate-w${testInfo.workerIndex}.html`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    await download.saveAs(file);
+    const view = await page.context().newPage();
+    await view.goto('file://' + file);
+    return view;
+  }
+
+  for (const where of ['the page', 'the exported snapshot']) {
+    test(`the table of ${where}, sorted by either`, async ({ page }, testInfo) => {
+      const view = await open(page, where, testInfo);
+      await view.click('.tab-btn[data-tab="samplers"]');
+      const t = await table(view);
+      expect(t.heads).toEqual(['Sampler', '# Samples', 'Errors', 'Error %', 'Average (ms)', 'Median (ms)', '90% Line (ms)', '95% Line (ms)',
+        '99% Line (ms)', 'Min (ms)', 'Max (ms)', 'Throughput', 'Received KB/sec', 'Sent KB/sec']);
+      expect(t.rows).toEqual([['\u03A3 Total', '258', '50.0/sec'], ['GET /search', '398', '57.4/hour'],
+        ['POST /checkout', '592', '13.6/sec'], ['POST /token', '352', '46.3/min']]);
+      // By the rate, not by the text: 57.4/hour is the slowest. Which way the first click goes differs between the two.
+      const sorted = async (header) => {
+        await view.locator('#samplerTable thead th', { hasText: header }).click();
+        const names = (await table(view)).rows.slice(1).map((r) => r[0]);
+        return names[0] === 'POST /checkout' ? names.reverse() : names;
+      };
+      expect(await sorted('Throughput')).toEqual(['GET /search', 'POST /token', 'POST /checkout']);
+      expect(await sorted('Median (ms)')).toEqual(['POST /token', 'GET /search', 'POST /checkout']);
+    });
+
+    test(`the CSV of ${where}: the median, and throughput per second as the Aggregate Report saves it`, async ({ page }, testInfo) => {
+      const view = await open(page, where, testInfo);
+      await view.click('.tab-btn[data-tab="samplers"]');
+      const [heads, ...rows] = await csv(view);
+      expect(heads.slice(4, 7)).toEqual(['Average (ms)', 'Median (ms)', '90% Line (ms)']);
+      expect(rows.map((r) => [r[0], r[heads.indexOf('Median (ms)')], r[heads.indexOf('Throughput')]])).toEqual([
+        ['GET /search', '398', '.01593'], ['POST /checkout', '592', '13.59470'], ['POST /token', '352', '.77131']]);
+    });
+
+    test(`the Throughput card and chart of ${where}`, async ({ page }, testInfo) => {
+      const view = await open(page, where, testInfo);
+      await expect(view.locator('.summary-card:has(.card-label:text-is("Throughput")) .card-value')).toHaveText('50.0/sec');
+      await view.click('.tab-btn[data-tab="timeline"]');
+      await expect(view.locator('#throughputChart canvas').first()).toBeVisible();
+      const tip = await tooltip(view, 'throughputChart');
+      expect(tip).toContain('GET /search 57.4/hour');
+      expect(tip).toContain('POST /checkout 13.6/sec');
+      expect(tip).toContain('POST /token 46.3/min');
+      expect(tip).toMatch(/Active Threads 10$/);
+    });
+  }
+
+  test("a sampler's own small Throughput chart", async ({ page }) => {
+    await loadRun(page, run());
+    await page.click('.tab-btn[data-tab="samplers"]');
+    await page.click('#samplerTableBody tr[data-sampler="POST /token"]');
+    const chart = page.locator('.detail-chart[id^="detail-tp-"]');
+    await expect(chart.locator('canvas').first()).toBeVisible();
+    const id = await chart.getAttribute('id');
+    expect(await tooltip(page, id)).toContain('46.3/min');
+  });
+
+  test('the Columns menu hides and shows the Median', async ({ page }) => {
+    await loadRun(page, run());
+    await page.click('.tab-btn[data-tab="samplers"]');
+    const shown = () => page.evaluate(() => {
+      const col = [...document.querySelectorAll('#samplerTable thead th')].findIndex((t) => t.textContent.trim() === 'Median (ms)');
+      return [...document.querySelectorAll('#samplerTable tr')].map((r) => getComputedStyle(r.children[col]).display !== 'none');
+    });
+    await page.click('button:has-text("Columns")');
+    await page.locator('#colMenu label:has-text("Median") input').uncheck();
+    expect(await shown()).toEqual([false, false, false, false, false]);
+    await page.locator('#colMenu label:has-text("Median") input').check();
+    expect(await shown()).toEqual([true, true, true, true, true]);
+  });
+});
+
 // A mean prints as JMeter's Aggregate Report prints it, truncated to whole milliseconds
 // ((long) mean; the Summariser's "Avg:" too). Rounded, about half of all rows read 1 ms
 // above JMeter's: 618.9 showed "619" and the run's 314.95 showed "315".
-test.describe('Mean truncates as the Aggregate Report does', () => {
-  // Mean cells by row; the snapshot's rows carry no data-sampler, so match the name cell
+test.describe('Average truncates as the Aggregate Report does', () => {
+  // Average cells by row; the snapshot's rows carry no data-sampler, so match the name cell
   const means = (p) => p.evaluate(() => {
     const heads = [...document.querySelectorAll('#samplerTable thead th')].map(t => t.textContent.trim());
-    const col = heads.indexOf('Mean (ms)');
+    const col = heads.indexOf('Average (ms)');
     const rows = {};
     document.querySelectorAll('#samplerTableBody > tr').forEach(r => {
       if (r.children.length !== heads.length) return;
@@ -162,7 +272,7 @@ test.describe('Mean truncates as the Aggregate Report does', () => {
     });
     return rows;
   });
-  const avgCard = (p) => p.locator('.summary-card:has(.card-label:text-is("Avg Response Time")) .card-value');
+  const avgCard = (p) => p.locator('.summary-card:has(.card-label:text-is("Average Response Time")) .card-value');
   const csvLine = async (p, sampler) => {
     const [download] = await Promise.all([
       p.waitForEvent('download'),
@@ -181,7 +291,7 @@ test.describe('Mean truncates as the Aggregate Report does', () => {
     await expect(avgCard(page)).toHaveText('314 ms');
     await page.click('.tab-btn[data-tab="samplers"]');
     expect(await means(page)).toEqual({ 'POST /checkout': '618', TOTAL: '314' });
-    expect(await csvLine(page, 'POST /checkout')).toContain('"9.19","618","875"');
+    expect(await csvLine(page, 'POST /checkout')).toContain('"9.19","618","592","875"');
   });
 
   test('and in the exported snapshot', async ({ page }, testInfo) => {
@@ -198,6 +308,37 @@ test.describe('Mean truncates as the Aggregate Report does', () => {
     await expect(avgCard(view)).toHaveText('314 ms');
     await view.click('.tab-btn[data-tab="samplers"]');
     expect(await means(view)).toEqual({ 'POST /checkout': '618', TOTAL: '314' });
-    expect(await csvLine(view, 'POST /checkout')).toContain('"9.19","618","875"');
+    expect(await csvLine(view, 'POST /checkout')).toContain('"9.19","618","592","875"');
+  });
+});
+
+// The statistics and the list of samplers are read one after the other while samples come in, so a new sampler can be in
+// the statistics of one update and in the list of the next. Its row is shown at once, with the first colour until it has
+// its own; the colour once stopped the whole update with an error.
+test.describe('A sampler that is in the statistics before it is in the list', () => {
+  const row = (page, name) => page.locator('#samplerTableBody tr:not(.total-sampler-row)', { hasText: name });
+  const colour = (page, name) => row(page, name).locator('.sampler-name-cell > span[style*="background"]').evaluate((e) => getComputedStyle(e).backgroundColor);
+  const early = () => { const run = runCatchup({ minutes: 1 }), all = run.knownSamplers; run.knownSamplers = all.slice(0, -1); return { run, late: all[all.length - 1] }; };
+
+  test('has its row, and the rest of the update arrives', async ({ page }) => {
+    const { run, late } = early();
+    await loadRun(page, run);
+    await page.click('.tab-btn[data-tab="samplers"]');
+    await expect(row(page, late)).toBeVisible();
+    expect(await colour(page, late)).toBe(await colour(page, run.knownSamplers[0]));
+    await expect(page.locator('#samplerTableBody tr:not(.total-sampler-row)')).toHaveCount(run.knownSamplers.length + 1);
+  });
+
+  test('and in the exported snapshot', async ({ page }, testInfo) => {
+    const { run, late } = early();
+    await loadRun(page, run);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Export Snapshot")')]);
+    const file = testInfo.outputPath('early.html');
+    await download.saveAs(file);
+    const view = await page.context().newPage();
+    await view.goto('file://' + file);
+    await view.click('.tab-btn[data-tab="samplers"]');
+    await expect(row(view, late)).toBeVisible();
+    expect(await colour(view, late)).toBe(await colour(view, run.knownSamplers[0]));
   });
 });

@@ -22,6 +22,8 @@
     --color-error-card-bg:#fef2f2;--color-error-card-border:var(--color-error);--color-error-card-value:var(--color-error);
     --color-error-code-bg:#fee2e2;--color-error-code-text:#991b1b;
     --color-total-row-bg:#f0f4ff;
+    /* What is switched off: a colour, never a fade, so it reads at 4.5:1 or more. JMeter Web Insight Report's. */
+    --color-text-off:#5b6b80;
     --radius:8px;--shadow:0 1px 3px rgba(0,0,0,0.1);
 }
 body.dark-mode {
@@ -38,6 +40,7 @@ body.dark-mode {
     --color-error-card-bg:#450a0a;--color-error-card-border:#f87171;--color-error-card-value:#fca5a5;
     --color-error-code-bg:#450a0a;--color-error-code-text:#fca5a5;
     --color-total-row-bg:#1e293b;
+    --color-text-off:#a3b1c4;
     --shadow:0 1px 3px rgba(0,0,0,0.3);
 }
 /* Colorblind mode: swap green/red for blue/orange */
@@ -92,6 +95,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .filter-label{font-size:.8rem;font-weight:600;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
 .filter-link-btn{background:none;border:none;color:var(--color-primary);font-size:.75rem;cursor:pointer;text-decoration:underline;padding:2px 4px}
 .filter-link-btn:hover{color:var(--color-text)}
+#samplerListMore:not(:hover){color:var(--badge-info-text)} /* the primary blue is 3.67:1 on white */
 .filter-btn-group{display:flex;gap:0;border:1px solid var(--color-border);border-radius:6px;overflow:hidden}
 .filter-toggle-btn{padding:4px 14px;border:none;background:var(--color-bg-input);font-size:.8rem;color:var(--color-text-secondary);cursor:pointer;border-right:1px solid var(--color-border);transition:background .15s,color .15s}
 .filter-toggle-btn:last-child{border-right:none}
@@ -99,11 +103,15 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .filter-toggle-btn.active{background:var(--color-toggle-active-bg);color:var(--color-toggle-active-text)}
 
 /* Sampler checkbox pills (matches report exactly) */
-.filter-sampler-list{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+/* Three rows (a pill is 1.2rem of text and 10px of padding and border, with 6px between rows), then a scroll bar of its
+   own: with 300 samplers the list pushed the cards three screens down */
+.filter-sampler-list{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-height:calc(3*(1.2rem + 10px) + 12px);overflow-y:auto}
+.filter-sampler-list.all{max-height:none}
 .filter-sampler-list .sampler-pill{display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--color-text);cursor:pointer;padding:4px 10px;border-radius:12px;border:1px solid var(--color-border);background:var(--color-bg);transition:background .15s,border-color .15s;white-space:nowrap}
 .filter-sampler-list .sampler-pill:hover{background:var(--color-bg-accent);border-color:var(--color-primary)}
 .filter-sampler-list .sampler-pill.checked{background:var(--color-bg);border-color:var(--color-border);font-weight:500}
-.filter-sampler-list .sampler-pill:not(.checked){opacity:.45}
+.filter-sampler-list .sampler-pill:not(.checked){color:var(--color-text-off)}
+.sampler-pill:not(.checked) .sampler-checkbox-box{border-color:var(--color-text-off)}
 .sampler-checkbox-box{width:16px;height:16px;border:2px solid var(--color-border);border-radius:2px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:11px;color:transparent;transition:background .15s,border-color .15s}
 .sampler-pill.checked .sampler-checkbox-box{background:var(--color-primary);border-color:var(--color-primary);color:#fff}
 .sampler-color-dot{display:inline-block;width:12px;height:12px;border-radius:50%;flex-shrink:0;cursor:pointer;position:relative}
@@ -112,7 +120,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .sampler-total-separator{display:inline-block;width:1px;height:20px;background:var(--color-border);margin:0 4px}
 
 /* Color picker popup */
-.color-picker-popup{display:none;position:absolute;top:18px;left:-5px;z-index:200;background:var(--color-surface);border:1px solid var(--color-border);border-radius:8px;padding:10px;box-shadow:0 4px 16px rgba(0,0,0,.2);grid-template-columns:repeat(8,26px);gap:4px;width:auto}
+.color-picker-popup{display:none;position:fixed;z-index:200;background:var(--color-surface);border:1px solid var(--color-border);border-radius:8px;padding:10px;box-shadow:0 4px 16px rgba(0,0,0,.2);grid-template-columns:repeat(8,26px);gap:4px;width:auto}
 .color-picker-popup.open{display:grid}
 .color-swatch{width:26px;height:26px;border-radius:4px;cursor:pointer;border:2px solid transparent;transition:transform .1s,border-color .1s}
 .color-swatch:hover{border-color:var(--color-text);transform:scale(1.15)}
@@ -155,12 +163,25 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .table-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
 .table-search{padding:5px 12px;border:1px solid var(--color-border);border-radius:6px;font-size:.8rem;background:var(--color-bg-input);color:var(--color-text);outline:none;width:220px}
 .table-search:focus{border-color:var(--color-primary)}
+/* A help text behind an "i", the glyph of the header's idle notice. That one is a title, which only a hovering
+   mouse shows; this is a button, so Tab and a tap open it too, and a screen reader reads the text with it.
+   The text hangs from the whole heading line and not from the glyph: from there it fits a phone's window. The
+   glyph's box reaches down to it (stretch), so the pointer can move onto the text without closing it. */
+.help-line{position:relative}
+.help-tip{align-self:stretch;display:flex;align-items:center;margin-left:-8px;padding-bottom:12px}
+.help-tip button{min-width:24px;min-height:24px;border:0;border-radius:4px;background:none;font:inherit;font-size:.9rem;line-height:1;color:var(--color-text-secondary);cursor:help}
+.help-tip [role=tooltip]{display:none;position:absolute;left:0;top:100%;z-index:20;max-width:min(440px,100%);padding:8px 12px;border:1px solid var(--color-border);border-radius:6px;background:var(--color-bg-deep);color:#e2e8f0;font-size:.8rem;line-height:1.5;box-shadow:var(--shadow)}
+.help-tip:hover [role=tooltip],.help-tip button:focus+[role=tooltip]{display:block}
 .stats-table{width:100%;border-collapse:collapse;font-size:.8rem;table-layout:auto}
 .stats-table thead th{background:var(--color-bg-thead);border-bottom:2px solid var(--color-border);padding:8px 8px;text-align:left;font-weight:600;white-space:nowrap;font-size:.75rem;cursor:pointer;user-select:none}
 .stats-table thead th:hover{background:var(--color-bg-thead-hover)}
 .stats-table thead th.sorted-asc::after{content:" \25B2";font-size:.7em;color:var(--color-primary)}
 .stats-table thead th.sorted-desc::after{content:" \25BC";font-size:.7em;color:var(--color-primary)}
 .stats-table tbody td{padding:8px 8px;border-bottom:1px solid var(--color-border);white-space:nowrap}
+/* 14 columns beside a long name: with 8px the last one is cut off in a 1280px window */
+#samplerTable tr:not(.detail-row)>*{padding-left:6px;padding-right:6px}
+/* and with the Aggregate Report's names in one line each it is cut off in any window: from Average on a name may take two ("# Samples" and "Error %" would leave a sign alone) */
+#samplerTable thead th:nth-child(n+5){white-space:normal}
 .stats-table tbody tr:nth-child(even){background:var(--color-bg-row-even)}
 .stats-table tbody tr:hover{background:var(--color-bg-row-hover)}
 .sampler-name-cell{display:flex;align-items:center;gap:4px;max-width:350px}
@@ -261,7 +282,7 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
         </div>
         <label class="filter-label">Metric:</label>
         <div class="filter-btn-group" id="metricToggle">
-            <button class="filter-toggle-btn" data-metric="avgResponseTime">Mean</button>
+            <button class="filter-toggle-btn" data-metric="avgResponseTime">Average</button>
             <button class="filter-toggle-btn" data-metric="p50">P50</button>
             <button class="filter-toggle-btn" data-metric="p90">P90</button>
             <button class="filter-toggle-btn active" data-metric="p95">P95</button>
@@ -295,9 +316,10 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
             <label class="filter-label">Preset:</label>
             <select id="presetSelect" style="font-size:.75rem;padding:2px 6px;border:1px solid var(--color-border);border-radius:4px;background:var(--color-bg-input);color:var(--color-text)" onchange="loadPreset()"><option value="">--</option></select>
             <button class="filter-link-btn" onclick="savePreset()">Save</button>
-            <button class="filter-link-btn" onclick="deletePreset()">Del</button>
+            <button class="filter-link-btn" onclick="deletePreset()">Delete</button>
         </span>
-        <div class="filter-sampler-list" id="samplerFilterList"></div>
+        <div class="filter-sampler-list" id="samplerFilterList" role="group" aria-label="Samplers"></div>
+        <button class="filter-link-btn" id="samplerListMore" onclick="toggleSamplerList()" style="display:none"></button>
     </div>
 </div>
 
@@ -309,9 +331,9 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
         <div class="summary-card" id="cardErrorRate"><div class="card-value" id="valErrorRate">0%</div><div class="card-label">Error Rate</div><div class="card-trend" id="trendErrorRate"></div></div>
         <div class="summary-card" id="cardDuration"><div class="card-value" id="valDuration">00:00:00</div><div class="card-label">Duration</div></div>
         <div class="summary-card" id="cardThreads"><div class="card-value" id="valThreads">0</div><div class="card-label">Max Threads</div></div>
-        <div class="summary-card" id="cardAvgRT"><div class="card-value" id="valAvgRT">0 ms</div><div class="card-label">Avg Response Time</div><div class="card-trend" id="trendAvgRT"></div></div>
+        <div class="summary-card" id="cardAvgRT"><div class="card-value" id="valAvgRT">0 ms</div><div class="card-label">Average Response Time</div><div class="card-trend" id="trendAvgRT"></div></div>
         <div class="summary-card" id="cardP95"><div class="card-value" id="valP95">0 ms</div><div class="card-label">P95</div><div class="card-trend" id="trendP95"></div></div>
-        <div class="summary-card" id="cardThroughput"><div class="card-value" id="valThroughput">0/s</div><div class="card-label">Throughput</div><div class="card-trend" id="trendThroughput"></div></div>
+        <div class="summary-card" id="cardThroughput"><div class="card-value" id="valThroughput">.0/hour</div><div class="card-label">Throughput</div><div class="card-trend" id="trendThroughput"></div></div>
         <div class="summary-card" id="cardTotalErrors"><div class="card-value" id="valTotalErrors">0</div><div class="card-label">Total Errors</div><div class="card-trend" id="trendErrors"></div></div>
     </div>
     <div class="chart-section">
@@ -361,13 +383,13 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
         <div style="overflow-x:auto">
             <table class="stats-table" id="samplerTable">
                 <thead><tr>
-                    <th onclick="doSort('name')">Sampler</th><th onclick="doSort('samples')">Samples</th><th onclick="doSort('errors')">Errors</th>
-                    <th onclick="doSort('errorRate')">Error %</th><th onclick="doSort('avg')">Mean (ms)</th><th onclick="doSort('p90')">P90 (ms)</th>
-                    <th onclick="doSort('p95')">P95 (ms)</th><th onclick="doSort('p99')">P99 (ms)</th><th onclick="doSort('min')">Min (ms)</th>
+                    <th onclick="doSort('name')">Sampler</th><th onclick="doSort('samples')"># Samples</th><th onclick="doSort('errors')">Errors</th>
+                    <th onclick="doSort('errorRate')">Error %</th><th onclick="doSort('avg')">Average (ms)</th><th onclick="doSort('p50')">Median (ms)</th><th onclick="doSort('p90')">90% Line (ms)</th>
+                    <th onclick="doSort('p95')">95% Line (ms)</th><th onclick="doSort('p99')">99% Line (ms)</th><th onclick="doSort('min')">Min (ms)</th>
                     <th onclick="doSort('max')">Max (ms)</th><th onclick="doSort('throughput')">Throughput</th>
-                    <th onclick="doSort('receivedKBs')">Recv KB/s</th><th onclick="doSort('sentKBs')">Sent KB/s</th>
+                    <th onclick="doSort('receivedKBs')">Received KB/sec</th><th onclick="doSort('sentKBs')">Sent KB/sec</th>
                 </tr></thead>
-                <tbody id="samplerTableBody"><tr><td colspan="13" class="no-data">Waiting for data...</td></tr></tbody>
+                <tbody id="samplerTableBody"><tr><td colspan="14" class="no-data">Waiting for data...</td></tr></tbody>
             </table>
         </div>
     </div>
@@ -382,10 +404,11 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
         <div class="chart-section"><div class="chart-section-header"><h2>Errors by Sampler</h2></div><div class="chart-container" id="errorBarChart" style="height:280px"></div></div>
     </div>
     <div class="table-section">
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2>Recent Errors <span id="errorCount" style="font-size:.75rem;color:var(--color-text-secondary);font-weight:400"></span></h2><button class="footer-btn" onclick="exportTableCSV('error')" style="font-size:.75rem;padding:4px 12px">Export CSV</button></div>
+        <!-- The help's number is the most rows renderErrorTable draws; the snapshot's table has its own. -->
+        <div class="help-line" style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2>Recent Errors <span id="errorCount" style="font-size:.75rem;color:var(--color-text-secondary);font-weight:400"></span></h2><span class="help-tip"><button type="button" aria-label="About this table" aria-describedby="recentErrorsHelp" onclick="this.focus()" onkeydown="if(event.key==='Escape')this.blur()">&#9432;</button><span role="tooltip" id="recentErrorsHelp">The table shows up to 50 results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors.</span></span><button class="footer-btn" onclick="exportTableCSV('error')" style="font-size:.75rem;padding:4px 12px">Export CSV</button></div>
         <div style="overflow-x:auto">
             <table class="stats-table" id="errorTable">
-                <thead><tr><th>Time</th><th>Sampler</th><th>Code</th><th>Message</th><th>URL</th></tr></thead>
+                <thead><tr><th>Time</th><th>Sampler</th><th>Response Code</th><th>Response Message</th><th>URL</th></tr></thead>
                 <tbody id="errorTableBody"><tr><td colspan="5" class="no-data">No errors</td></tr></tbody>
             </table>
         </div>
@@ -416,12 +439,26 @@ var PALETTES={
     'high-contrast':['#0000FF','#FF0000','#00AA00','#FF8800','#8800CC','#00CCCC','#CC0066','#666600','#004400','#880000']
 };
 var TOTAL_NAME='\u03A3 Total';
-var TOTAL_COLOR='#333333';
+var TOTAL_COLOR='#333333',THREADS_COLOR='#91cc75';
+/* A colour under 3:1 on the chart card (WCAG 1.4.11) is drawn in a stronger shade of its hue: darker in the light theme,
+   lighter in the dark one. The palettes stay as published, and the picker offers them so; a colour picked by hand is
+   drawn as picked. The shades are JMeter Web Insight Report's, so a sampler looks alike in both tools; the last five of
+   the light ones and #0d47a1's belong to colours only this palette has, chosen by the same rules (shades.test.js). */
+var LIGHT_SHADES={'#91cc75':'#488f42','#fac858':'#b48a1f','#73c0de':'#439bad','#fc8452':'#d05d28','#ea7ccc':'#b74d9c',
+    '#e69f00':'#8e5a01','#56b4e9':'#30789f','#f0e442':'#9b932d','#999999':'#909090','#ff8800':'#d27c47','#00cccc':'#1ba0a0',
+    '#61ddaa':'#107a50','#f6bd16':'#7d5f00','#78d3f8':'#1c6f94','#f6903d':'#e8590c','#f08bb4':'#bf1e6e'};
+var DARK_SHADES={'#333333':'#e2e8f0','#0072b2':'#2b8fd6','#000000':'#e0e0e0','#0000ff':'#6b7bff','#8800cc':'#b866f2',
+    '#cc0066':'#ff4d94','#666600':'#a6a600','#004400':'#6fcf6f','#880000':'#ff7070','#0d47a1':'#3b82f6'};
+function darkMode(){return document.body.classList.contains('dark-mode')}
+function themeColor(color,dark){return (dark?DARK_SHADES:LIGHT_SHADES)[color.toLowerCase()]||color}
+/* The error pie's slices: the nine colours ECharts would give them, each at 3:1 as the lines are */
+function sliceColors(){return PALETTES['default'].slice(0,9).map(function(c){return themeColor(c,darkMode())})}
 var LD_TOKEN='__LD_STOP_TOKEN__'; // injected per server instance; guards the stop endpoints
 
 /* ===== State ===== */
 var S={overview:[],ovHead:0,overviewInterval:60000,
-    connected:false,paused:false,pauseBuffer:[],testRunning:false,stopRequested:false,testEndedEvent:false,testStartTime:0,testName:'',
+    connected:false,heardAt:0,heardTick:0,hearing:false,lost:false,lostAt:0,connectAt:0,renewed:false, // the line to JMeter: see checkLine
+    paused:false,pauseBuffer:[],heldCatchup:null,testRunning:false,stopRequested:false,shutdownRequested:false,testEndedEvent:false,testStartTime:0,testName:'',
     currentPalette:'default',lineThickness:2,selectedMetric:'p95',windowSeconds:0,timeDisplay:'clock',granularity:0,
     samplerVisibility:{},knownSamplers:[],hiddenSamplers:[],customColors:{},
     timestamps:[],overall:{},samplers:{},samplerStats:{},recentErrors:[],slaStatus:{},slaConfig:{},
@@ -449,7 +486,7 @@ var DS_WEIGHTED={avgResponseTime:1,p50:1,p90:1,p95:1,p99:1,avgConnectTime:1,avgL
 /* ===== Helpers ===== */
 /* Exact, grouped: 12,345 — not 12.3K. A reporter that rounds a count can't be
    checked against JMeter's own report, and 9.1K hides the difference between
-   9,050 and 9,149. Rates keep one decimal, like the Aggregate Report. Always in English,
+   9,050 and 9,149. Always in English,
    as JMeter's report prints them whatever the machine's language: the page is English,
    and a German machine's "1.350" ms reads as one and a third milliseconds. */
 var NF_INT=new Intl.NumberFormat('en-US'),NF_1DP=new Intl.NumberFormat('en-US',{minimumFractionDigits:1,maximumFractionDigits:1}); // toLocaleString builds a formatter per call: 0.6 s per update at 1,000 samplers
@@ -461,15 +498,39 @@ function fmtMs(n){if(n==null||isNaN(n))return'0 ms';if(n>=60000)return(n/60000).
    decimal turned 0.08 and 0.09 KB/s into the same "0.1". Whole milliseconds are
    truncated, not rounded: the Aggregate Report shows a mean as (long) mean, and so
    does the Summariser's "Avg:"; rounded, about half of all rows read 1 ms high. The
-   Avg card and the CSV truncate the mean the same way. */
+   Average card and the CSV truncate the mean the same way. */
 var NF_2DP=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 function fmtCellMs(n){return NF_INT.format(Math.trunc(n||0))}
 function fmtKB(n){return NF_2DP.format(n||0)}
 function fmtMsAxis(n){if(n==null||isNaN(n))return'0';if(n>=60000)return(n/60000).toFixed(1)+'m';if(n>=1000)return(n/1000).toFixed(1)+'s';return Math.round(n)+'ms'}
+/* Throughput, in the words of JMeter's Aggregate Report (RateRenderer "#.0"): per second, below one
+   a second per minute, below one a minute per hour. Always per second, a sampler that runs twice a
+   minute read "0.0/s", as if it never ran. fmtDec is Java's DecimalFormat("#.0"): no thousands
+   comma, no zero before the point, and a number exactly between two last digits goes to the even
+   one (toFixed takes the upper). Times a power of two is exact, so the test for that is too. */
+function fmtDec(n,d){var s=n.toFixed(d);if(n*Math.pow(2,d+1)%2===1){var q=n.toFixed(d+1).slice(0,-1);if(/[02468]$/.test(q))s=q}return s.replace(/^0\./,'.')}
+function fmtRate(n){n=n||0;var u='sec';if(n<1){n*=60;u='min'}if(n<1){n*=60;u='hour'}return fmtDec(n,1)+'/'+u}
+/* The CSV keeps one unit, so its column can be sorted and added up: per second with five decimals, as
+   the Aggregate Report's "Save Table Data" writes it. */
+function fmtRateCSV(n){return fmtDec(n||0,5)}
+/* for the charts whose tooltip is ECharts' own: a line with no point there stays "-" */
+function tipRate(v){return v==null||isNaN(v)?'-':fmtRate(v)}
 function fmtPct(n){if(n==null||isNaN(n))return'0%';return n.toFixed(2)+'%'}
 function fmtDur(ms){var s=Math.floor(ms/1e3),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')}
-function fmtTime(ts){if(S.timeDisplay==='elapsed'&&S.testStartTime){var ms=ts-S.testStartTime;if(ms<0)ms=0;return'+'+fmtDur(ms)}var d=new Date(ts);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0')}
+function fmtTime(ts){if(S.timeDisplay==='elapsed'&&S.testStartTime){var ms=ts-S.testStartTime;if(ms<0)ms=0;return'+'+fmtDur(ms)}return fmtClock(ts)}
+function fmtClock(ts){var d=new Date(ts);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0')}
 function truncLegend(n){return n.length>30?n.substring(0,27)+'...':n}
+/* The label of an error type. JMeter's names begin alike ("Non HTTP response code: java.net.", "Test failed: ")
+   and differ at the end, so cut at 30 a timeout and a refused connection read the same. The beginning they share
+   goes, with a Java package and the word Exception, and a name that is still too long is cut in the middle. One
+   that the server cut keeps its beginning: its end is no end. At more than 28 ECharts cuts a label itself. */
+function errLabel(n){
+    var s=n.replace(/\s+/g,' ').replace(/^Non HTTP response code: (?:[\w$]+\.)*(?:(\w+?)Exception(?=\/))?(?=.)/,'$1')
+        .replace('/Non HTTP response message: ','/').replace(/^(Test failed: |Value in json path )(?=.)/,'');
+    var c=[...s]; // whole characters: an emoji is two in a string, and half of one is no text
+    if(c.length<=28)return s;
+    return /\.\.\.$/.test(s)?c.slice(0,25).join('')+'...':c.slice(0,12).join('')+'...'+c.slice(-13).join('');
+}
 var ESC_H={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'};
 function escH(s){return String(s).replace(/[&<>"]/g,c=>ESC_H[c])} // a DOM node per call cost ~1 ms per 30 table rows
 /* JSON destined for a <script> block, which is NOT the same as JSON.
@@ -487,7 +548,9 @@ function jsonForScript(o){
         .replace(/\u2028/g,'\\u2028')
         .replace(/\u2029/g,'\\u2029');
 }
-function getColor(name,idx){if(name===TOTAL_NAME)return TOTAL_COLOR;if(S.customColors[name])return S.customColors[name];var pal=PALETTES[S.currentPalette]||PALETTES['default'];return pal[idx%pal.length]}
+/* A sampler that is in the statistics before it is in the list (idx -1) takes the first colour until it is there. */
+function paletteColor(idx){var pal=PALETTES[S.currentPalette]||PALETTES['default'];return pal[Math.max(0,idx)%pal.length]}
+function getColor(name,idx){return S.customColors[name]||themeColor(name===TOTAL_NAME?TOTAL_COLOR:paletteColor(idx),darkMode())}
 function fmtMiniTime(ts){if(!S.testStartTime)return fmtTime(ts);var elapsed=(ts-S.testStartTime)/1000;if(elapsed<0)elapsed=0;if(elapsed<120)return Math.round(elapsed)+'s';var m=Math.floor(elapsed/60),s=Math.round(elapsed%60);if(elapsed<7200)return m+':'+String(s).padStart(2,'0');return fmtTime(ts)}
 /* The buttons group 1, 3, 5, 15 or 30 updates, so the time each stands for depends on
    the update interval: label them with it. They read 1s/5s/10s/30s/1m whatever the
@@ -611,24 +674,66 @@ function connectSSE(){
     if(S.serverClosed)return;
     if(eventSource)eventSource.close();
     eventSource=new EventSource('/api/events');
+    S.connectAt=performance.now();S.hearing=false;
+    ['catchup','bucket','event','heartbeat'].forEach(t=>eventSource.addEventListener(t,heard)); // first, so a message is never handled as lost
     eventSource.addEventListener('catchup',e=>handleCatchup(decodeColumnar(JSON.parse(e.data))));
-    eventSource.addEventListener('bucket',e=>{var d=decodeColumnar(JSON.parse(e.data));if(S.paused){S.pauseBuffer.push(d);var cap=maxSeriesPoints();if(S.pauseBuffer.length>cap)S.pauseBuffer.splice(0,S.pauseBuffer.length-cap).forEach(x=>{if(x.overview)Array.prototype.push.apply(S.overview,x.overview);var f=S.pauseBuffer[0];if(f){if(x.knownSamplers&&!f.knownSamplers){f.knownSamplers=x.knownSamplers;f.hiddenSamplers=x.hiddenSamplers}if(x.hierarchy&&!f.hierarchy)f.hierarchy=x.hierarchy}})}else{handleBucket(d)}}); // a dropped slot is in the overview's minutes, but the minutes themselves, and the sampler list, hidden list and hierarchy (sent only when they change), must not be dropped
+    eventSource.addEventListener('bucket',e=>{var d=decodeColumnar(JSON.parse(e.data));if(S.paused){S.pauseBuffer.push(d);var cap=maxSeriesPoints();if(S.pauseBuffer.length>cap)S.pauseBuffer.splice(0,S.pauseBuffer.length-cap).forEach(x=>{if(x.overview)Array.prototype.push.apply(S.heldCatchup&&S.heldCatchup.overviewBuckets||S.overview,x.overview);var f=S.pauseBuffer[0];if(f){if(x.knownSamplers&&!f.knownSamplers){f.knownSamplers=x.knownSamplers;f.hiddenSamplers=x.hiddenSamplers}if(x.hierarchy&&!f.hierarchy)f.hierarchy=x.hierarchy}})}else{handleBucket(d)}}); // a dropped slot is in the overview's minutes, but the minutes themselves, and the sampler list, hidden list and hierarchy (sent only when they change), must not be dropped
     eventSource.addEventListener('event',e=>handleEvent(JSON.parse(e.data)));
     eventSource.onopen=()=>{S.connected=true;if(reconnTimer){clearTimeout(reconnTimer);reconnTimer=null}document.getElementById('liveLabel').textContent='CONNECTED';document.getElementById('liveIndicator').classList.remove('disconnected')};
-    eventSource.onerror=()=>{S.connected=false;updateConnectionUI();eventSource.close();reconnTimer=setTimeout(connectSSE,3000)};
+    eventSource.onerror=()=>{S.connected=false;lineLost();updateConnectionUI();eventSource.close();reconnTimer=setTimeout(()=>{reconnTimer=null;connectSSE()},3000)};
 }
+/* What the page says about the run holds only while it hears from JMeter: a killed JMeter, a
+   broken network or a laptop that slept left "Running" and a clock that counted on for ever.
+   The server sends a heartbeat every 2 s whatever the update interval is (DashboardServer,
+   HEARTBEAT_SECONDS), so silence means something.
+   LOST_AFTER: seven heartbeats in a row. A JMeter that stands still in a full garbage
+   collection or on a computer at 100 % is slow for some seconds, not gone.
+   RENEW_AFTER: a line that went quiet without closing is never reported by the browser, so
+   the page then takes a new one, and again every 30 s. Not at once: a new line begins with a
+   catch-up, megabytes in a long run, and a JMeter that only stood still goes on in the old one.
+   CATCHUP_WAIT: how long a new line that has opened may take for its catch-up. After an hour of
+   100 samplers that is 6 MB, which 0.4 Mbit/s bring in this time; a line that died in between
+   never brings it.
+   The waits are counted with performance.now(): Date.now() jumps when the computer's clock is set. */
+var LOST_AFTER_MS=15000,RENEW_AFTER_MS=30000,CATCHUP_WAIT_MS=120000;
+function heard(){
+    S.heardAt=Date.now();S.heardTick=performance.now();S.hearing=true;
+    if(S.lost){S.lost=false;renderElapsed();updateTestStatusUI()}
+}
+/* How long nothing has come. On some computers performance.now() stands still while they sleep: there the clock knows. */
+function silentFor(){return Math.max(performance.now()-S.heardTick,Date.now()-S.heardAt)}
+function lineLost(){
+    if(S.lost||!S.heardAt)return;
+    S.lost=true;S.lostAt=performance.now();
+    renderElapsed();updateTestStatusUI();
+}
+function checkLine(){
+    if(!S.heardAt)return;
+    if(!S.lost){if(silentFor()>=LOST_AFTER_MS)lineLost();return}
+    renderTestStatus(); // "5 minutes ago" goes on
+    // A line that opened and still waits for its catch-up is not a quiet one: a long run's is
+    // large, and on a slow network it would be cut off again and again.
+    var now=performance.now(),catchingUp=eventSource.readyState===1&&!S.hearing&&now<S.connectAt+CATCHUP_WAIT_MS;
+    if(catchingUp||reconnTimer||now<Math.max(S.lostAt+RENEW_AFTER_MS-LOST_AFTER_MS,S.connectAt+RENEW_AFTER_MS))return;
+    if(S.hearing)S.renewed=true; // the page itself gives up a line that had not closed: see handleCatchup
+    S.connected=false;connectSSE();
+}
+/* The moment the page knows the run up to: its end, the last sign of life, or now. */
+function knownUntil(){return S.testEndTime>0?S.testEndTime:S.lost?S.heardAt:Date.now()}
 
 // Full reset of everything derived from a server's data stream. Called from
 // DOMContentLoaded and from every catchup (initial connect AND reconnect): the
 // reconnect may be to a NEW server on the same port (GUI re-run, laptop wake),
 // so sampler names, visibility, trends and error state must not leak between
-// runs — only user prefs (customColors, palette, hiddenCols) survive.
-function resetSeriesState(){
+// runs — only user prefs (customColors, palette, hiddenCols) survive. sameRun: the
+// rows a tester opened stay too, with their charts.
+function resetSeriesState(sameRun){
     S.timestamps=[];S.overall={};OVERALL_METRICS.forEach(m=>S.overall[m]=[]);
     S.overview=[];S.ovHead=0;
-    S.samplers={};S.pauseBuffer=[];S.overallSamples=[];S.samplerSamples={};
+    S.samplers={};S.pauseBuffer=[];S.heldCatchup=null;S.overallSamples=[];S.samplerSamples={};
     S.knownSamplers=[];S.samplerVisibility={};S.prevCum=null;S.hierarchy={};
     S.recentErrors=[];S.errorSummary={byCode:{},bySampler:{}};S.slaStatus={};
+    if(sameRun)return;
     Object.keys(S.detailCharts).forEach(k=>{try{S.detailCharts[k].dispose()}catch(e){}});
     S.detailCharts={};S.detailRows={};S.expandedSamplers=new Set();
 }
@@ -667,13 +772,25 @@ function handleCatchup(d){
     // so reset all series state before appending — otherwise a transient drop
     // duplicates every charted point and merges old runs into new ones (ghost
     // samplers in the filter bar, trend arrows against the previous run).
-    resetSeriesState();
+    // When the page itself gave up a silent line and the same run answers on the new one,
+    // only the data starts over. The tester did nothing, so what they chose stays: the
+    // samplers and Σ Total, opened rows, a zoom, Pause, a pressed Stop Test or Shutdown.
+    var sameRun=S.renewed&&!!d.serverInstanceId&&d.serverInstanceId===S.serverInstanceId;S.renewed=false;
+    if(sameRun&&S.paused){
+        // The numbers stand still until Resume Updates (togglePause); that the run ended does not wait.
+        S.pauseBuffer=[];S.heldCatchup=d;
+        if(d.testRunning===false&&S.testRunning)handleEvent({event:'testEnded',data:{endTime:d.testEndTime}});
+        return;
+    }
+    var visibility=S.samplerVisibility,wasRunning=S.testRunning,lastSlot=S.timestamps[S.timestamps.length-1];
+    resetSeriesState(sameRun);
     applyServerIdentity(d);
     S.testName=d.testName||'JMeter Load Test';S.testStartTime=d.testStartTime||Date.now();
     // A catchup may come from a NEW server on this port, so drop any stale
     // "Stopping" latch. If it is a reconnect during the same run's wind-down,
     // the button briefly re-enables — harmless, a second stop is a no-op.
-    S.testRunning=d.testRunning!==false;S.testEndTime=d.testEndTime||0;S.stopRequested=false;S.testEndedEvent=false;S.slaConfig=d.slaConfig||{};S.hiddenSamplers=d.hiddenSamplers||[];
+    if(!sameRun){S.testEndTime=0;S.stopRequested=false;S.shutdownRequested=false;S.testEndedEvent=false}
+    S.testRunning=d.testRunning!==false&&!S.testEndedEvent;S.testEndTime=d.testEndTime||S.testEndTime;S.slaConfig=d.slaConfig||{};S.hiddenSamplers=d.hiddenSamplers||[];
     // Before renderSamplerTable below: drawn without it, children lost their indent on a
     // reconnect with the Samplers tab open.
     if(d.hierarchy)S.hierarchy=d.hierarchy;
@@ -687,9 +804,15 @@ function handleCatchup(d){
     if(d.recentBuckets)d.recentBuckets.forEach(b=>appendBucket(b));
     if(d.overviewBuckets){S.overview=d.overviewBuckets;if(d.overviewInterval)S.overviewInterval=d.overviewInterval}
     syncOverviewHead();
+    if(sameRun)Object.assign(S.samplerVisibility,visibility);
     if(d.recentErrors){S.recentErrors=d.recentErrors;renderErrorTable()}
     if(d.errorSummary)S.errorSummary=d.errorSummary;
-    buildFilterBar();initCharts();try{refreshChartsForce();refreshErrorCharts()}catch(e){console.error('refreshCharts:',e)}updateConnectionUI();updateTestStatusUI();startElapsedTimer();updateSlaBadge();
+    buildFilterBar();if(!sameRun)initCharts();
+    try{
+        if(!sameRun){refreshChartsForce();refreshErrorCharts()}
+        else if(wasRunning||S.timestamps[S.timestamps.length-1]!==lastSlot)refreshAfterBucket(); // an ended run brings nothing new, and a redraw would end a zoom
+    }catch(e){console.error('refreshCharts:',e)}
+    updateConnectionUI();updateTestStatusUI();startElapsedTimer();updateSlaBadge();
     if(!S.testRunning)document.getElementById('idleInfo').style.display='';
 }
 function handleBucket(d){
@@ -725,7 +848,7 @@ function scheduleChartRefresh(){
     if(chartRefreshPending)return;chartRefreshPending=true;
     setTimeout(()=>{chartRefreshPending=false;try{refreshAfterBucket()}catch(e){console.error('refreshCharts:',e)}},0);
 }
-function handleEvent(d){if(d.event==='serverClosing'){S.serverClosed=true;if(eventSource)eventSource.close();if(reconnTimer){clearTimeout(reconnTimer);reconnTimer=null}S.connected=false;document.getElementById('liveLabel').textContent='CLOSED';document.getElementById('liveIndicator').classList.add('disconnected');
+function handleEvent(d){if(d.event==='serverClosing'){S.serverClosed=true;if(eventSource)eventSource.close();if(reconnTimer){clearTimeout(reconnTimer);reconnTimer=null}S.connected=false;lineLost();updateConnectionUI();
     /* Keep the latch and keep this run's data on screen — a tab must not silently switch
        to the next run (pinned by server-closing.spec.js). Only ADD a way to reach the new
        run. serverClosing is only ever broadcast with reason=newTestStarting; an idle
@@ -805,11 +928,12 @@ function syncOverviewHead(){
 function getWindowStart(){
     if(!S.windowSeconds||!S.timestamps.length)return 0;
     // The last N seconds OF THE RUN: up to now while it runs, up to its end once it has
-    // ended. Measured from the wall clock, an ended run's windows went empty a minute
-    // after the end, and a tab opened later (the review the server stays up for) could
-    // use nothing but Full. testEndTime, not testRunning: refreshChartsForce sets
+    // ended, up to the last sign of life when the line is lost. Measured from the wall
+    // clock, the windows of a run that ended or was lost went empty a minute later, and a
+    // tab opened after the end (the review the server stays up for) could use nothing but
+    // Full. knownUntil goes by testEndTime, not testRunning: refreshChartsForce sets
     // testRunning for the duration of a redraw.
-    var cutoff=(S.testEndTime>0?S.testEndTime:Date.now())-S.windowSeconds*1e3;
+    var cutoff=knownUntil()-S.windowSeconds*1e3;
     for(var i=0;i<S.timestamps.length;i++){if(S.timestamps[i]>=cutoff)return i}
     return S.timestamps.length;
 }
@@ -859,7 +983,7 @@ function refreshCharts(){
     if(!Object.keys(S.charts).length)return;
     var wStart=groupedWindowStart(),times=S.timestamps.slice(wStart),metric=S.selectedMetric;
     function wSlice(arr){return arr?arr.slice(wStart):[]}
-    var metricLabels={avgResponseTime:'Mean',p50:'P50',p90:'P90',p95:'P95',p99:'P99',maxResponseTime:'Max'};
+    var metricLabels={avgResponseTime:'Average',p50:'P50',p90:'P90',p95:'P95',p99:'P99',maxResponseTime:'Max'};
     // Build and draw only the charts on screen; a hidden tab's charts are
     // drawn when it is shown (switchTab). Each chart has a series per sampler,
     // and building all six on every update, whatever the tab, cost ~0.8 s per
@@ -878,14 +1002,15 @@ function refreshCharts(){
         // (an average of per-sampler percentiles is not a percentile)
         if(S.samplerVisibility[TOTAL_NAME]&&S.knownSamplers.length){
             var totalData=downsample(times,wSlice(S.overall[metric]),metric,wSlice(S.overallSamples),minuteOf(null,metric));
-            series.push({name:TOTAL_NAME,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:S.lineThickness+1,type:'dashed'},data:totalData,itemStyle:{color:TOTAL_COLOR},z:10});
+            series.push({name:TOTAL_NAME,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:S.lineThickness+1,type:'dashed'},data:totalData,itemStyle:{color:themeColor(TOTAL_COLOR,darkMode())},z:10});
         }
         return series;
     }
 
     var commonOpts=function(yName){
         var o={animation:false,grid:{left:65,right:30,top:45,bottom:80},
-            toolbox:{show:true,right:8,top:0,feature:{saveAsImage:{type:'png',title:'Save PNG',pixelRatio:2}},iconStyle:{borderColor:getTheme().textColor}},
+            // Without a background ECharts saves on white, where the dark theme's light lines and text would vanish
+            toolbox:{show:true,right:8,top:0,feature:{saveAsImage:{type:'png',title:'Save PNG',pixelRatio:2,backgroundColor:getTheme().cardColor}},iconStyle:{borderColor:getTheme().textColor}},
             tooltip:{trigger:'axis',backgroundColor:'rgba(0,0,0,.85)',borderWidth:0,textStyle:{color:'#fff',fontSize:11},confine:true},
             // The tooltip shows the full name where truncLegend cut it. ECharts 5.5.0 writes that
             // text into the tooltip as HTML, so the name goes through escH (a formatter's result is used as is).
@@ -917,12 +1042,12 @@ function refreshCharts(){
     if(shown('throughputChart')){
     var tpSeries=[];
     S.knownSamplers.forEach((name,idx)=>{if(!S.samplerVisibility[name])return;var data=wSlice(S.samplers[name]?.throughput);tpSeries.push({name:name,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:S.lineThickness},data:downsample(times,data,'throughput',null,minuteOf(name,'throughput')),itemStyle:{color:getColor(name,idx)},yAxisIndex:0})});
-    if(S.samplerVisibility[TOTAL_NAME]&&S.knownSamplers.length){tpSeries.push({name:TOTAL_NAME,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:S.lineThickness+1,type:'dashed'},data:downsample(times,wSlice(S.overall.throughput),'throughput',null,minuteOf(null,'throughput')),itemStyle:{color:TOTAL_COLOR},yAxisIndex:0,z:10})}
-    tpSeries.push({name:'Active Threads',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:1,type:'dashed',color:'#91cc75'},data:downsample(times,wSlice(S.overall.activeThreads),'activeThreads',wSlice(S.overallSamples),minuteOf(null,'activeThreads')),itemStyle:{color:'#91cc75'},yAxisIndex:1});
+    if(S.samplerVisibility[TOTAL_NAME]&&S.knownSamplers.length){tpSeries.push({name:TOTAL_NAME,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:S.lineThickness+1,type:'dashed'},data:downsample(times,wSlice(S.overall.throughput),'throughput',null,minuteOf(null,'throughput')),itemStyle:{color:themeColor(TOTAL_COLOR,darkMode())},yAxisIndex:0,z:10})}
+    tpSeries.push({name:'Active Threads',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:1,type:'dashed',color:themeColor(THREADS_COLOR,darkMode())},data:downsample(times,wSlice(S.overall.activeThreads),'activeThreads',wSlice(S.overallSamples),minuteOf(null,'activeThreads')),itemStyle:{color:themeColor(THREADS_COLOR,darkMode())},yAxisIndex:1});
     var tpOpts=commonOpts('req/s');tpOpts.grid.right=80;tpOpts.dataZoom[1].right=80;
     tpOpts.yAxis=[{type:'value',name:'req/s',min:0,nameTextStyle:{color:getTheme().textColor,fontSize:11},axisLine:{show:false},axisLabel:{color:getTheme().textColor,fontSize:11},splitLine:{lineStyle:{color:getTheme().splitLineColor}}},{type:'value',name:'threads',min:0,nameTextStyle:{color:getTheme().textColor,fontSize:11},axisLine:{show:false},axisLabel:{color:getTheme().textColor,fontSize:11},splitLine:{show:false}}];
     tpOpts.series=tpSeries;
-    tpOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null){var v=p.seriesName==='Active Threads'?Math.round(p.value[1]):fmtN(p.value[1])+'/s';h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+v+'</span></div>'}});return h};
+    tpOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null){var v=p.seriesName==='Active Threads'?Math.round(p.value[1]):fmtRate(p.value[1]);h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+v+'</span></div>'}});return h};
     S.charts.throughputChart.setOption(tpOpts,true);
     }
 
@@ -944,11 +1069,11 @@ function refreshCharts(){
         // Keep a real 0 KB/s interval as 0 (not null) so connectNulls doesn't
         // bridge across it and paint bandwidth where there was none
         var kbData=data.map(v=>v!=null?v/1024:null);
-        bySeries.push({name:name+' (recv)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:S.lineThickness},
+        bySeries.push({name:name+' (Received)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:S.lineThickness},
             data:downsample(times,kbData,'receivedBytesPerSec',null,minuteOf(name,'receivedBytesPerSec',1/1024)),itemStyle:{color:getColor(name,idx)},stack:null});
     });
-    var byOpts=commonOpts('KB/s');byOpts.series=bySeries;
-    byOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null)h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+fmtN(p.value[1])+' KB/s</span></div>'});return h};
+    var byOpts=commonOpts('KB/sec');byOpts.series=bySeries;
+    byOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null)h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+fmtN(p.value[1])+' KB/sec</span></div>'});return h};
     S.charts.bytesChart.setOption(byOpts,true);
     }
 
@@ -967,13 +1092,13 @@ function refreshCharts(){
     }
 }
 
-function getTheme(){var dk=document.body.classList.contains('dark-mode');return{textColor:dk?'#94a3b8':'#64748b',lineColor:dk?'#374151':'#e2e8f0',splitLineColor:dk?'#1e293b':'#f1f5f9'}}
+function getTheme(){var dk=darkMode();return{cardColor:dk?'#1e293b':'#ffffff',textColor:dk?'#94a3b8':'#64748b',lineColor:dk?'#374151':'#e2e8f0',splitLineColor:dk?'#1e293b':'#f1f5f9'}}
 
 /* ===== Live / Explore Mode ===== */
 function returnToLive(){S.liveMode=true;S.userZoom=null;document.getElementById('returnLiveBtn').classList.remove('visible');updateExploreUI();refreshCharts()}
 function updateExploreUI(){
     var ind=document.getElementById('liveIndicator'),lbl=document.getElementById('liveLabel');
-    if(!S.liveMode&&S.connected&&S.testRunning){ind.classList.add('exploring');ind.classList.remove('ended','disconnected');lbl.textContent='EXPLORING';document.getElementById('returnLiveBtn').classList.add('visible')}
+    if(!S.liveMode&&S.connected&&!S.lost&&S.testRunning){ind.classList.add('exploring');ind.classList.remove('ended','disconnected');lbl.textContent='EXPLORING';document.getElementById('returnLiveBtn').classList.add('visible')}
     else{ind.classList.remove('exploring');document.getElementById('returnLiveBtn').classList.remove('visible');updateConnectionUI()}
 }
 
@@ -1000,7 +1125,7 @@ function updateCards(cum){
     setText('valThreads',cum.maxThreads||0);
     setText('valAvgRT',fmtMs(Math.trunc(cum.avgResponseTime||0)));
     setText('valP95',fmtMs(cum.p95));
-    setText('valThroughput',fmtN(cum.overallThroughput)+'/s');
+    setText('valThroughput',fmtRate(cum.overallThroughput));
     setText('valTotalErrors',fmtN(cum.totalErrors));
     setText('threadInfo',(cum.activeThreads||0)+'/'+(cum.maxThreads||0));
     // Trend indicators (compare to previous cumulative)
@@ -1041,12 +1166,34 @@ function buildFilterBar(){
     c.appendChild(buildSamplerLabel(TOTAL_NAME,-1,true));
     var sep=document.createElement('span');sep.className='sampler-total-separator';c.appendChild(sep);
     S.knownSamplers.forEach((name,idx)=>c.appendChild(buildSamplerLabel(name,idx,false)));
+    fitSamplerList();
 }
+/* The link under the list, and the list's place in the Tab order, only while the samplers need more than the three rows.
+   Counted from the rows and not by folding an open list for a moment: the page got shorter then, and Safari moved the
+   reader up. The snapshot runs this function and the next two as they are. */
+function fitSamplerList(){
+    var list=document.querySelector('.filter-sampler-list'),more=document.getElementById('samplerListMore'),all=list.classList.contains('all');
+    var rows=new Set();list.querySelectorAll('.sampler-pill').forEach(function(p){rows.add(p.offsetTop)});var over=rows.size>3;
+    more.style.display=over?'':'none';more.setAttribute('aria-expanded',all);
+    more.textContent=all?'Show fewer':'Show all ('+list.querySelectorAll('.sampler-pill:not(.total-pill)').length+')';
+    if(over&&!all)list.tabIndex=0;else list.removeAttribute('tabindex');
+}
+function toggleSamplerList(){document.querySelector('.filter-sampler-list').classList.toggle('all');fitSamplerList()}
+/* The list scrolls, and would cut off a popup inside it: the picker is placed on the window, under its dot and inside the
+   window's edges, follows the dot when the page scrolls, and closes once the dot has scrolled out of the list. */
+function placeColorPicker(){
+    var popup=document.querySelector('.color-picker-popup.open');if(!popup)return;
+    var dot=popup.parentNode.getBoundingClientRect(),list=popup.closest('.filter-sampler-list').getBoundingClientRect();
+    if(dot.bottom<=list.top||dot.top>=list.bottom){popup.classList.remove('open');return}
+    popup.style.left=Math.max(8,Math.min(dot.left-5,document.documentElement.clientWidth-popup.offsetWidth-8))+'px';popup.style.top=(dot.top+18)+'px';
+}
+window.addEventListener('resize',fitSamplerList);
+window.addEventListener('scroll',placeColorPicker,true);
 function buildSamplerLabel(name,idx,isTotal){
     var pill=document.createElement('div');pill.className='sampler-pill';
     pill.setAttribute('data-sampler-name',name.toLowerCase());
     if(S.samplerVisibility[name])pill.classList.add('checked');
-    if(isTotal)pill.style.fontWeight='700';
+    if(isTotal){pill.style.fontWeight='700';pill.classList.add('total-pill')}
     var box=document.createElement('span');box.className='sampler-checkbox-box';box.textContent='\u2713';
     var dotWrap=document.createElement('span');dotWrap.style.cssText='position:relative;display:inline-block';
     var dot=document.createElement('span');dot.className='sampler-color-dot';dot.style.background=getColor(name,idx);
@@ -1064,16 +1211,16 @@ function debouncedRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout((
 var PICKER_COLORS=(function(){var all=[];for(var k in PALETTES)all=all.concat(PALETTES[k]);all=all.concat(['#000000','#333333','#666666','#999999','#CCCCCC','#FF0000','#FF4444','#FF8800','#FFCC00','#00FF00','#00CC66','#0088FF','#0000FF','#8800FF','#FF00FF']);var seen={};return all.filter(function(c){var k=c.toUpperCase();if(seen[k])return false;seen[k]=true;return true})})();
 function openColorPicker(parent,name,idx,dotEl){
     document.querySelectorAll('.color-picker-popup.open').forEach(p=>p.classList.remove('open'));
-    var existing=parent.querySelector('.color-picker-popup');if(existing){existing.classList.add('open');return}
+    var existing=parent.querySelector('.color-picker-popup');if(existing){existing.classList.add('open');placeColorPicker();return}
     var popup=document.createElement('div');popup.className='color-picker-popup open';
     PICKER_COLORS.forEach(color=>{var sw=document.createElement('div');sw.className='color-swatch';sw.style.background=color;
-        if(getColor(name,idx).toUpperCase()===color.toUpperCase())sw.classList.add('selected');
+        if((S.customColors[name]||paletteColor(idx)).toUpperCase()===color.toUpperCase())sw.classList.add('selected');
         sw.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();S.customColors[name]=color;dotEl.style.background=color;popup.classList.remove('open');saveLS();debouncedRefresh()});popup.appendChild(sw)});
     var row=document.createElement('div');row.style.cssText='grid-column:1/-1;display:flex;align-items:center;gap:6px;margin-top:4px';
     var ci=document.createElement('input');ci.type='color';ci.value=getColor(name,idx);ci.style.cssText='width:28px;height:28px;border:none;cursor:pointer;padding:0';
     ci.addEventListener('input',()=>{S.customColors[name]=ci.value;dotEl.style.background=ci.value;saveLS();debouncedRefresh()});
     row.appendChild(ci);var cl=document.createElement('span');cl.textContent='Custom...';cl.style.cssText='font-size:.75rem;color:#64748b';row.appendChild(cl);popup.appendChild(row);
-    parent.appendChild(popup);
+    parent.appendChild(popup);placeColorPicker();
     setTimeout(()=>{document.addEventListener('click',function h(e){if(!popup.contains(e.target)&&e.target!==dotEl){popup.classList.remove('open');document.removeEventListener('click',h)}})},10);
 }
 
@@ -1085,13 +1232,13 @@ function renderSamplerTable(){
     if(!document.getElementById('tab-samplers').classList.contains('active')){S.samplerTableDirty=true;return}
     S.samplerTableDirty=false;
     var tbody=document.getElementById('samplerTableBody'),stats=S.samplerStats,names=Object.keys(stats);
-    if(!names.length){tbody.innerHTML='<tr><td colspan="13" class="no-data">Waiting for data...</td></tr>';return}
+    if(!names.length){tbody.innerHTML='<tr><td colspan="14" class="no-data">Waiting for data...</td></tr>';return}
     var search=(document.getElementById('samplerSearch').value||'').toLowerCase();
     names.sort((a,b)=>{var sa=stats[a],sb=stats[b],va,vb;switch(S.sortCol){
         case'name':va=a.toLowerCase();vb=b.toLowerCase();return S.sortAsc?va.localeCompare(vb):vb.localeCompare(va);
         case'samples':va=sa.samples||0;vb=sb.samples||0;break;case'errors':va=sa.errors||0;vb=sb.errors||0;break;
         case'errorRate':va=sa.errorRate||0;vb=sb.errorRate||0;break;case'avg':va=sa.avgResponseTime||0;vb=sb.avgResponseTime||0;break;
-        case'p90':va=sa.p90||0;vb=sb.p90||0;break;case'p95':va=sa.p95||0;vb=sb.p95||0;break;case'p99':va=sa.p99||0;vb=sb.p99||0;break;
+        case'p50':va=sa.p50||0;vb=sb.p50||0;break;case'p90':va=sa.p90||0;vb=sb.p90||0;break;case'p95':va=sa.p95||0;vb=sb.p95||0;break;case'p99':va=sa.p99||0;vb=sb.p99||0;break;
         case'min':va=sa.minResponseTime||0;vb=sb.minResponseTime||0;break;case'max':va=sa.maxResponseTime||0;vb=sb.maxResponseTime||0;break;
         case'throughput':va=sa.throughput||0;vb=sb.throughput||0;break;
         case'receivedKBs':va=sa.receivedKBs||0;vb=sb.receivedKBs||0;break;
@@ -1102,28 +1249,28 @@ function renderSamplerTable(){
     // per-sampler percentiles is not a percentile
     var c=S.cumulative||{};
     var tS=c.totalSamples||0,tE=c.totalErrors||0,tER=c.overallErrorRate||0,tAvg=c.avgResponseTime||0,
-        aP90=c.p90||0,aP95=c.p95||0,aP99=c.p99||0,tMin=c.minResponseTime||0,tMax=c.maxResponseTime||0,
+        aP50=c.p50||0,aP90=c.p90||0,aP95=c.p95||0,aP99=c.p99||0,tMin=c.minResponseTime||0,tMax=c.maxResponseTime||0,
         tTP=c.overallThroughput||0,tRKB=c.receivedKBs||0,tSKB=c.sentKBs||0;
     var hc=S.hiddenCols,hs=function(k){return hc[k]?' style="display:none"':''};
     var html='<tr class="total-sampler-row"><td><div class="sampler-name-cell"><span class="sampler-name-text" style="font-weight:700">\u03A3 Total</span></div></td>'+
         '<td'+hs('samples')+'>'+fmtN(tS)+'</td><td'+hs('errors')+'>'+fmtN(tE)+'</td><td'+hs('errorRate')+' class="'+(tER>0?'cell-error':'')+'">'+fmtPct(tER)+'</td>'+
-        '<td'+hs('avg')+'>'+fmtCellMs(tAvg)+'</td><td'+hs('p90')+'>'+fmtCellMs(aP90)+'</td><td'+hs('p95')+'>'+fmtCellMs(aP95)+'</td><td'+hs('p99')+'>'+fmtCellMs(aP99)+'</td>'+
-        '<td'+hs('min')+'>'+fmtCellMs(tMin)+'</td><td'+hs('max')+'>'+fmtCellMs(tMax)+'</td><td'+hs('throughput')+'>'+fmtN(tTP)+'/s</td>'+
+        '<td'+hs('avg')+'>'+fmtCellMs(tAvg)+'</td><td'+hs('p50')+'>'+fmtCellMs(aP50)+'</td><td'+hs('p90')+'>'+fmtCellMs(aP90)+'</td><td'+hs('p95')+'>'+fmtCellMs(aP95)+'</td><td'+hs('p99')+'>'+fmtCellMs(aP99)+'</td>'+
+        '<td'+hs('min')+'>'+fmtCellMs(tMin)+'</td><td'+hs('max')+'>'+fmtCellMs(tMax)+'</td><td'+hs('throughput')+'>'+fmtRate(tTP)+'</td>'+
         '<td'+hs('receivedKBs')+'>'+fmtKB(tRKB)+'</td><td'+hs('sentKBs')+'>'+fmtKB(tSKB)+'</td></tr>';
     names.forEach(name=>{
         if(search&&!name.toLowerCase().includes(search))return;
-        var s=stats[name],sla=S.slaStatus[name]||{},slaCls=getSlaClass(sla),slaLbl=getSlaLabel(sla),er=s.errorRate||0;
+        var s=stats[name],sla=getSlaLabel(S.slaStatus[name]),er=s.errorRate||0;
         var isChild=!!S.hierarchy[name],indent=isChild?'padding-left:24px':'';
         if(isChild&&!S.showChildren)return;
         // The handler reads the name back from the row. Written into the handler as a JS string
         // it escaped the quote and not the backslash, so a name holding \') ran the rest of
         // itself as script, and one holding \t or ending in \ never opened its row.
-        html+='<tr class="expandable" data-sampler="'+escH(name)+'" onclick="toggleSamplerDetail(this.dataset.sampler)">'+'<td><div class="sampler-name-cell" style="'+indent+'"><span class="sla-badge-mini sla-badge-'+slaCls+'">'+slaLbl+'</span>'+
+        html+='<tr class="expandable" data-sampler="'+escH(name)+'" onclick="toggleSamplerDetail(this.dataset.sampler)">'+'<td><div class="sampler-name-cell" style="'+indent+'">'+(sla?'<span class="sla-badge-mini sla-badge-'+sla.toLowerCase()+'">'+sla+'</span>':'')+
             '<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+getColor(name,S.knownSamplers.indexOf(name))+';margin-right:4px;flex-shrink:0"></span>'+
             '<span class="sampler-name-text" title="'+escH(name)+(isChild?' (child of '+escH(S.hierarchy[name])+')':'')+'">'+escH(name)+'</span></div></td>'+
             '<td'+hs('samples')+'>'+fmtN(s.samples||0)+'</td><td'+hs('errors')+'>'+fmtN(s.errors||0)+'</td><td'+hs('errorRate')+' class="'+(er>0?'cell-error':'')+'">'+fmtPct(er)+'</td>'+
-            '<td'+hs('avg')+'>'+fmtCellMs(s.avgResponseTime)+'</td><td'+hs('p90')+'>'+fmtCellMs(s.p90)+'</td><td'+hs('p95')+'>'+fmtCellMs(s.p95)+'</td><td'+hs('p99')+'>'+fmtCellMs(s.p99)+'</td>'+
-            '<td'+hs('min')+'>'+fmtCellMs(s.minResponseTime)+'</td><td'+hs('max')+'>'+fmtCellMs(s.maxResponseTime)+'</td><td'+hs('throughput')+'>'+fmtN(s.throughput)+'/s</td>'+
+            '<td'+hs('avg')+'>'+fmtCellMs(s.avgResponseTime)+'</td><td'+hs('p50')+'>'+fmtCellMs(s.p50)+'</td><td'+hs('p90')+'>'+fmtCellMs(s.p90)+'</td><td'+hs('p95')+'>'+fmtCellMs(s.p95)+'</td><td'+hs('p99')+'>'+fmtCellMs(s.p99)+'</td>'+
+            '<td'+hs('min')+'>'+fmtCellMs(s.minResponseTime)+'</td><td'+hs('max')+'>'+fmtCellMs(s.maxResponseTime)+'</td><td'+hs('throughput')+'>'+fmtRate(s.throughput)+'</td>'+
             '<td'+hs('receivedKBs')+'>'+fmtKB(s.receivedKBs)+'</td><td'+hs('sentKBs')+'>'+fmtKB(s.sentKBs)+'</td></tr>';
     });
     tbody.innerHTML=html;
@@ -1137,8 +1284,8 @@ function renderSamplerTable(){
         var row=document.querySelector('tr[data-sampler="'+CSS.escape(name)+'"]');if(row)attachDetailRow(name,row);
     });
 }
-function getSlaClass(s){if(!s||!Object.keys(s).length)return'pass';if(Object.values(s).includes('FAIL'))return'fail';if(Object.values(s).includes('WARN'))return'warn';return'pass'}
-function getSlaLabel(s){if(!s||!Object.keys(s).length)return'OK';if(Object.values(s).includes('FAIL'))return'FAIL';if(Object.values(s).includes('WARN'))return'WARN';return'PASS'}
+// A sampler has a status only when an SLA is set. Without one nothing was judged, so the row says nothing.
+function getSlaLabel(s){if(!s||!Object.keys(s).length)return'';if(Object.values(s).includes('FAIL'))return'FAIL';if(Object.values(s).includes('WARN'))return'WARN';return'PASS'}
 function doSort(col){if(S.sortCol===col)S.sortAsc=!S.sortAsc;else{S.sortCol=col;S.sortAsc=true}renderSamplerTable()}
 function toggleSamplerDetail(name){
     if(S.expandedSamplers.has(name)){collapseSamplerDetail(name);return}
@@ -1203,7 +1350,7 @@ function initDetailCharts(name){
     var w=S.samplerSamples[name]||[];
     var el1=document.getElementById('detail-rt-'+h);if(el1){initMini(el1,'detail-rt-'+h,{...baseOpts,yAxis:{type:'value',min:0,minInterval:1,axisLabel:{color:theme.textColor,fontSize:9,formatter:fmtMsAxis},splitLine:{lineStyle:{color:theme.splitLineColor}}},series:[{type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},data:downsample(times,S.samplers[name]?.[S.selectedMetric]||[],S.selectedMetric,w,minuteOf(name,S.selectedMetric)),itemStyle:{color:col}}]})}
     // TP
-    var el2=document.getElementById('detail-tp-'+h);if(el2){initMini(el2,'detail-tp-'+h,{...baseOpts,yAxis:{type:'value',min:0,axisLabel:{color:theme.textColor,fontSize:9},splitLine:{lineStyle:{color:theme.splitLineColor}}},series:[{type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},data:downsample(times,S.samplers[name]?.throughput||[],'throughput',null,minuteOf(name,'throughput')),itemStyle:{color:col}}]})}
+    var el2=document.getElementById('detail-tp-'+h);if(el2){initMini(el2,'detail-tp-'+h,{...baseOpts,yAxis:{type:'value',min:0,axisLabel:{color:theme.textColor,fontSize:9},splitLine:{lineStyle:{color:theme.splitLineColor}}},series:[{type:'line',tooltip:{valueFormatter:tipRate},symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},data:downsample(times,S.samplers[name]?.throughput||[],'throughput',null,minuteOf(name,'throughput')),itemStyle:{color:col}}]})}
     // ER
     var el3=document.getElementById('detail-er-'+h);if(el3){initMini(el3,'detail-er-'+h,{...baseOpts,yAxis:{type:'value',min:0,axisLabel:{color:theme.textColor,fontSize:9},splitLine:{lineStyle:{color:theme.splitLineColor}}},series:[{type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},areaStyle:{opacity:.15},data:downsample(times,S.samplers[name]?.errorRate||[],'errorRate',w,minuteOf(name,'errorRate')),itemStyle:{color:col}}]})}
 }
@@ -1256,7 +1403,7 @@ function notifySLA(){
 }
 
 /* ===== Controls ===== */
-function toggleDarkMode(){var dk=document.body.classList.toggle('dark-mode');localStorage.setItem('ld_darkMode',dk);document.getElementById('darkModeIcon').textContent=dk?'\u2600':'\u263E';initCharts();refreshChartsForce();refreshErrorCharts();reinitDetailCharts()}
+function toggleDarkMode(){var dk=document.body.classList.toggle('dark-mode');localStorage.setItem('ld_darkMode',dk);document.getElementById('darkModeIcon').textContent=dk?'\u2600':'\u263E';buildFilterBar();renderSamplerTable();initCharts();refreshChartsForce();refreshErrorCharts();reinitDetailCharts()}
 function toggleColorblind(){var cb=document.body.classList.toggle('cb-mode');localStorage.setItem('ld_cbMode',cb);initCharts();refreshChartsForce();refreshErrorCharts();reinitDetailCharts()}
 function toggleTimeDisplay(){S.timeDisplay=S.timeDisplay==='clock'?'elapsed':'clock';localStorage.setItem('ld_timeDisplay',S.timeDisplay);document.getElementById('timeDisplayBtn').innerHTML=S.timeDisplay==='clock'?'&#128339; Clock':'&#9201; Elapsed';refreshChartsForce()}
 function togglePause(){
@@ -1264,7 +1411,9 @@ function togglePause(){
     if(S.paused){
         btn.textContent='Resume Updates';btn.classList.add('paused-active');
     }else{
-        // Replay buffered buckets
+        // Replay what came meanwhile: a catch-up of the same run, then the buffered buckets
+        var held=S.heldCatchup,later=S.pauseBuffer;
+        if(held){S.renewed=true;handleCatchup(held);S.pauseBuffer=later}
         S.pauseBuffer.forEach(b=>handleBucket(b));S.pauseBuffer=[];
         btn.textContent='Pause Updates';btn.classList.remove('paused-active');
     }
@@ -1277,26 +1426,34 @@ function stopFetch(path,btnId,onOk){fetch(path,{method:'POST',headers:{'X-Stop-T
    the stopRequested latch, updateTestStatusUI would re-enable the button 2s
    after the click and erase the only "your stop registered" feedback. */
 function stopTest(){if(!confirm('Stop the test gracefully? Currently running samplers will finish.'))return;stopFetch('/api/stop','btnStop',()=>{S.stopRequested=true;updateTestStatusUI()})}
-function stopTestNow(){if(!confirm('Shutdown JMeter immediately? This will kill the process.'))return;stopFetch('/api/stop-now','btnStopNow')}
+function stopTestNow(){if(!confirm('Shutdown JMeter immediately? This will kill the process.'))return;stopFetch('/api/stop-now','btnStopNow',()=>{S.shutdownRequested=true})}
 function selectAllSamplers(on){S.knownSamplers.forEach(n=>S.samplerVisibility[n]=on);S.samplerVisibility[TOTAL_NAME]=on;buildFilterBar();debouncedRefresh()}
 
 /* ===== UI ===== */
 function updateConnectionUI(){
     var ind=document.getElementById('liveIndicator'),lbl=document.getElementById('liveLabel');
-    if(!S.liveMode&&S.connected&&S.testRunning){updateExploreUI();return}
-    if(S.connected){ind.classList.remove('disconnected','ended','exploring');if(S.testRunning){lbl.textContent='LIVE'}else{ind.classList.add('ended');lbl.textContent='ENDED'}}
-    else{ind.classList.add('disconnected');ind.classList.remove('ended','exploring');lbl.textContent='DISCONNECTED'}
+    if(!S.liveMode&&S.connected&&!S.lost&&S.testRunning){updateExploreUI();return}
+    if(S.connected&&!S.lost){ind.classList.remove('disconnected','ended','exploring');if(S.testRunning){lbl.textContent='LIVE'}else{ind.classList.add('ended');lbl.textContent='ENDED'}}
+    else{ind.classList.add('disconnected');ind.classList.remove('ended','exploring');lbl.textContent=S.serverClosed?'CLOSED':'DISCONNECTED'}
 }
-function updateTestStatusUI(){
-    var st=document.getElementById('testStatus'),btn=document.getElementById('btnStop');
-    if(S.testRunning&&S.stopRequested){st.textContent='Stopping';st.style.color='var(--color-warning)';btn.disabled=true}
-    else if(S.testRunning){st.textContent='Running';st.style.color='var(--color-success)';btn.disabled=false}
-    else{st.textContent='Ended';st.style.color='var(--color-warning)';btn.disabled=true}
-    updateConnectionUI();
+/* The state of the run as far as this page knows it, in one word for the header, the exported
+   snapshot and the copied summary. An ended run stays Ended when JMeter goes. */
+function runState(){return !S.heardAt?'Connecting...':!S.testRunning?'Ended':S.lost?'Connection lost':S.stopRequested?'Stopping':'Running'}
+var STATE_COLOR={'Running':'--color-success','Connection lost':'--badge-fail-text'};
+function fmtAgo(ms){var s=Math.max(0,Math.floor(ms/1e3)),n=s<60?s:s<3600?Math.floor(s/60):Math.floor(s/3600);return n+' '+(s<60?'second':s<3600?'minute':'hour')+(n===1?'':'s')+' ago'}
+function renderTestStatus(){
+    var st=document.getElementById('testStatus'),state=runState();
+    setText('testStatus',state==='Connection lost'?state+', last update '+fmtClock(S.heardAt)+', '+fmtAgo(silentFor()):state);
+    st.style.color='var('+(STATE_COLOR[state]||'--color-warning')+')';
+    // Neither button reaches a JMeter the page cannot reach. A press stays pressed until a
+    // catch-up says otherwise.
+    document.getElementById('btnStop').disabled=state!=='Running';
+    document.getElementById('btnStopNow').disabled=S.lost||S.shutdownRequested;
 }
-/* Running: wall clock since start. Ended: start to the server's end time, so a tab opened
-   after the run (no live update will ever come) and a tab that watched it end agree. */
-function renderElapsed(){if(!S.testStartTime)return;var el=document.getElementById('elapsed');if(S.testRunning)el.textContent=fmtDur(Date.now()-S.testStartTime);else if(S.testEndTime>S.testStartTime)el.textContent=fmtDur(S.testEndTime-S.testStartTime)}
+function updateTestStatusUI(){renderTestStatus();updateConnectionUI()}
+/* Running: start to now, or to the last sign of life. Ended: start to the server's end time, so a tab
+   opened after the run (no live update will ever come) and a tab that watched it end agree. */
+function renderElapsed(){if(!S.testStartTime)return;var el=document.getElementById('elapsed');if(S.testRunning)el.textContent=fmtDur(knownUntil()-S.testStartTime);else if(S.testEndTime>S.testStartTime)el.textContent=fmtDur(S.testEndTime-S.testStartTime)}
 function startElapsedTimer(){if(S.elapsedInterval)clearInterval(S.elapsedInterval);renderElapsed();S.elapsedInterval=setInterval(renderElapsed,1000)}
 function stopElapsedTimer(){if(S.elapsedInterval){clearInterval(S.elapsedInterval);S.elapsedInterval=null}}
 
@@ -1320,17 +1477,20 @@ function loadLS(){try{var p=localStorage.getItem('ld_palette');if(p&&PALETTES[p]
 /* ===== Error Breakdown Charts ===== */
 function refreshErrorCharts(){
     var es=S.errorSummary;if(!es)return;
-    // Pie: errors by code
+    // Pie: errors by type, named as in the Errors table of JMeter's HTML report (ErrorTypes.java): a code and
+    // its message, or the text of the check that failed, which can be a whole sentence. So the legend and the
+    // labels shorten a name, and the tooltip, wrapped, shows it whole. It is a function because ECharts puts a
+    // name into a text template with String.replace, which reads "$&" and the like in it as commands.
     if(S.charts.errorPieChart){
         var byCode=es.byCode||{},pieData=[];for(var k in byCode)pieData.push({name:k,value:byCode[k]});
-        S.charts.errorPieChart.setOption({animation:false,tooltip:{trigger:'item',formatter:'{b}: {c} ({d}%)'},legend:{bottom:5,type:'scroll',textStyle:{color:getTheme().textColor,fontSize:10}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11},emphasis:{itemStyle:{shadowBlur:10}}}]},true);
+        S.charts.errorPieChart.setOption({animation:false,color:sliceColors(),tooltip:{trigger:'item',confine:true,formatter:p=>escH(p.name)+': '+p.value+' ('+p.percent+'%)',extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:getTheme().textColor,fontSize:10},formatter:errLabel,tooltip:{show:true,formatter:p=>escH(p.name)}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:p=>errLabel(p.name)},emphasis:{itemStyle:{shadowBlur:10}}}]},true);
     }
     // Bar: errors by sampler
     if(S.charts.errorBarChart){
         var bySampler=es.bySampler||{},names=[],vals=[];
         var sorted=Object.entries(bySampler).sort((a,b)=>b[1]-a[1]).slice(0,15);
         sorted.forEach(e=>{names.push(e[0]);vals.push(e[1])});
-        var barColors=names.map(n=>{var idx=S.knownSamplers.indexOf(n);return getColor(n,idx>=0?idx:0)});
+        var barColors=names.map(n=>{var idx=S.knownSamplers.indexOf(n);return getColor(n,idx)});
         S.charts.errorBarChart.setOption({animation:false,tooltip:{trigger:'axis'},grid:{left:20,right:20,top:10,bottom:80},xAxis:{type:'category',data:names,axisLabel:{color:getTheme().textColor,fontSize:9,rotate:35,formatter:n=>n.length>25?n.substring(0,22)+'...':n}},yAxis:{type:'value',axisLabel:{color:getTheme().textColor,fontSize:10}},series:[{type:'bar',data:vals.map((v,i)=>({value:v,itemStyle:{color:barColors[i]}}))}]},true);
     }
 }
@@ -1357,7 +1517,7 @@ function saveChartOrder(){var container=document.getElementById('timelineContent
 function restoreChartOrder(){try{var order=JSON.parse(localStorage.getItem('ld_chartOrder'));if(!order)return;var container=document.getElementById('timelineContent');if(!container)return;order.forEach(id=>{var el=container.querySelector('[data-chart-id="'+id+'"]');if(el)container.appendChild(el)})}catch(e){}}
 
 /* ===== Column Visibility ===== */
-var COL_DEFS=[{key:'samples',label:'Samples'},{key:'errors',label:'Errors'},{key:'errorRate',label:'Error %'},{key:'avg',label:'Mean'},{key:'p90',label:'P90'},{key:'p95',label:'P95'},{key:'p99',label:'P99'},{key:'min',label:'Min'},{key:'max',label:'Max'},{key:'throughput',label:'Throughput'},{key:'receivedKBs',label:'Recv KB/s'},{key:'sentKBs',label:'Sent KB/s'}];
+var COL_DEFS=[{key:'samples',label:'# Samples'},{key:'errors',label:'Errors'},{key:'errorRate',label:'Error %'},{key:'avg',label:'Average'},{key:'p50',label:'Median'},{key:'p90',label:'90% Line'},{key:'p95',label:'95% Line'},{key:'p99',label:'99% Line'},{key:'min',label:'Min'},{key:'max',label:'Max'},{key:'throughput',label:'Throughput'},{key:'receivedKBs',label:'Received KB/sec'},{key:'sentKBs',label:'Sent KB/sec'}];
 function toggleColMenu(){var m=document.getElementById('colMenu');if(m.style.display==='none'){m.style.display='block';m.innerHTML='';COL_DEFS.forEach(c=>{var lbl=document.createElement('label');lbl.style.cssText='display:flex;align-items:center;gap:6px;font-size:.75rem;padding:2px 0;cursor:pointer';var cb=document.createElement('input');cb.type='checkbox';cb.checked=!S.hiddenCols[c.key];cb.addEventListener('change',()=>{if(cb.checked)delete S.hiddenCols[c.key];else S.hiddenCols[c.key]=true;localStorage.setItem('ld_hiddenCols',JSON.stringify(S.hiddenCols));applyColVisibility();renderSamplerTable()});lbl.appendChild(cb);lbl.appendChild(document.createTextNode(c.label));m.appendChild(lbl)});setTimeout(()=>{document.addEventListener('click',function h(e){if(!m.contains(e.target)&&!e.target.textContent.includes('Columns')){m.style.display='none';document.removeEventListener('click',h)}})},10)}else m.style.display='none'}
 function applyColVisibility(){var ths=document.querySelectorAll('#samplerTable thead th');ths.forEach((th,i)=>{if(i===0)return;var key=COL_DEFS[i-1]?.key;if(key)th.style.display=S.hiddenCols[key]?'none':''})}
 
@@ -1384,6 +1544,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     initDragDrop();
     connectSSE();
+    setInterval(checkLine,1000);
     loadEchartsSource();
 });
 
@@ -1391,7 +1552,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 /* The button is passed in: window.event is gone by the time the write resolves. Reading
    it threw into .catch, whose plain-text fallback overwrote the table just written. */
 function copySummary(b){
-    var vals=[['Total Samples',document.getElementById('valSamples').textContent],['Error Rate',document.getElementById('valErrorRate').textContent],['Duration',document.getElementById('valDuration').textContent],['Max Threads',document.getElementById('valThreads').textContent],['Avg Response Time',document.getElementById('valAvgRT').textContent],['P95',document.getElementById('valP95').textContent],['Throughput',document.getElementById('valThroughput').textContent],['Total Errors',document.getElementById('valTotalErrors').textContent]];
+    var vals=[['Status when saved',runState()],['Total Samples',document.getElementById('valSamples').textContent],['Error Rate',document.getElementById('valErrorRate').textContent],['Duration',document.getElementById('valDuration').textContent],['Max Threads',document.getElementById('valThreads').textContent],['Average Response Time',document.getElementById('valAvgRT').textContent],['P95',document.getElementById('valP95').textContent],['Throughput',document.getElementById('valThroughput').textContent],['Total Errors',document.getElementById('valTotalErrors').textContent]];
     var html='<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-family:sans-serif;font-size:13px"><caption style="font-weight:bold;font-size:15px;margin-bottom:8px">'+escH(S.testName)+' \u2014 Live Dashboard Summary</caption><tbody>';
     vals.forEach(r=>{html+='<tr><td style="font-weight:600;background:#f0f4ff">'+r[0]+'</td><td>'+escH(r[1])+'</td></tr>'});
     html+='</tbody></table>';
@@ -1403,10 +1564,10 @@ function copySummary(b){
 function exportTableCSV(type){
     var rows=[],ts=new Date().toISOString().replace(/[:.]/g,'-').substring(0,19);
     if(type==='sampler'){
-        rows.push(['Sampler','Samples','Errors','Error %','Mean (ms)','P90 (ms)','P95 (ms)','P99 (ms)','Min (ms)','Max (ms)','Throughput','Recv KB/s','Sent KB/s']);
-        Object.keys(S.samplerStats).sort().forEach(n=>{var s=S.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),(s.throughput||0).toFixed(1),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])});
+        rows.push(['Sampler','# Samples','Errors','Error %','Average (ms)','Median (ms)','90% Line (ms)','95% Line (ms)','99% Line (ms)','Min (ms)','Max (ms)','Throughput','Received KB/sec','Sent KB/sec']);
+        Object.keys(S.samplerStats).sort().forEach(n=>{var s=S.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0),Math.round(s.p50||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),fmtRateCSV(s.throughput),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])});
     }else{
-        rows.push(['Time','Sampler','Code','Message','URL']);
+        rows.push(['Time','Sampler','Response Code','Response Message','URL']);
         S.recentErrors.forEach(e=>{rows.push([new Date(e.timestamp).toISOString(),e.sampler||'',e.responseCode||'',e.responseMessage||'',e.requestUrl||''])});
     }
     var csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
@@ -1447,8 +1608,8 @@ async function exportSnapshot(){
 
     // Gather current state — include all data for full offline report
     var snap={
-        testName:S.testName,testStartTime:S.testStartTime,
-        elapsed:S.lastElapsed||Date.now()-S.testStartTime,
+        testName:S.testName,testStartTime:S.testStartTime,status:runState(),
+        elapsed:S.lastElapsed||knownUntil()-S.testStartTime,
         palette:S.currentPalette,lineThickness:S.lineThickness,metric:S.selectedMetric,
         knownSamplers:S.knownSamplers,samplerVisibility:{...S.samplerVisibility},
         timestamps:[...S.timestamps],overall:{},samplers:{},
@@ -1481,11 +1642,10 @@ async function exportSnapshot(){
     var samplerChecks='';
     snap.knownSamplers.forEach((n,i)=>{
         var isChecked=snap.samplerVisibility[n];
-        var pal=PALETTES[snap.palette]||PALETTES['default'];var col=snap.customColors[n]||pal[i%pal.length];
         var eName=escH(n).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
         samplerChecks+='<div class="sampler-pill'+(isChecked?' checked':'')+'" data-sampler-name="'+escH(n.toLowerCase())+'" onclick="togglePill(this,\''+eName+'\')">'
             +'<span class="sampler-checkbox-box">\u2713</span>'
-            +'<span style="position:relative;display:inline-block"><span class="sampler-color-dot" style="background:'+col+'" onclick="event.stopPropagation();openCP(this.parentNode,\''+eName+'\','+i+',this)"></span></span>'
+            +'<span style="position:relative;display:inline-block"><span class="sampler-color-dot" style="background:'+getColor(n,i)+'" onclick="event.stopPropagation();openCP(this.parentNode,\''+eName+'\','+i+',this)"></span></span>'
             +'<span class="sampler-name" title="'+escH(n)+'">'+escH(n.length>25?n.substring(0,22)+'...':n)+'</span>'
             +'</div>';
     });
@@ -1498,7 +1658,7 @@ ${echartsTag}
 </head><body class="${bodyClass.trim()}">
 <header class="report-header"><div class="header-content"><div>
 <h1>${escH(snap.testName)}</h1>
-<p class="report-subtitle">Snapshot: ${new Date().toLocaleString()} | Duration: ${fmtDur(snap.elapsed)} | Samples: ${fmtN(snap.cumulative&&snap.cumulative.totalSamples!=null?snap.cumulative.totalSamples:0)}</p>
+<p class="report-subtitle">Snapshot: ${new Date().toLocaleString()} | Status when saved: ${snap.status} | Duration: ${fmtDur(snap.elapsed)} | Samples: ${fmtN(snap.cumulative&&snap.cumulative.totalSamples!=null?snap.cumulative.totalSamples:0)}</p>
 </div><div class="header-right">
 ${slaBadge}${apdexBadge}
 <button class="dark-mode-toggle" onclick="toggleCb()" title="Toggle colorblind mode"><span id="cbIcon">&#128065;</span></button>
@@ -1527,7 +1687,7 @@ ${slaBadge}${apdexBadge}
 </div>
 <label class="filter-label">Metric:</label>
 <div class="filter-btn-group" id="metricToggle">
-<button class="filter-toggle-btn${snap.metric==='avgResponseTime'?' active':''}" onclick="setMetric('avgResponseTime')">Mean</button>
+<button class="filter-toggle-btn${snap.metric==='avgResponseTime'?' active':''}" onclick="setMetric('avgResponseTime')">Average</button>
 <button class="filter-toggle-btn${snap.metric==='p50'?' active':''}" onclick="setMetric('p50')">P50</button>
 <button class="filter-toggle-btn${snap.metric==='p90'?' active':''}" onclick="setMetric('p90')">P90</button>
 <button class="filter-toggle-btn${snap.metric==='p95'?' active':''}" onclick="setMetric('p95')">P95</button>
@@ -1540,7 +1700,8 @@ ${slaBadge}${apdexBadge}
 <label class="filter-label">Samplers:</label>
 <button class="filter-link-btn" onclick="selAll(true)">All</button>
 <button class="filter-link-btn" onclick="selAll(false)">None</button>
-<div class="filter-sampler-list" id="samplerFilters">${samplerChecks}</div>
+<div class="filter-sampler-list" id="samplerFilters" role="group" aria-label="Samplers">${samplerChecks}</div>
+<button class="filter-link-btn" id="samplerListMore" onclick="toggleSamplerList()" style="display:none"></button>
 </div>
 </div>
 <div class="tab-pane active" id="tab-summary"><div class="content">
@@ -1559,31 +1720,43 @@ ${slaBadge}${apdexBadge}
 <button class="footer-btn" onclick="exportCSV('sampler')" style="font-size:.75rem;padding:4px 12px">Export CSV</button>
 <button class="footer-btn" onclick="copySummary()" style="font-size:.75rem;padding:4px 12px">Copy Summary</button></div>
 <div style="overflow-x:auto"><table class="stats-table" id="samplerTable"><thead><tr>
-<th onclick="doSort('name')">Sampler</th><th onclick="doSort('samples')">Samples</th><th onclick="doSort('errors')">Errors</th><th onclick="doSort('errorRate')">Error %</th><th onclick="doSort('avg')">Mean (ms)</th><th onclick="doSort('p90')">P90 (ms)</th><th onclick="doSort('p95')">P95 (ms)</th><th onclick="doSort('p99')">P99 (ms)</th><th onclick="doSort('min')">Min (ms)</th><th onclick="doSort('max')">Max (ms)</th><th onclick="doSort('throughput')">Throughput</th><th onclick="doSort('receivedKBs')">Recv KB/s</th><th onclick="doSort('sentKBs')">Sent KB/s</th>
+<th onclick="doSort('name')">Sampler</th><th onclick="doSort('samples')"># Samples</th><th onclick="doSort('errors')">Errors</th><th onclick="doSort('errorRate')">Error %</th><th onclick="doSort('avg')">Average (ms)</th><th onclick="doSort('p50')">Median (ms)</th><th onclick="doSort('p90')">90% Line (ms)</th><th onclick="doSort('p95')">95% Line (ms)</th><th onclick="doSort('p99')">99% Line (ms)</th><th onclick="doSort('min')">Min (ms)</th><th onclick="doSort('max')">Max (ms)</th><th onclick="doSort('throughput')">Throughput</th><th onclick="doSort('receivedKBs')">Received KB/sec</th><th onclick="doSort('sentKBs')">Sent KB/sec</th>
 </tr></thead><tbody id="samplerTableBody"></tbody></table></div></div></div></div>
 <div class="tab-pane" id="tab-errors"><div class="content">
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
 <div class="chart-section"><div class="chart-section-header"><h2>Errors by Response Code</h2></div><div class="chart-container" id="errorPieChart" style="height:280px"></div></div>
 <div class="chart-section"><div class="chart-section-header"><h2>Errors by Sampler</h2></div><div class="chart-container" id="errorBarChart" style="height:280px"></div></div>
 </div>
-<div class="table-section"><div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2>Recent Errors</h2>
+<div class="table-section"><div class="help-line" style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2>Recent Errors</h2><span class="help-tip"><button type="button" aria-label="About this table" aria-describedby="recentErrorsHelp" onclick="this.focus()" onkeydown="if(event.key==='Escape')this.blur()">&#9432;</button><span role="tooltip" id="recentErrorsHelp">The table shows up to 100 results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors.</span></span>
 <button class="footer-btn" onclick="exportCSV('error')" style="font-size:.75rem;padding:4px 12px">Export CSV</button></div>
-<div style="overflow-x:auto"><table class="stats-table"><thead><tr><th>Time</th><th>Sampler</th><th>Code</th><th>Message</th><th>URL</th></tr></thead><tbody id="errorTableBody"></tbody></table></div></div></div></div>
+<div style="overflow-x:auto"><table class="stats-table"><thead><tr><th>Time</th><th>Sampler</th><th>Response Code</th><th>Response Message</th><th>URL</th></tr></thead><tbody id="errorTableBody"></tbody></table></div></div></div></div>
 <script>
 var D=${jsonForScript(snap)};
 var PALETTES=${JSON.stringify(PALETTES)};
 var COLORS=PALETTES[D.palette]||PALETTES['default'];
-var TOTAL_COLOR='#333333';
+var TOTAL_COLOR='${TOTAL_COLOR}',THREADS_COLOR='${THREADS_COLOR}';
+var LIGHT_SHADES=${JSON.stringify(LIGHT_SHADES)},DARK_SHADES=${JSON.stringify(DARK_SHADES)};
 var sortCol='name',sortAsc=true;
 
 /* ===== Utilities ===== */
-function gc(n,i){if(D.customColors[n])return D.customColors[n];return COLORS[i%COLORS.length]}
-function gT(){var dk=document.body.classList.contains('dark-mode');return{text:dk?'#94a3b8':'#64748b',line:dk?'#374151':'#e2e8f0',split:dk?'#1e293b':'#f1f5f9'}}
+function gc(n,i){return D.customColors[n]||themeColor(COLORS[Math.max(0,i)%COLORS.length],darkMode())}
+function gT(){var dk=darkMode();return{card:dk?'#1e293b':'#ffffff',text:dk?'#94a3b8':'#64748b',line:dk?'#374151':'#e2e8f0',split:dk?'#1e293b':'#f1f5f9'}}
 var NF_INT=new Intl.NumberFormat('en-US'),NF_1DP=new Intl.NumberFormat('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
 function fN(n){if(n==null||isNaN(n))return'0';return Number.isInteger(n)?NF_INT.format(n):NF_1DP.format(n)}
 var NF_2DP=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 function fCellMs(n){return NF_INT.format(Math.trunc(n||0))}
 function fKB(n){return NF_2DP.format(n||0)}
+/* the page's own functions, not copies of them */
+${fmtDec}
+${darkMode}
+${themeColor}
+${sliceColors}
+${fitSamplerList}
+${toggleSamplerList}
+${placeColorPicker}
+${fmtRate}
+${fmtRateCSV}
+${tipRate}
 function fMs(n){if(n==null||isNaN(n))return'0 ms';if(n>=60000)return(n/60000).toFixed(1)+' min';if(n>=1e3)return(n/1e3).toFixed(1)+' s';return Math.round(n)+' ms'}
 function fMsAxis(v){if(v>=1e3)return(v/1e3).toFixed(1)+'s';return v+'ms'}
 function fPct(n){if(n==null||isNaN(n))return'0%';return n.toFixed(2)+'%'}
@@ -1591,6 +1764,7 @@ function fT(ts){if(D.timeDisplay==='elapsed'&&D.testStartTime){var ms=ts-D.testS
 function fDur(ms){var s=Math.floor(ms/1e3),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')}
 function eH(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML.replace(/"/g,'&quot;')}
 function tL(n){return n.length>30?n.substring(0,27)+'...':n}
+${errLabel}
 function visNames(){return D.knownSamplers.filter(function(n){return D.samplerVisibility[n]})}
 
 /* ===== Tabs ===== */
@@ -1608,7 +1782,7 @@ window.addEventListener('resize',function(){document.querySelectorAll('.chart-co
 function commonOpts(yName){
 var th=gT();
 return{animation:false,grid:{left:65,right:30,top:45,bottom:80},
-toolbox:{show:true,right:8,top:0,feature:{saveAsImage:{type:'png',title:'Save PNG',pixelRatio:2}},iconStyle:{borderColor:th.text}},
+toolbox:{show:true,right:8,top:0,feature:{saveAsImage:{type:'png',title:'Save PNG',pixelRatio:2,backgroundColor:th.card}},iconStyle:{borderColor:th.text}},
 tooltip:{trigger:'axis',backgroundColor:'rgba(0,0,0,.85)',borderWidth:0,textStyle:{color:'#fff',fontSize:11},confine:true},
 legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10},formatter:tL,tooltip:{show:true,formatter:function(p){return eH(p.name)}}},
 xAxis:{type:'time',axisLine:{lineStyle:{color:th.line}},axisLabel:{color:th.text,fontSize:11,formatter:function(v){return fT(v)}},splitLine:{show:false}},
@@ -1617,14 +1791,14 @@ dataZoom:[{type:'inside',xAxisIndex:0},{type:'slider',xAxisIndex:0,bottom:38,hei
 
 function renderChart(chart,id){
 var ts=D.timestamps,metric=D.metric,names=visNames();
-var mLabels={avgResponseTime:'Mean',p50:'P50',p90:'P90',p95:'P95',p99:'P99',maxResponseTime:'Max'};
+var mLabels={avgResponseTime:'Average',p50:'P50',p90:'P90',p95:'P95',p99:'P99',maxResponseTime:'Max'};
 var th=gT();
 
 if(id==='summaryRTChart'||id==='responseTimeChart'){
 var series=[];names.forEach(function(n){var data=D.samplers[n]?.[metric]||[];series.push({name:n,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,data[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))}})});
 // Total series — exact per-bucket overall value captured from the server
 if(D.samplerVisibility['\\u03A3 Total']!==false&&names.length>1){var totalRaw=D.overall[metric]||[];
-series.push({name:'\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness+1,type:'dashed'},data:ts.map(function(t,j){return[t,totalRaw[j]]}),itemStyle:{color:TOTAL_COLOR},z:10})}
+series.push({name:'\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness+1,type:'dashed'},data:ts.map(function(t,j){return[t,totalRaw[j]]}),itemStyle:{color:themeColor(TOTAL_COLOR,darkMode())},z:10})}
 var opts=commonOpts((mLabels[metric]||'P95')+' (ms)');opts.series=series;
 // SLA markline
 if(D.slaConfig.p95&&(metric==='p95'||metric==='p99')&&series.length){series[0].markLine={silent:true,data:[{yAxis:D.slaConfig.p95,label:{formatter:'SLA',position:'insideEndTop'},lineStyle:{color:'#ef4444',type:'dashed',width:1}}]}}
@@ -1634,8 +1808,9 @@ else if(id==='throughputChart'){
 var series=[];names.forEach(function(n){var data=D.samplers[n]?.throughput||[];series.push({name:n,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,data[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))},yAxisIndex:0})});
 // Total throughput — exact per-bucket overall value captured from the server
 if(names.length>1){var tdRaw=D.overall.throughput||[];
-series.push({name:'\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness+1,type:'dashed'},data:ts.map(function(t,j){return[t,tdRaw[j]]}),itemStyle:{color:TOTAL_COLOR},yAxisIndex:0,z:10})}
-series.push({name:'Active Threads',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:1,type:'dashed',color:'#91cc75'},data:ts.map(function(t,i){return[t,(D.overall.activeThreads||[])[i]]}),itemStyle:{color:'#91cc75'},yAxisIndex:1});
+series.push({name:'\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness+1,type:'dashed'},data:ts.map(function(t,j){return[t,tdRaw[j]]}),itemStyle:{color:themeColor(TOTAL_COLOR,darkMode())},yAxisIndex:0,z:10})}
+series.forEach(function(s){s.tooltip={valueFormatter:tipRate}});
+series.push({name:'Active Threads',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:1,type:'dashed',color:themeColor(THREADS_COLOR,darkMode())},data:ts.map(function(t,i){return[t,(D.overall.activeThreads||[])[i]]}),itemStyle:{color:themeColor(THREADS_COLOR,darkMode())},yAxisIndex:1});
 var opts=commonOpts('req/s');opts.grid.right=80;opts.dataZoom[1].right=80;
 opts.yAxis=[{type:'value',name:'req/s',min:0,nameTextStyle:{color:th.text,fontSize:11},axisLine:{show:false},axisLabel:{color:th.text,fontSize:11},splitLine:{lineStyle:{color:th.split}}},{type:'value',name:'threads',min:0,nameTextStyle:{color:th.text,fontSize:11},axisLine:{show:false},axisLabel:{color:th.text,fontSize:11},splitLine:{show:false}}];
 opts.series=series;chart.setOption(opts,true)}
@@ -1647,8 +1822,8 @@ var opts=commonOpts('Error Rate (%)');opts.series=series;chart.setOption(opts,tr
 
 else if(id==='bytesChart'){
 var series=[];names.forEach(function(n){var data=D.samplers[n]?.receivedBytesPerSec||[];var kbData=data.map(function(v){return v!=null?v/1024:null});
-series.push({name:n+' (recv)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,kbData[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))}})});
-var opts=commonOpts('KB/s');opts.series=series;chart.setOption(opts,true)}
+series.push({name:n+' (Received)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,kbData[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))}})});
+var opts=commonOpts('KB/sec');opts.series=series;chart.setOption(opts,true)}
 
 else if(id==='connectLatencyChart'){
 var series=[];names.forEach(function(n){var ct=D.samplers[n]?.avgConnectTime||[],lt=D.samplers[n]?.avgLatency||[];var col=gc(n,D.knownSamplers.indexOf(n));
@@ -1659,13 +1834,13 @@ var opts=commonOpts('Connect / Latency (ms)');opts.series=series;chart.setOption
 else if(id==='errorPieChart'){
 var es=D.errorSummary;if(!es||!es.byCode)return;
 var pieData=[];for(var k in es.byCode)pieData.push({name:k,value:es.byCode[k]});
-chart.setOption({animation:false,tooltip:{trigger:'item',formatter:'{b}: {c} ({d}%)'},legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11},emphasis:{itemStyle:{shadowBlur:10}}}]},true)}
+chart.setOption({animation:false,color:sliceColors(),tooltip:{trigger:'item',confine:true,formatter:function(p){return eH(p.name)+': '+p.value+' ('+p.percent+'%)'},extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10},formatter:errLabel,tooltip:{show:true,formatter:function(p){return eH(p.name)}}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:function(p){return errLabel(p.name)}},emphasis:{itemStyle:{shadowBlur:10}}}]},true)}
 
 else if(id==='errorBarChart'){
 var es=D.errorSummary;if(!es||!es.bySampler)return;
 var bNames=[],bVals=[];var sorted=Object.entries(es.bySampler).sort(function(a,b){return b[1]-a[1]}).slice(0,15);
 sorted.forEach(function(e){bNames.push(e[0]);bVals.push(e[1])});
-var barCols=bNames.map(function(n){var idx=D.knownSamplers.indexOf(n);return gc(n,idx>=0?idx:0)});
+var barCols=bNames.map(function(n){var idx=D.knownSamplers.indexOf(n);return gc(n,idx)});
 chart.setOption({animation:false,tooltip:{trigger:'axis'},grid:{left:20,right:20,top:10,bottom:80},xAxis:{type:'category',data:bNames,axisLabel:{color:th.text,fontSize:9,rotate:35,formatter:function(n){return n.length>25?n.substring(0,22)+'...':n}}},yAxis:{type:'value',axisLabel:{color:th.text,fontSize:10}},series:[{type:'bar',data:bVals.map(function(v,i){return{value:v,itemStyle:{color:barCols[i]}}})}]},true)}
 }
 
@@ -1684,25 +1859,26 @@ function selAll(on){D.knownSamplers.forEach(function(n){D.samplerVisibility[n]=o
 
 function openCP(parent,name,idx,dotEl){
 document.querySelectorAll('.color-picker-popup.open').forEach(function(p){p.classList.remove('open')});
-var existing=parent.querySelector('.color-picker-popup');if(existing){existing.classList.add('open');return}
+var existing=parent.querySelector('.color-picker-popup');if(existing){existing.classList.add('open');placeColorPicker();return}
 var popup=document.createElement('div');popup.className='color-picker-popup open';
 var allColors=[];for(var k in PALETTES)allColors=allColors.concat(PALETTES[k]);
 allColors=allColors.concat(['#000000','#333333','#666666','#999999','#CCCCCC','#FF0000','#FF4444','#FF8800','#FFCC00','#00FF00','#00CC66','#0088FF','#0000FF','#8800FF','#FF00FF']);
 var seen={};allColors=allColors.filter(function(c){var k=c.toUpperCase();if(seen[k])return false;seen[k]=true;return true});
 allColors.forEach(function(color){var sw=document.createElement('div');sw.className='color-swatch';sw.style.background=color;
-if(gc(name,idx).toUpperCase()===color.toUpperCase())sw.classList.add('selected');
+if((D.customColors[name]||COLORS[idx%COLORS.length]).toUpperCase()===color.toUpperCase())sw.classList.add('selected');
 sw.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();D.customColors[name]=color;dotEl.style.background=color;popup.classList.remove('open');reRenderAll()});popup.appendChild(sw)});
 var row=document.createElement('div');row.style.cssText='grid-column:1/-1;display:flex;align-items:center;gap:6px;margin-top:4px';
 var ci=document.createElement('input');ci.type='color';ci.value=gc(name,idx);ci.style.cssText='width:28px;height:28px;border:none;cursor:pointer;padding:0';
 ci.addEventListener('input',function(){D.customColors[name]=ci.value;dotEl.style.background=ci.value;reRenderAll()});
 row.appendChild(ci);var cl=document.createElement('span');cl.textContent='Custom...';cl.style.cssText='font-size:.75rem;color:#64748b';row.appendChild(cl);popup.appendChild(row);
-parent.appendChild(popup);
+parent.appendChild(popup);placeColorPicker();
 setTimeout(function(){document.addEventListener('click',function h(e){if(!popup.contains(e.target)&&e.target!==dotEl){popup.classList.remove('open');document.removeEventListener('click',h)}})},10)}
 
 function reRenderAll(){
 inited={};
 document.querySelectorAll('.chart-container').forEach(function(el){var ci=echarts.getInstanceByDom(el);if(ci){ci.dispose()}});
 var activeTab=document.querySelector('.tab-btn.active');var t=activeTab?activeTab.dataset.tab:'summary';
+document.querySelectorAll('#samplerFilters .sampler-color-dot').forEach(function(dot,i){dot.style.background=gc(D.knownSamplers[i],i)});
 initTab(t);renderTable()}
 
 /* ===== Summary Cards ===== */
@@ -1720,9 +1896,9 @@ document.getElementById('summaryCards').innerHTML=
 '<div class="summary-card'+(tER>0?' card-error':'')+'"><div class="card-value">'+fPct(tER)+'</div><div class="card-label">Error Rate</div></div>'+
 '<div class="summary-card"><div class="card-value">'+fDur(D.elapsed)+'</div><div class="card-label">Duration</div></div>'+
 '<div class="summary-card"><div class="card-value">'+(maxTh||0)+'</div><div class="card-label">Max Threads</div></div>'+
-'<div class="summary-card"><div class="card-value">'+fMs(Math.trunc(tAvg))+'</div><div class="card-label">Avg Response Time</div></div>'+
+'<div class="summary-card"><div class="card-value">'+fMs(Math.trunc(tAvg))+'</div><div class="card-label">Average Response Time</div></div>'+
 '<div class="summary-card"><div class="card-value">'+fMs(p95)+'</div><div class="card-label">P95</div></div>'+
-'<div class="summary-card"><div class="card-value">'+fN(tTP)+'/s</div><div class="card-label">Throughput</div></div>'+
+'<div class="summary-card"><div class="card-value">'+fmtRate(tTP)+'</div><div class="card-label">Throughput</div></div>'+
 '<div class="summary-card"><div class="card-value">'+fN(tE)+'</div><div class="card-label">Total Errors</div></div></div>'}
 
 /* ===== Sampler Table ===== */
@@ -1730,19 +1906,19 @@ function renderTable(){
 var stats=D.samplerStats,filter=(document.getElementById('samplerSearch')||{}).value||'';
 filter=filter.toLowerCase();
 var names=Object.keys(stats).filter(function(n){return!filter||n.toLowerCase().indexOf(filter)>=0});
-var getVal=function(n,col){var s=stats[n];switch(col){case'name':return n;case'samples':return s.samples||0;case'errors':return s.errors||0;case'errorRate':return s.errorRate||0;case'avg':return s.avgResponseTime||0;case'p90':return s.p90||0;case'p95':return s.p95||0;case'p99':return s.p99||0;case'min':return s.minResponseTime||0;case'max':return s.maxResponseTime||0;case'throughput':return s.throughput||0;case'receivedKBs':return s.receivedKBs||0;case'sentKBs':return s.sentKBs||0;default:return n}};
+var getVal=function(n,col){var s=stats[n];switch(col){case'name':return n;case'samples':return s.samples||0;case'errors':return s.errors||0;case'errorRate':return s.errorRate||0;case'avg':return s.avgResponseTime||0;case'p50':return s.p50||0;case'p90':return s.p90||0;case'p95':return s.p95||0;case'p99':return s.p99||0;case'min':return s.minResponseTime||0;case'max':return s.maxResponseTime||0;case'throughput':return s.throughput||0;case'receivedKBs':return s.receivedKBs||0;case'sentKBs':return s.sentKBs||0;default:return n}};
 names.sort(function(a,b){var va=getVal(a,sortCol),vb=getVal(b,sortCol);if(typeof va==='string')return sortAsc?va.localeCompare(vb):vb.localeCompare(va);return sortAsc?va-vb:vb-va});
 var c=D.cumulative||{};
 var tS=c.totalSamples||0,tE=c.totalErrors||0,tER=c.overallErrorRate||0,tAvg=c.avgResponseTime||0;
 var h='<tr class="total-sampler-row"><td><div class="sampler-name-cell"><span class="sampler-name-text" style="font-weight:700">\\u03A3 Total</span></div></td>'+
 '<td>'+fN(tS)+'</td><td>'+fN(tE)+'</td><td class="'+(tER>0?'cell-error':'')+'">'+fPct(tER)+'</td>'+
-'<td>'+fCellMs(tAvg)+'</td><td>'+fCellMs(c.p90)+'</td><td>'+fCellMs(c.p95)+'</td><td>'+fCellMs(c.p99)+'</td>'+
-'<td>'+fCellMs(c.minResponseTime)+'</td><td>'+fCellMs(c.maxResponseTime)+'</td><td>'+fN(c.overallThroughput||0)+'/s</td><td>'+fKB(c.receivedKBs)+'</td><td>'+fKB(c.sentKBs)+'</td></tr>';
+'<td>'+fCellMs(tAvg)+'</td><td>'+fCellMs(c.p50)+'</td><td>'+fCellMs(c.p90)+'</td><td>'+fCellMs(c.p95)+'</td><td>'+fCellMs(c.p99)+'</td>'+
+'<td>'+fCellMs(c.minResponseTime)+'</td><td>'+fCellMs(c.maxResponseTime)+'</td><td>'+fmtRate(c.overallThroughput)+'</td><td>'+fKB(c.receivedKBs)+'</td><td>'+fKB(c.sentKBs)+'</td></tr>';
 names.forEach(function(n){var s=stats[n],er=s.errorRate||0;var isChild=!!D.hierarchy[n],indent=isChild?'padding-left:24px':'';
 h+='<tr><td><div class="sampler-name-cell" style="'+indent+'"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+gc(n,D.knownSamplers.indexOf(n))+';margin-right:4px;flex-shrink:0"></span><span class="sampler-name-text" title="'+eH(n)+(isChild?' (child of '+eH(D.hierarchy[n])+')':'')+'">'+eH(n)+'</span></div></td>'+
 '<td>'+fN(s.samples||0)+'</td><td>'+fN(s.errors||0)+'</td><td class="'+(er>0?'cell-error':'')+'">'+fPct(er)+'</td>'+
-'<td>'+fCellMs(s.avgResponseTime)+'</td><td>'+fCellMs(s.p90)+'</td><td>'+fCellMs(s.p95)+'</td><td>'+fCellMs(s.p99)+'</td>'+
-'<td>'+fCellMs(s.minResponseTime)+'</td><td>'+fCellMs(s.maxResponseTime)+'</td><td>'+fN(s.throughput)+'/s</td><td>'+fKB(s.receivedKBs)+'</td><td>'+fKB(s.sentKBs)+'</td></tr>'});
+'<td>'+fCellMs(s.avgResponseTime)+'</td><td>'+fCellMs(s.p50)+'</td><td>'+fCellMs(s.p90)+'</td><td>'+fCellMs(s.p95)+'</td><td>'+fCellMs(s.p99)+'</td>'+
+'<td>'+fCellMs(s.minResponseTime)+'</td><td>'+fCellMs(s.maxResponseTime)+'</td><td>'+fmtRate(s.throughput)+'</td><td>'+fKB(s.receivedKBs)+'</td><td>'+fKB(s.sentKBs)+'</td></tr>'});
 document.getElementById('samplerTableBody').innerHTML=h}
 
 function doSort(col){if(sortCol===col)sortAsc=!sortAsc;else{sortCol=col;sortAsc=col==='name'}renderTable()}
@@ -1759,9 +1935,9 @@ document.getElementById('errorTableBody').innerHTML=h}
 function exportCSV(type){
 var rows=[],ts=new Date().toISOString().replace(/[:.]/g,'-').substring(0,19);
 if(type==='sampler'){
-rows.push(['Sampler','Samples','Errors','Error %','Mean (ms)','P90 (ms)','P95 (ms)','P99 (ms)','Min (ms)','Max (ms)','Throughput','Recv KB/s','Sent KB/s']);
-Object.keys(D.samplerStats).sort().forEach(function(n){var s=D.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),(s.throughput||0).toFixed(1),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])})}
-else{rows.push(['Time','Sampler','Code','Message','URL']);
+rows.push(['Sampler','# Samples','Errors','Error %','Average (ms)','Median (ms)','90% Line (ms)','95% Line (ms)','99% Line (ms)','Min (ms)','Max (ms)','Throughput','Received KB/sec','Sent KB/sec']);
+Object.keys(D.samplerStats).sort().forEach(function(n){var s=D.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0),Math.round(s.p50||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),fmtRateCSV(s.throughput),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])})}
+else{rows.push(['Time','Sampler','Response Code','Response Message','URL']);
 D.recentErrors.forEach(function(e){rows.push([new Date(e.timestamp).toISOString(),e.sampler||'',e.responseCode||'',e.responseMessage||'',e.requestUrl||''])})}
 var csv=rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(',')}).join('\\n');
 var blob=new Blob([csv],{type:'text/csv'});var url=URL.createObjectURL(blob);
@@ -1769,7 +1945,7 @@ var a=document.createElement('a');a.href=url;a.download='snapshot-'+type+'s_'+ts
 
 /* ===== Copy Summary ===== */
 function copySummary(){
-var cards=document.querySelectorAll('.summary-card');var vals=[];
+var cards=document.querySelectorAll('.summary-card');var vals=[['Status when saved',D.status]];
 cards.forEach(function(c){var lbl=c.querySelector('.card-label');var val=c.querySelector('.card-value');if(lbl&&val)vals.push([lbl.textContent,val.textContent])});
 var html='<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-family:sans-serif;font-size:13px"><caption style="font-weight:bold;font-size:15px;margin-bottom:8px">'+eH(D.testName)+' \\u2014 Dashboard Summary</caption><tbody>';
 vals.forEach(function(r){html+='<tr><td style="font-weight:600;background:#f0f4ff">'+r[0]+'</td><td>'+eH(r[1])+'</td></tr>'});
@@ -1778,7 +1954,8 @@ var text=vals.map(function(r){return r[0]+': '+r[1]}).join('\\n');
 try{navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([text],{type:'text/plain'})})]).then(function(){}).catch(function(){navigator.clipboard.writeText(text)})}catch(e){navigator.clipboard.writeText(text)}}
 
 /* ===== Init ===== */
-renderCards();renderTable();renderErrors();initTab('summary');
+window.addEventListener('resize',fitSamplerList);window.addEventListener('scroll',placeColorPicker,true);
+renderCards();renderTable();renderErrors();fitSamplerList();initTab('summary');
 <\/script></body></html>`;
 
     // Download

@@ -7,7 +7,7 @@
 //        [--states <dir>] [--page-fault <name>[,<name>...]]
 //        [--sla-p95 <ms>] [--sla-error-rate <percent>] [--report <dir>] [--l5-require]
 //        [--error-limit <n>] [--l6-require] [--recording-fault <name>[,<name>...] | all]
-//        [--engines <host:port>[,<host:port>...]]
+//        [--engines <host:port>[,<host:port>...]] [--aggregate <file name>]
 //   node scripts/suite/lid-suite.mjs --families L3 --states scripts/suite/l3-states --out <dir>
 //
 // <run-dir> holds what one run left:
@@ -73,6 +73,9 @@
 // slot, L3's Max Threads and header) sums, at each row in the results file's order, every engine's latest count,
 // an engine's left out after its last row. scripts/suite/distributed-runs.mjs passes it.
 //
+// --aggregate names another file of the run folder to read JMeter's numbers from, in place of jmeter-aggregate.json
+// (distributed-runs.mjs: the rates of a Statistical run).
+//
 // --families picks the families (default L1,L2; L3 adds the browser, so it runs when asked). With
 // L3 alone the run folder is optional.
 //
@@ -108,7 +111,7 @@ const opt = (name, dflt) => { const i = argv.indexOf(name); return i >= 0 ? argv
 const families = new Set(opt('--families', 'L1,L2').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean));
 const runDir = argv[0] && !argv[0].startsWith('--') ? argv[0] : null;
 const statesDir = opt('--states', null);
-const usage = 'usage: node lid-suite.mjs <run-dir> [--engines <host:port>[,...]] [--children <regex>] [--out <dir>] [--scope <text>] [--mission <id>] [--version <text>] [--mutant] [--families L1,L2,L3,L5,L6] [--states <dir>] [--page-fault <name>[,<name>...]] [--sla-p95 <ms>] [--sla-error-rate <percent>] [--report <dir>] [--l5-require] [--error-limit <n>] [--l6-require] [--recording-fault <name>[,<name>...] | all]';
+const usage = 'usage: node lid-suite.mjs <run-dir> [--engines <host:port>[,...]] [--aggregate <file name>] [--children <regex>] [--out <dir>] [--scope <text>] [--mission <id>] [--version <text>] [--mutant] [--families L1,L2,L3,L5,L6] [--states <dir>] [--page-fault <name>[,<name>...]] [--sla-p95 <ms>] [--sla-error-rate <percent>] [--report <dir>] [--l5-require] [--error-limit <n>] [--l6-require] [--recording-fault <name>[,<name>...] | all]';
 if ([...families].some((x) => !['L1', 'L2', 'L3', 'L5', 'L6'].includes(x)) || (!runDir && (families.has('L1') || families.has('L2') || families.has('L5') || families.has('L6') || !statesDir))) {
   console.error(usage);
   process.exit(2);
@@ -292,7 +295,7 @@ function stats(rows, sec, withThreads) {
 // --- inputs ----------------------------------------------------------------------------------
 const jtlFile = runDir ? path.join(runDir, 'results.jtl') : null;
 const sseFile = runDir ? path.join(runDir, 'sse.ndjson') : null;
-const aggFile = runDir ? path.join(runDir, 'jmeter-aggregate.json') : null;
+const aggFile = runDir ? path.join(runDir, opt('--aggregate', 'jmeter-aggregate.json')) : null;
 if (runDir && !fs.existsSync(jtlFile)) unusable(`no results.jtl in ${runDir}`);
 if (needsStream && !fs.existsSync(sseFile)) unusable(`no sse.ndjson in ${runDir} (record the run with scripts/perf/sse-probe.mjs)`);
 
@@ -395,7 +398,7 @@ try { agg = JSON.parse(fs.readFileSync(aggFile, 'utf8')); } catch { agg = null; 
 if (families.has('L3')) {
   const root = path.join(HERE, '..', '..');
   try {
-    await runL3({ root, runDir, add, rel, jtl: runDir ? rows : null, child, statesDir, faults: pageFaults, outDir, scope });
+    await runL3({ root, runDir, aggFile, add, rel, jtl: runDir ? rows : null, child, statesDir, faults: pageFaults, outDir, scope });
   } catch (e) {
     add({ checkId: 'LID-L3-061', where: `${scope}: the browser run`, expected: 'L3 ran to its end', actual: String(e && e.stack || e).split('\n').slice(0, 3).join(' | '),
       status: 'checker-error', oracle: '', note: 'L3 stopped part way: tests/playwright needs npm ci, and Chromium npx playwright install chromium' });

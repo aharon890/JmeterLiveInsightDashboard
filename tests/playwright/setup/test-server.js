@@ -26,6 +26,11 @@ function createApp() {
   // Used once, and only within 10 s, so a spec that fails before its page connects cannot hand its run to the
   // next spec of this worker.
   let nextConnect = null;
+  // A JMeter that stands still (POST /test/freeze): its connections stay open and nothing comes through them.
+  // A request made meanwhile waits here for its answer, as it waits in a real one's socket, until the freeze ends.
+  // 'before-catchup': the request is answered, but the catch-up does not come, as on a slow network.
+  let frozen = false;
+  let waiting = [];
 
   app.get('/', (req, res) => {
     res.sendFile(dashboardPath);
@@ -38,11 +43,21 @@ function createApp() {
 
   // SSE endpoint
   app.get('/api/events', (req, res) => {
+    if (frozen === 'before-catchup') { startStream(res); waiting.push(() => sendCatchup(req, res)); return; }
+    if (frozen) { waiting.push(() => { startStream(res); sendCatchup(req, res); }); return; }
+    startStream(res);
+    sendCatchup(req, res);
+  });
+
+  function startStream(res) {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders();
+  }
 
+  function sendCatchup(req, res) {
+    if (res.destroyed) return; // the page gave up waiting
     sseClients.push(res);
 
     // Send default catchup immediately. Read from disk rather than require():
@@ -57,6 +72,18 @@ function createApp() {
     req.on('close', () => {
       sseClients = sseClients.filter(c => c !== res);
     });
+  }
+
+  // The server's sign of life, every 2 s (DashboardServer, HEARTBEAT_SECONDS): a page that hears nothing
+  // for 15 s says that the connection is lost, whatever the spec that is running is about.
+  const heartbeat = setInterval(() => {
+    if (!frozen) sseClients.forEach(c => c.write('event: heartbeat\ndata: {"type":"heartbeat"}\n\n'));
+  }, 2000);
+
+  app.post('/test/freeze', express.json(), (req, res) => {
+    frozen = req.body.on;
+    if (!frozen) waiting.splice(0).forEach(answer => answer());
+    res.json({ ok: true });
   });
 
   // API endpoints
@@ -132,6 +159,7 @@ function createApp() {
   app.post('/test/send-bucket', body, broadcast('bucket'));
   app.post('/test/send-event', body, broadcast('event'));
   app.post('/test/send-catchup', body, broadcast('catchup'));
+  app.post('/test/send-heartbeat', body, broadcast('heartbeat'));
   app.post('/test/next-connect-catchup', body, (req, res) => {
     nextConnect = { catchup: req.body, until: Date.now() + 10_000 };
     res.json({ ok: true });
@@ -151,7 +179,12 @@ function createApp() {
     res.json({ ok: true });
   });
 
-  return { app, endClients };
+  function stop() {
+    clearInterval(heartbeat);
+    endClients();
+  }
+
+  return { app, stop };
 }
 
 /**
@@ -163,7 +196,7 @@ function createApp() {
  * @returns {Promise<{port: number, close: () => Promise<void>}>}
  */
 function startServer(port = 0) {
-  const { app, endClients } = createApp();
+  const { app, stop } = createApp();
   return new Promise((resolve, reject) => {
     const server = app.listen(port, '127.0.0.1');
     server.on('error', reject);
@@ -173,7 +206,7 @@ function startServer(port = 0) {
         close: () => new Promise(res => {
           // Open SSE responses keep the socket alive, so close() would hang
           // forever without ending them first.
-          endClients();
+          stop();
           server.close(() => res());
         }),
       });

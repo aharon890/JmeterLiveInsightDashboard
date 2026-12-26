@@ -60,15 +60,15 @@ without editing the `.jmx`.
 | `live.dashboard.port` | `7566` | HTTP server port; if it's busy, the next free one up to 7575 |
 | `live.dashboard.bind` | `localhost` | Bind address (`0.0.0.0` to reach the dashboard from another machine) |
 | `live.dashboard.access.token` | *(not set)* | For a bind beyond `localhost`: `generate` prints an access link on the start line of `jmeter.log`, and only someone with that link can read the run or stop it. Once set it is asked for on every bind. Not set: open to anyone who can reach the port |
-| `live.dashboard.open.browser` | `true` | Auto-open browser on test start |
+| `live.dashboard.open.browser` | `true` | Auto-open browser on test start (only the word `true` opens it) |
 | `live.dashboard.update.interval` | `2` | Update and chart slot interval, in seconds |
 | `live.dashboard.window.max` | `3600` | How long 2-second slots are kept (seconds); 1-minute slots cover the whole run |
 | `live.dashboard.hide.patterns` | `JSR223*,Debug*,BeanShell*` | Wildcard patterns for samplers left unchecked in the charts by default |
 | `live.dashboard.sla.default.p95` | `-1` (off) | P95 SLA threshold (ms) |
 | `live.dashboard.sla.default.errorRate` | `-1` (off) | Error rate SLA threshold (%) |
-| `live.dashboard.apdex.threshold` | `500` | Apdex T (ms); defaults to JMeter's report threshold, and F is JMeter's `apdex_tolerated_threshold` |
-| `live.dashboard.error.samples.max` | `100` | Recent error samples kept (property only) |
-| `live.dashboard.idle.timeout` | `600` | Seconds without a dashboard tab before the server stops; `0` = never |
+| `live.dashboard.apdex.threshold` | `500` | Apdex T (ms); defaults to JMeter's report threshold, and F is JMeter's `apdex_tolerated_threshold`; a T above F is refused with a warning |
+| `live.dashboard.error.samples.max` | `100` | Recent error samples kept, `0` or less = none (property only) |
+| `live.dashboard.idle.timeout` | `600` | Seconds without a dashboard tab before the server stops; `0` or less = never |
 | `live.dashboard.enabled` | `true` | `false` turns the listener off (property only) |
 
 Full reference: [docs/Tutorial/10-Configuration.md](docs/Tutorial/10-Configuration.md).

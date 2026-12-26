@@ -4,13 +4,14 @@ The dashboard communicates with JMeter in real-time via Server-Sent Events (SSE)
 
 ## SSE Streaming
 
-The dashboard connects to the JMeter server via a single SSE connection (`/api/events`). Three event types:
+The dashboard connects to the JMeter server via a single SSE connection (`/api/events`). Four event types:
 
 | Event | Purpose | When Sent |
 |-------|---------|-----------|
 | **catchup** | Full state payload — test name, all samplers, cumulative stats, recent buckets, errors, SLA config | On initial connection or reconnect |
 | **bucket** | Incremental time-series data point | Every update interval (default 2 seconds) |
 | **event** | Lifecycle signal | `testStarted`, `testEnded`, `serverClosing` |
+| **heartbeat** | Sign of life, so the page knows that JMeter is still there | Every 2 seconds, from the start of the server until it stops |
 
 The catchup event ensures the dashboard fully recovers after any disconnection without data loss. It contains:
 - Test name and start time
@@ -32,7 +33,7 @@ The header badge reflects the current connection state:
 | **LIVE** | ![LIVE badge](../images/state-live.png) | Green | Pulsing | Connected, test is running |
 | **EXPLORING** | ![EXPLORING badge](../images/state-exploring.png) | Blue | Static | Connected, test running, user has zoomed into charts |
 | **ENDED** | ![ENDED badge](../images/state-ended.png) | Amber | Static | Connected, test has finished |
-| **DISCONNECTED** | ![DISCONNECTED badge](../images/state-disconnected.png) | Grey | Static | SSE connection lost, auto-reconnecting every 3 seconds |
+| **DISCONNECTED** | ![DISCONNECTED badge](../images/state-disconnected.png) | Grey | Static | Connection lost: it ended (auto-reconnecting every 3 seconds), or nothing has come through it for 15 seconds |
 | **CLOSED** | | Grey | Static | Server shut down for new test — no reconnect |
 
 Connection state is reflected in two places:
@@ -69,6 +70,21 @@ When the SSE connection drops (network interruption, server restart):
 2. Dashboard waits 3 seconds
 3. Automatically reconnects
 4. On reconnect, receives a full catchup event — no data loss
+
+#### When the connection is lost
+
+The page says what the run is doing only while it hears from JMeter. When the connection ends, or stays open but brings nothing for 15 seconds (JMeter frozen, a network cable, a VPN, a laptop that slept):
+
+- The status reads **"Connection lost, last update 13:44:54, 5 minutes ago"** in place of "Running" or "Stopping"
+- The elapsed timer and the 1m to 30m windows stop at that last update
+- Stop Test and Shutdown are disabled: neither would reach JMeter
+- The numbers and charts stay as they were
+
+![The header of a run whose JMeter was killed: Connection lost, with the time of the last update](../images/header-connection-lost.png)
+
+When JMeter is back, everything goes on by itself; after a short network break the timer jumps to the present. If the run had already ended, the status stays "Ended" and only the badge changes.
+
+A busy JMeter is not called lost: 15 seconds are seven signs of life in a row, and a long update interval or a slow first sample plays no part. After 30 seconds of silence the page also takes a new connection, and again every 30 seconds, because a browser does not report a line that went quiet without closing. When the same run answers on it, the page keeps what you chose: the samplers and Σ Total, opened rows, a zoom, Pause Updates and a pressed Stop Test.
 
 ### CLOSED
 
@@ -150,4 +166,4 @@ When SLA transitions to FAIL status during a running test, a browser notificatio
 - Keep old tabs open after a test ends — you can still zoom, filter, export, and compare.
 - Use Pause during presentations to freeze the dashboard at an interesting point.
 - The EXPLORING state lets you investigate a time window while the test continues — data keeps accumulating and is available when you return to LIVE.
-- If the dashboard shows DISCONNECTED, wait 3 seconds — it will auto-reconnect and recover all data.
+- If the dashboard shows DISCONNECTED, leave it open — it reconnects by itself as soon as JMeter can be reached, and recovers all data. If the JMeter process is gone, export a snapshot: the page still holds everything up to the last update.

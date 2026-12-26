@@ -1,5 +1,5 @@
 /**
- * The page's number, time and text formats: the laws F1 to F15 of relations.js over numbers
+ * The page's number, time and text formats: the laws F1 to F16 of relations.js over numbers
  * at every format's edges and random ones of every size, and over generated names.
  */
 'use strict';
@@ -22,5 +22,6 @@ law('F13', 'legend names capped at 30 characters', 1000);
 law('F13b', 'a legend name is never cut between the two halves of one character', 1000);
 law('F14', 'a German reader sees the same text', 1000);
 law('F15', 'the small charts\' time axis counts from the start: "Ns" under 2 minutes, "M:SS" under 2 hours', 100000);
+law('F16', 'throughput per second, minute or hour, in the words of JMeter\'s Aggregate Report', 600);
 
 // made with love for performance testing

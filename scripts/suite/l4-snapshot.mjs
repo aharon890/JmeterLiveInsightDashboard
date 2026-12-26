@@ -82,7 +82,7 @@ if (plants.length && !judgeDir) { console.error('l4 snapshot: --plant needs --ju
 
 // --- the data sets -----------------------------------------------------------------------------
 const METRICS = ['avgResponseTime', 'p50', 'p90', 'p95', 'p99', 'maxResponseTime'];
-const METRIC_NAME = { avgResponseTime: 'Mean', p50: 'P50', p90: 'P90', p95: 'P95', p99: 'P99', maxResponseTime: 'Max' };
+const METRIC_NAME = { avgResponseTime: 'Average', p50: 'P50', p90: 'P90', p95: 'P95', p99: 'P99', maxResponseTime: 'Max' };
 const TOTAL = 'Σ Total';
 // A page state: the metric, Σ Total, the samplers shown (null: all; else their names' indexes in knownSamplers),
 // Clock or Elapsed, palette, line width (1 to 3), granularity (data-gran), the tab open at export.
@@ -115,7 +115,7 @@ const id = (n) => `LID-L4-${String(n).padStart(3, '0')}`;
 export const L4_DEF = {
   [id(1)]: 'the file is named live-dashboard-snapshot_<UTC time of the export>.html (docs/Tutorial/09-Export-Snapshot.md)',
   [id(2)]: "the file's title and heading are the page's test name",
-  [id(3)]: "the subtitle: the export's date and time in the browser's language and zone, the page's Duration and Total Samples",
+  [id(3)]: "the subtitle: the export's date and time in the browser's language and zone, the state of the run as the page's header names it, the page's Duration and Total Samples",
   [id(4)]: "the eight cards: each label, value and error mark = the page's",
   [id(5)]: "the SLA and Apdex badges: text and colour = the page's",
   [id(6)]: "the Apdex badge's tooltip (its thresholds) = the page's",
@@ -192,16 +192,19 @@ export const PAGE_FAULTS = {
   'snap-file-name': ['the file named dashboard-snapshot_ (no "live-")', [["a.download='live-dashboard-snapshot_'+ts+'.html';", "a.download='dashboard-snapshot_'+ts+'.html';"]], [1]],
   'snap-title': ['the file\'s title without the test name', [['<title>${escH(snap.testName)} — Dashboard Snapshot</title>', '<title>Dashboard Snapshot</title>']], [2]],
   'snap-subtitle-samples-are-errors': ['the subtitle\'s Samples shows the errors', [['Samples: ${fmtN(snap.cumulative&&snap.cumulative.totalSamples!=null?snap.cumulative.totalSamples:0)}', 'Samples: ${fmtN(snap.cumulative&&snap.cumulative.totalErrors!=null?snap.cumulative.totalErrors:0)}']], [3]],
+  'snap-status-always-running': ['the subtitle calls every run Running', [['Status when saved: ${snap.status}', 'Status when saved: Running']], [3]],
   'snap-card-p95-is-mean': ['the P95 card shows the mean', [["'<div class=\"summary-card\"><div class=\"card-value\">'+fMs(p95)+'</div>", "'<div class=\"summary-card\"><div class=\"card-value\">'+fMs(tAvg)+'</div>"]], [4]],
+  'snap-card-rate-in-its-own-words': ['the Throughput card in other words than the page\'s', [["'+fmtRate(tTP)+'</div>", "'+fN(tTP)+'/s</div>"]], [4]],
+  'snap-tooltip-raw-rate': ['the Throughput chart\'s tooltip writes the raw value', [["series.forEach(function(s){s.tooltip={valueFormatter:tipRate}});", ""]], [30]],
   'snap-badges-dropped': ['the SLA badge left out', [['${slaBadge}${apdexBadge}', '${apdexBadge}']], [5]],
   'snap-tab-count-records': ['the Errors tab counts the kept records', [["Errors (${fmtN(snap.cumulative&&snap.cumulative.totalErrors!=null?snap.cumulative.totalErrors:snap.recentErrors.length)})", 'Errors (${fmtN(snap.recentErrors.length)})']], [7]],
   'snap-pill-unchecked': ['every pill starts unchecked', [["samplerChecks+='<div class=\"sampler-pill'+(isChecked?' checked':'')+'\"", "samplerChecks+='<div class=\"sampler-pill'+(false?' checked':'')+'\""]], [8]],
-  'snap-total-row-p90-is-p95': ['the Σ Total row\'s P90 shows the P95', [["'<td>'+fCellMs(tAvg)+'</td><td>'+fCellMs(c.p90)+'</td>", "'<td>'+fCellMs(tAvg)+'</td><td>'+fCellMs(c.p95)+'</td>"]], [9]],
+  'snap-total-row-p90-is-p95': ['the Σ Total row\'s P90 shows the P95', [["fCellMs(c.p50)+'</td><td>'+fCellMs(c.p90)+'</td>", "fCellMs(c.p50)+'</td><td>'+fCellMs(c.p95)+'</td>"]], [9]],
   'snap-cell-ms-rounded': ['the table\'s ms cells rounded, not cut', [['function fCellMs(n){return NF_INT.format(Math.trunc(n||0))}\nfunction fKB', 'function fCellMs(n){return NF_INT.format(Math.round(n||0))}\nfunction fKB']], [9, 10]],
   'snap-indent-lost': ['the steps of a transaction not indented', [["var isChild=!!D.hierarchy[n],indent=isChild?'padding-left:24px':'';", "var isChild=!!D.hierarchy[n],indent='';"]], [10]],
   'snap-name-sort-reversed': ['the Sampler column sorts Z to A first', [["return sortAsc?va.localeCompare(vb):vb.localeCompare(va);return sortAsc?va-vb:vb-va});", "return sortAsc?vb.localeCompare(va):va.localeCompare(vb);return sortAsc?va-vb:vb-va});"]], [12]],
   'snap-search-case': ['the search matches case', [["return!filter||n.toLowerCase().indexOf(filter)>=0", "return!filter||n.indexOf(filter)>=0"]], [13], (ctx) => ctx.searchCase],
-  'snap-csv-mean-rounded': ['the samplers CSV rounds the mean', [['rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),(s.throughput||0).toFixed(1),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])})}', 'rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.round(s.avgResponseTime||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),(s.throughput||0).toFixed(1),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])})}']], [14]],
+  'snap-csv-mean-rounded': ['the samplers CSV rounds the mean', [['var s=D.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0)', 'var s=D.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.round(s.avgResponseTime||0)']], [14]],
   'snap-errors-csv-local-time': ['the errors CSV\'s Time in local time', [["D.recentErrors.forEach(function(e){rows.push([new Date(e.timestamp).toISOString(),", "D.recentErrors.forEach(function(e){rows.push([fT(e.timestamp),"]], [15]],
   'snap-copy-drops-a-card': ['Copy Summary leaves out the last card', [["cards.forEach(function(c){var lbl=c.querySelector('.card-label')", "Array.prototype.slice.call(cards,0,-1).forEach(function(c){var lbl=c.querySelector('.card-label')"]], [16]],
   'snap-error-code-is-message': ['the error table\'s Code shows the message', [["'<td><span class=\"error-code-badge\">'+eH(e.responseCode||'')+'</span>", "'<td><span class=\"error-code-badge\">'+eH(e.responseMessage||'')+'</span>"]], [17, 18]],
@@ -213,7 +216,7 @@ export const PAGE_FAULTS = {
   'snap-p90-draws-p95': ['the P90 lines draw the P95 values', [['var series=[];names.forEach(function(n){var data=D.samplers[n]?.[metric]||[];', "var series=[];names.forEach(function(n){var data=D.samplers[n]?.[metric==='p90'?'p95':metric]||[];"]], [22]],
   'snap-latency-connect-swapped': ['latency and connect swapped', [['var ct=D.samplers[n]?.avgConnectTime||[],lt=D.samplers[n]?.avgLatency||[];', 'var lt=D.samplers[n]?.avgConnectTime||[],ct=D.samplers[n]?.avgLatency||[];']], [22]],
   'snap-total-solid': ['the Σ Total line solid', [["series.push({name:'\\\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness+1,type:'dashed'},data:ts.map(function(t,j){return[t,totalRaw[j]]})", "series.push({name:'\\\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness+1,type:'solid'},data:ts.map(function(t,j){return[t,totalRaw[j]]})"]], [23], null, (v) => v.total && (v.shown === null || v.shown === 'all-but-first')],
-  'snap-palette-shifted': ['each sampler takes the next palette colour', [['function gc(n,i){if(D.customColors[n])return D.customColors[n];return COLORS[i%COLORS.length]}', 'function gc(n,i){if(D.customColors[n])return D.customColors[n];return COLORS[(i+1)%COLORS.length]}']], [8, 23, 31]],
+  'snap-palette-shifted': ['each sampler takes the next palette colour', [['function gc(n,i){return D.customColors[n]||themeColor(COLORS[Math.max(0,i)%COLORS.length],darkMode())}', 'function gc(n,i){return D.customColors[n]||themeColor(COLORS[(i+1)%COLORS.length],darkMode())}']], [8, 23, 31]],
   'snap-sla-at-80-percent': ['the P95 SLA line at 80 % of the threshold', [["series[0].markLine={silent:true,data:[{yAxis:D.slaConfig.p95,", "series[0].markLine={silent:true,data:[{yAxis:D.slaConfig.p95*0.8,"]], [24], (ctx) => ctx.slaP95],
   'snap-elapsed-ahead': ['Elapsed one second ahead', [["function fT(ts){if(D.timeDisplay==='elapsed'&&D.testStartTime){var ms=ts-D.testStartTime;", "function fT(ts){if(D.timeDisplay==='elapsed'&&D.testStartTime){var ms=ts-D.testStartTime+1000;"]], [25, 31]],
   'snap-clock-in-utc': ['Clock in UTC, not the browser\'s zone', [["var d=new Date(ts);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0')}\nfunction fDur", "var d=new Date(ts);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0')}\nfunction fDur"]], [25, 17]],
@@ -239,7 +242,7 @@ function readStaticIn() {
     return { name: nm ? nm.title : null, checked: p.classList.contains('checked'), color: dot ? dot.style.background : null };
   });
   const st = isPage ? { knownSamplers: S.knownSamplers.slice(), visibility: { ...S.samplerVisibility }, records: S.recentErrors.length, ovHead: S.ovHead, points: S.timestamps.length,
-    testRunning: S.testRunning, paused: S.paused, metric: S.selectedMetric, timeDisplay: S.timeDisplay, palette: S.currentPalette, line: S.lineThickness, gran: S.granularity,
+    testRunning: S.testRunning, paused: S.paused, metric: S.selectedMetric, timeDisplay: S.timeDisplay, palette: S.currentPalette, line: S.lineThickness, status: txt(document.getElementById('testStatus')), gran: S.granularity,
     slaConfig: S.slaConfig, cumulative: S.cumulative, hierarchy: S.hierarchy, interval: S.updateIntervalMs, testStartTime: S.testStartTime } : null;
   return { title: document.title, h1: txt(document.querySelector('h1')), sub: txt(document.querySelector('.report-subtitle')), cards, badges,
     errTab: txt(document.querySelector('.tab-btn[data-tab="errors"]')), pills, bodyClass: document.body.className, state: st };
@@ -618,10 +621,10 @@ function localDateTime(t, zone) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
 }
-// A value as the page prints it ("1,234 ms", "1.2 s", "0.5/s", "2.50%", "1.23 KB/s") as a number and the half step it was
-// rounded to; the snapshot's raw value must fall within it.
+// A value as the page prints it ("1,234 ms", "1.2 s", "2.50%", "1.23 KB/sec") as a number and the half step it was rounded
+// to; the snapshot's raw value must fall within it. A rate ("16.7/sec") is none: the snapshot writes it in the page's words.
 function pageValue(text) {
-  const m = /^(-?[\d,]*\.?\d+)\s*(min|ms|s(?!\S)|\/s|%|KB\/s)?/.exec(String(text).trim());
+  const m = /^(-?[\d,]*\.?\d+)\s*(min|ms|s|%|KB\/s)?(?!\S)/.exec(String(text).trim());
   if (!m) return null;
   const num = Number(m[1].replace(/,/g, '')); const dec = (m[1].split('.')[1] || '').length;
   const f = m[2] === 'min' ? 60000 : m[2] === 's' ? 1000 : 1;
@@ -632,7 +635,7 @@ function tipValuesAgree(pageRows, snapRows, totalDiff) {
   // ECharts' own tooltip also lists a line with no point there, as "-"; the page leaves it out
   const pr = drop(pageRows || [], totalDiff === 'missing'); const sr = drop(snapRows || [], totalDiff === 'extra').filter((r) => r[1] !== '-');
   if (pr.length !== sr.length) return false;
-  return pr.every((r, i) => { const pv = pageValue(r[1]); const sv = Number(String(sr[i][1]).replace(/,/g, '')); return sr[i][0] === r[0] && pv && !isNaN(sv) && Math.abs(sv - pv.v) <= pv.tol; });
+  return pr.every((r, i) => { if (sr[i][0] === r[0] && sr[i][1] === r[1]) return true; const pv = pageValue(r[1]); const sv = Number(String(sr[i][1]).replace(/,/g, '')); return sr[i][0] === r[0] && pv && !isNaN(sv) && Math.abs(sv - pv.v) <= pv.tol; });
 }
 const short = (v) => { const s = typeof v === 'string' ? v : JSON.stringify(v); return s && s.length > 240 ? s.slice(0, 237) + '...' : s; };
 const CHART_NAME = { summaryRTChart: "the Summary tab's Response Time chart", responseTimeChart: 'Response Time Over Time', throughputChart: 'Throughput Over Time',
@@ -651,7 +654,7 @@ function compareChart(W, ev, chartKey, p, s, ctx, metric) {
   const totalDiff = !onlyTotal ? null : pn.includes(TOTAL) && !sn.includes(TOTAL) ? 'missing' : !pn.includes(TOTAL) && sn.includes(TOTAL) ? 'extra' : null;
   const T = (more) => ({ evidence: ev, _tags: { cid, totalDiff, ...more } });
   // C-0183: the response time axis named after the metric; ms labels with extra steps between the page's whole ms
-  const yNameMetric = (cid === 'summaryRTChart' || cid === 'responseTimeChart') && p.yAxes[0] && p.yAxes[0].name === 'Response Time (ms)' && s.yAxes[0] && /^(Mean|P50|P90|P95|P99|Max) \(ms\)$/.test(s.yAxes[0].name);
+  const yNameMetric = (cid === 'summaryRTChart' || cid === 'responseTimeChart') && p.yAxes[0] && p.yAxes[0].name === 'Response Time (ms)' && s.yAxes[0] && /^(Average|P50|P90|P95|P99|Max) \(ms\)$/.test(s.yAxes[0].name);
   const fracMs = p.yAxes.length === s.yAxes.length && p.yAxes.some((a, i) => !same(a.labels, s.yAxes[i].labels)) && p.yAxes.every((a, i) => {
     const sl = s.yAxes[i].labels; const extra = sl.filter((x) => !a.labels.includes(x));
     return a.labels.every((x) => sl.includes(x)) && extra.every((x) => /^\d+\.\d+ms$/.test(x));
@@ -708,10 +711,11 @@ function judgeView(view, ctxBase) {
   // 2 title and heading
   chk(2, W("the file's title and heading"), `${ps.h1} — Dashboard Snapshot | ${ps.h1}`, `${ss.title} | ${ss.h1}`, ss.title === `${ps.h1} — Dashboard Snapshot` && ss.h1 === ps.h1, { evidence: ev });
   // 3 the subtitle
-  const sm = /^Snapshot: (.*) \| Duration: (\S+) \| Samples: (\S+)$/.exec(ss.sub || '');
+  const sm = /^Snapshot: (.*) \| Status when saved: ([^|]+) \| Duration: (\S+) \| Samples: (\S+)$/.exec(ss.sub || '');
+  const state = (ps.state.status || '').split(',')[0]; // the header adds the time to "Connection lost"
   const card = (r, label) => { const c = r.cards.find((x) => x.label === label); return c ? c.value : null; };
-  chk(3, W('the subtitle'), `Snapshot: <${s.localeTexts[0]}, as the browser writes the export's moment> | Duration: ${card(ps, 'Duration')} | Samples: ${card(ps, 'Total Samples')}`, ss.sub,
-    !!sm && s.localeTexts.includes(sm[1]) && sm[2] === card(ps, 'Duration') && sm[3] === card(ps, 'Total Samples'), { evidence: ev });
+  chk(3, W('the subtitle'), `Snapshot: <${s.localeTexts[0]}, as the browser writes the export's moment> | Status when saved: ${state} | Duration: ${card(ps, 'Duration')} | Samples: ${card(ps, 'Total Samples')}`, ss.sub,
+    !!sm && s.localeTexts.includes(sm[1]) && sm[2] === state && sm[3] === card(ps, 'Duration') && sm[4] === card(ps, 'Total Samples'), { evidence: ev });
   // 4 the cards
   for (let i = 0; i < Math.max(ps.cards.length, ss.cards.length); i++) {
     const a = ps.cards[i] || {}; const b = ss.cards[i] || {};

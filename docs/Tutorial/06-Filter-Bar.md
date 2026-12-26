@@ -29,6 +29,8 @@ Three built-in color palettes for chart lines:
 
 Click a palette button to update all chart line colors immediately. Sampler color dots in the filter bar also update.
 
+A palette color that is too faint for the theme (under 3:1 against the chart card) is drawn in a stronger shade of itself: darker in the light theme, lighter in the dark one. A sampler's line, legend mark, dot and table square always have the same color.
+
 ### Line Thickness
 
 | Option | Width | Default |
@@ -45,7 +47,7 @@ Switches the response time metric displayed on charts:
 
 | Option | Data Shown | Default |
 |--------|------------|---------|
-| **Mean** | Average response time | No |
+| **Average** | Average response time | No |
 | **P50** | 50th percentile (median) | No |
 | **P90** | 90th percentile | No |
 | **P95** | 95th percentile | Yes |
@@ -75,7 +77,7 @@ Controls how much time-series data is visible in charts:
 | **30m** | Last 30 minutes |
 | **Full** | All data since test start (default) |
 
-**Finished runs:** once the test has ended, the window ends where the run ended rather than now, so a tab opened later still shows the run's last minute.
+**Finished runs:** once the test has ended, the window ends where the run ended rather than now, so a tab opened later still shows the run's last minute. While the connection to JMeter is lost, it ends at the last update.
 
 **Non-destructive:** Window only affects chart display. Metric cards and the Samplers table always show full-test cumulative values.
 
@@ -109,11 +111,18 @@ Each sampler appears as a pill-shaped label with:
 - A color dot matching the chart series color
 - A truncated sampler name (max 200px, hover for full name)
 
-**Checked pills** appear at full opacity. **Unchecked pills** appear at 45% opacity.
+**Checked pills** have a filled checkbox. **Unchecked pills** show an empty box and a grey name that is still readable, and keep their color dot.
 
 **Uncheck a sampler** to remove its line from the time-series charts. The pills filter the charts only: the Samplers table, the Errors tab and the metric cards always show every sampler.
 
 ![Sampler pills: a checkbox, a color dot and the name; the Σ Total pill first](../images/sampler-pills.png)
+
+### Many Samplers
+
+The pills take up to three rows, so the metric cards and charts stay on the first screen. When there are more samplers than that:
+
+- The list gets its own scroll bar. With the keyboard, tab to the list and use the arrow keys, Page Up/Down, Home and End
+- **Show all (N)** under the list opens it to its full height, where N is the number of samplers; **Show fewer** folds it again
 
 ### All / None Buttons
 
@@ -131,7 +140,7 @@ A synthetic "Sigma Total" entry appears first in the filter bar, separated by a 
 - **Off by default**
 - When enabled: a dashed line in the Response Time and Throughput charts
 - The bold Σ Total row at the top of the Samplers table is always shown, checked or not
-- Uses a fixed dark color (#333333)
+- Drawn in a grey that is in no palette: dark (#333333) in the light theme, light (#e2e8f0) in the dark theme
 
 ### Per-Sampler Color Override (Color Picker)
 
@@ -144,8 +153,9 @@ Click the **color dot** next to any sampler name to open a color picker:
 
 **Behavior:**
 - Select a color — dot updates immediately, chart line updates after debounce
+- The swatches show the palettes as published, and a color you pick is drawn as you picked it, in both themes
 - Custom colors persist in localStorage across page reloads
-- Color picker closes on selection or clicking outside
+- Color picker closes on selection, on a click outside, and when its sampler is scrolled out of the list
 
 ![The color picker opened from a sampler's color dot: the swatch grid and Custom...](../images/color-picker.png)
 
