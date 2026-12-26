@@ -115,7 +115,7 @@ const id = (n) => `LID-L4-${String(n).padStart(3, '0')}`;
 export const L4_DEF = {
   [id(1)]: 'the file is named live-dashboard-snapshot_<UTC time of the export>.html (docs/Tutorial/09-Export-Snapshot.md)',
   [id(2)]: "the file's title and heading are the page's test name",
-  [id(3)]: "the subtitle: the export's date and time in the browser's language and zone, the page's Duration and Total Samples",
+  [id(3)]: "the subtitle: the export's date and time in the browser's language and zone, the state of the run as the page's header names it, the page's Duration and Total Samples",
   [id(4)]: "the eight cards: each label, value and error mark = the page's",
   [id(5)]: "the SLA and Apdex badges: text and colour = the page's",
   [id(6)]: "the Apdex badge's tooltip (its thresholds) = the page's",
@@ -192,6 +192,7 @@ export const PAGE_FAULTS = {
   'snap-file-name': ['the file named dashboard-snapshot_ (no "live-")', [["a.download='live-dashboard-snapshot_'+ts+'.html';", "a.download='dashboard-snapshot_'+ts+'.html';"]], [1]],
   'snap-title': ['the file\'s title without the test name', [['<title>${escH(snap.testName)} — Dashboard Snapshot</title>', '<title>Dashboard Snapshot</title>']], [2]],
   'snap-subtitle-samples-are-errors': ['the subtitle\'s Samples shows the errors', [['Samples: ${fmtN(snap.cumulative&&snap.cumulative.totalSamples!=null?snap.cumulative.totalSamples:0)}', 'Samples: ${fmtN(snap.cumulative&&snap.cumulative.totalErrors!=null?snap.cumulative.totalErrors:0)}']], [3]],
+  'snap-status-always-running': ['the subtitle calls every run Running', [['Status when saved: ${snap.status}', 'Status when saved: Running']], [3]],
   'snap-card-p95-is-mean': ['the P95 card shows the mean', [["'<div class=\"summary-card\"><div class=\"card-value\">'+fMs(p95)+'</div>", "'<div class=\"summary-card\"><div class=\"card-value\">'+fMs(tAvg)+'</div>"]], [4]],
   'snap-card-rate-in-its-own-words': ['the Throughput card in other words than the page\'s', [["'+fmtRate(tTP)+'</div>", "'+fN(tTP)+'/s</div>"]], [4]],
   'snap-tooltip-raw-rate': ['the Throughput chart\'s tooltip writes the raw value', [["series.forEach(function(s){s.tooltip={valueFormatter:tipRate}});", ""]], [30]],
@@ -241,7 +242,7 @@ function readStaticIn() {
     return { name: nm ? nm.title : null, checked: p.classList.contains('checked'), color: dot ? dot.style.background : null };
   });
   const st = isPage ? { knownSamplers: S.knownSamplers.slice(), visibility: { ...S.samplerVisibility }, records: S.recentErrors.length, ovHead: S.ovHead, points: S.timestamps.length,
-    testRunning: S.testRunning, paused: S.paused, metric: S.selectedMetric, timeDisplay: S.timeDisplay, palette: S.currentPalette, line: S.lineThickness, gran: S.granularity,
+    testRunning: S.testRunning, paused: S.paused, metric: S.selectedMetric, timeDisplay: S.timeDisplay, palette: S.currentPalette, line: S.lineThickness, status: txt(document.getElementById('testStatus')), gran: S.granularity,
     slaConfig: S.slaConfig, cumulative: S.cumulative, hierarchy: S.hierarchy, interval: S.updateIntervalMs, testStartTime: S.testStartTime } : null;
   return { title: document.title, h1: txt(document.querySelector('h1')), sub: txt(document.querySelector('.report-subtitle')), cards, badges,
     errTab: txt(document.querySelector('.tab-btn[data-tab="errors"]')), pills, bodyClass: document.body.className, state: st };
@@ -710,10 +711,11 @@ function judgeView(view, ctxBase) {
   // 2 title and heading
   chk(2, W("the file's title and heading"), `${ps.h1} — Dashboard Snapshot | ${ps.h1}`, `${ss.title} | ${ss.h1}`, ss.title === `${ps.h1} — Dashboard Snapshot` && ss.h1 === ps.h1, { evidence: ev });
   // 3 the subtitle
-  const sm = /^Snapshot: (.*) \| Duration: (\S+) \| Samples: (\S+)$/.exec(ss.sub || '');
+  const sm = /^Snapshot: (.*) \| Status when saved: ([^|]+) \| Duration: (\S+) \| Samples: (\S+)$/.exec(ss.sub || '');
+  const state = (ps.state.status || '').split(',')[0]; // the header adds the time to "Connection lost"
   const card = (r, label) => { const c = r.cards.find((x) => x.label === label); return c ? c.value : null; };
-  chk(3, W('the subtitle'), `Snapshot: <${s.localeTexts[0]}, as the browser writes the export's moment> | Duration: ${card(ps, 'Duration')} | Samples: ${card(ps, 'Total Samples')}`, ss.sub,
-    !!sm && s.localeTexts.includes(sm[1]) && sm[2] === card(ps, 'Duration') && sm[3] === card(ps, 'Total Samples'), { evidence: ev });
+  chk(3, W('the subtitle'), `Snapshot: <${s.localeTexts[0]}, as the browser writes the export's moment> | Status when saved: ${state} | Duration: ${card(ps, 'Duration')} | Samples: ${card(ps, 'Total Samples')}`, ss.sub,
+    !!sm && s.localeTexts.includes(sm[1]) && sm[2] === state && sm[3] === card(ps, 'Duration') && sm[4] === card(ps, 'Total Samples'), { evidence: ev });
   // 4 the cards
   for (let i = 0; i < Math.max(ps.cards.length, ss.cards.length); i++) {
     const a = ps.cards[i] || {}; const b = ss.cards[i] || {};
