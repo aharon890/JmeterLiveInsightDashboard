@@ -10,12 +10,13 @@ Real-time browser-based dashboard for monitoring JMeter test execution. Zero inf
 4. Run test — dashboard opens automatically at `http://localhost:7566`
 
 To build from source instead, `mvn package -DskipTests` writes the jar to `target/`; with a local JMeter install, `./scripts/build.sh` builds it and copies it to `lib/ext/` for you
-(`scripts/build.bat` on Windows). No JMeter installed? Run everything in Docker:
+(`scripts\build.bat` on Windows). No JMeter installed? Run everything in Docker (on Windows, from Git Bash):
 
 ```bash
-./scripts/run-docker-dashboard.sh    # build, run the smoke plan in a container,
-                                     # then browse http://localhost:7566
+./scripts/run-docker-dashboard.sh
 ```
+
+It builds the jar and runs the smoke plan in a container; browse `http://localhost:7566`.
 
 ## What It Does
 
@@ -50,7 +51,9 @@ JMeter Process                          Browser
 
 ## Configuration
 
-Six settings have a field in the listener's GUI panel: `port`, `bind`, `open.browser`, `update.interval`, `window.max` and `hide.patterns`. Every setting can be set as a JMeter property (`-Jlive.dashboard.port=7600`).
+Six settings have a field in the listener's GUI panel: `port`, `bind`, `open.browser`, `update.interval`, `window.max` and `hide.patterns`. Every setting can be set as a JMeter property: `jmeter -n -t test.jmx "-Jlive.dashboard.port=7600"`.
+Keep the double quotes: they work in every shell, and without them Windows PowerShell cuts the
+setting at its first dot, and it is lost with no message.
 A value saved in the test plan wins over the property, except for `bind` and
 `open.browser`, where the `-J` property wins so automation can override them
 without editing the `.jmx`.
@@ -84,11 +87,11 @@ All documentation is in [`docs/`](docs/):
 
 ## Testing
 
-```bash
-./scripts/test-smoke.sh          # ~35s  — fast gate while developing
-./scripts/test-regression.sh     # ~3.5m — full gate when a feature or fix is done
-./scripts/merge-pr.sh            # merge the PR on a green regression of that exact content
-```
+| Command | What it is |
+|---------|------------|
+| `./scripts/test-smoke.sh` | ~35 s, the fast gate while developing |
+| `./scripts/test-regression.sh` | ~3.5 min, the full gate when a feature or fix is done |
+| `./scripts/merge-pr.sh` | Merges the PR on a green regression of that exact content |
 
 (`.bat` wrappers of the same names on Windows.)
 

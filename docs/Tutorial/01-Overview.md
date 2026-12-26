@@ -28,11 +28,7 @@ The dashboard is a **single HTML page** served by an embedded HTTP server inside
 
 ## Installation
 
-Download the plugin JAR from the [GitHub Releases page](https://github.com/aharon890/JmeterLiveInsightDashboard/releases) and copy it to JMeter's extension directory. Remove any older `jmeter-live-dashboard-*.jar` there first:
-
-```bash
-cp jmeter-live-dashboard-1.7.0.jar $JMETER_HOME/lib/ext/
-```
+Download `jmeter-live-dashboard-1.7.0.jar` from the [GitHub Releases page](https://github.com/aharon890/JmeterLiveInsightDashboard/releases) and copy it to the `lib/ext/` folder of your JMeter. Remove any older `jmeter-live-dashboard-*.jar` there first.
 
 No other dependencies. The JAR is self-contained.
 
@@ -40,8 +36,9 @@ No other dependencies. The JAR is self-contained.
 
 ```bash
 mvn clean package -DskipTests
-cp target/jmeter-live-dashboard-1.7.0.jar $JMETER_HOME/lib/ext/
 ```
+
+Then copy `target/jmeter-live-dashboard-1.7.0.jar` to `lib/ext/` as above.
 
 ## Quick Start
 
@@ -64,14 +61,12 @@ The test plan (`test.jmx`) must contain the Live Insight Dashboard listener — 
 **With custom settings:**
 
 ```bash
-jmeter -n -t test.jmx \
-  -Jlive.dashboard.bind=0.0.0.0 \
-  -Jlive.dashboard.access.token=generate \
-  -Jlive.dashboard.open.browser=false \
-  -Jlive.dashboard.idle.timeout=1800
+jmeter -n -t test.jmx "-Jlive.dashboard.bind=0.0.0.0" "-Jlive.dashboard.access.token=generate" "-Jlive.dashboard.open.browser=false" "-Jlive.dashboard.idle.timeout=1800"
 ```
 
-This makes the dashboard reachable from other machines through its access link, opens no browser on the load generator, and keeps it serving for 30 minutes after the test ends with no tab open. The link is on the start line of `jmeter.log`; open it as `http://<your-ip>:7566/?token=...`. Without `live.dashboard.access.token` the dashboard is open to anyone who can reach its port. Port, update interval, chart history and hide patterns are saved in the plan; set them in the listener panel.
+Type it on one line and keep each setting in double quotes. In this form it works in Command Prompt, PowerShell and Git Bash, and in a macOS or Linux terminal. Without the quotes, Windows PowerShell cuts a setting at its first dot, and the setting is lost with no message.
+
+These settings make the dashboard reachable from other machines through its access link, open no browser on the load generator, and keep it serving for 30 minutes after the test ends with no tab open. The link is on the start line of `jmeter.log`; open it as `http://<your-ip>:7566/?token=...`. Without `live.dashboard.access.token` the dashboard is open to anyone who can reach its port. Port, update interval, chart history and hide patterns are saved in the plan; set them in the listener panel.
 
 See [Configuration](10-Configuration.md) for all available properties.
 

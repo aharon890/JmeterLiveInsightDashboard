@@ -21,6 +21,21 @@ When the Live Insight Dashboard listener is added to a test plan, the listener p
 
 All properties use the `-J` flag on the JMeter command line or can be set in `jmeter.properties`.
 
+**Put each `-J` setting in double quotes, and the whole command on one line:**
+
+```bash
+jmeter -n -t test.jmx "-Jlive.dashboard.sla.default.p95=2000" "-Jlive.dashboard.sla.default.errorRate=5"
+```
+
+This form works in Command Prompt, PowerShell and Git Bash, and in a macOS or Linux terminal. Without the quotes, PowerShell cuts a setting at its first dot. The setting is then lost, and neither JMeter nor the dashboard says so: a lost SLA limit is off, and a sampler whose every request fails gets no FAIL. To see what arrived, look in `jmeter.log`:
+
+| Line in `jmeter.log` | Meaning |
+|----------------------|---------|
+| `Setting JMeter property: live.dashboard.port=7600` | The setting arrived |
+| `Setting JMeter property: live=.dashboard.port=7600` | The quotes were missing: the setting is lost |
+
+Many settings are easier to keep in a file, which needs no quotes in any shell: see [Example: Full Configuration](#example-full-configuration).
+
 ### Activation
 
 | Property | Default | Description |
@@ -63,7 +78,7 @@ All properties use the `-J` flag on the JMeter command line or can be set in `jm
 
 Set SLA properties to `-1` to disable. When both are disabled, the header SLA badge is hidden and the rows of the Samplers table have no badge.
 
-**A T above F is refused.** No response time could then be "tolerating": a sample would go from satisfied straight to frustrated. `jmeter.log` gets a warning that names both settings with their values, and the dashboard uses JMeter's own two report thresholds (500 and 1500 ms unless you changed them; if those two are the wrong way round as well, 500 and 1500 ms). To use a T above 1500 ms, raise F with it: `-Jlive.dashboard.apdex.threshold=2000 -Jjmeter.reportgenerator.apdex_tolerated_threshold=8000`.
+**A T above F is refused.** No response time could then be "tolerating": a sample would go from satisfied straight to frustrated. `jmeter.log` gets a warning that names both settings with their values, and the dashboard uses JMeter's own two report thresholds (500 and 1500 ms unless you changed them; if those two are the wrong way round as well, 500 and 1500 ms). To use a T above 1500 ms, raise F with it: `"-Jlive.dashboard.apdex.threshold=2000" "-Jjmeter.reportgenerator.apdex_tolerated_threshold=8000"`.
 
 ### Error Sampling
 
@@ -107,19 +122,28 @@ jmeter -n -t test.jmx
 
 ## Example: Full Configuration
 
-```bash
-jmeter -n -t test.jmx \
-  -Jlive.dashboard.port=8080 \
-  -Jlive.dashboard.bind=0.0.0.0 \
-  -Jlive.dashboard.update.interval=1 \
-  -Jlive.dashboard.window.max=7200 \
-  -Jlive.dashboard.sla.default.p95=2000 \
-  -Jlive.dashboard.sla.default.errorRate=5 \
-  -Jlive.dashboard.apdex.threshold=300 \
-  -Jlive.dashboard.hide.patterns="JSR223*,Debug*,BeanShell*,Setup*" \
-  -Jlive.dashboard.error.samples.max=200 \
-  -Jlive.dashboard.idle.timeout=1800
+Write the settings to a file, here `dashboard.properties`, one on a line and without quotes:
+
+```properties
+live.dashboard.port=8080
+live.dashboard.bind=0.0.0.0
+live.dashboard.update.interval=1
+live.dashboard.window.max=7200
+live.dashboard.sla.default.p95=2000
+live.dashboard.sla.default.errorRate=5
+live.dashboard.apdex.threshold=300
+live.dashboard.hide.patterns=JSR223*,Debug*,BeanShell*,Setup*
+live.dashboard.error.samples.max=200
+live.dashboard.idle.timeout=1800
 ```
+
+Give JMeter the file with `-q`. The command is the same in every shell:
+
+```bash
+jmeter -n -t test.jmx -q dashboard.properties
+```
+
+A setting in the file counts as a `-J` setting. A `-J` that stands after `-q` on the command line wins over the file.
 
 A plan saved from the JMeter GUI always holds Port, Update Interval, Chart History Limit and Auto-hide patterns, so set those four in the listener panel; Port and Auto-hide patterns can instead be cleared there to hand them to `-J`.
 
@@ -137,10 +161,7 @@ This configures:
 ## Example: Team Sharing
 
 ```bash
-jmeter -n -t test.jmx \
-  -Jlive.dashboard.bind=0.0.0.0 \
-  -Jlive.dashboard.access.token=generate \
-  -Jlive.dashboard.open.browser=false
+jmeter -n -t test.jmx "-Jlive.dashboard.bind=0.0.0.0" "-Jlive.dashboard.access.token=generate" "-Jlive.dashboard.open.browser=false"
 ```
 
 Binds to all interfaces so team members can open the dashboard from their own machines. Disables auto-open since the test runner may be headless.
@@ -155,26 +176,28 @@ Send teammates that link with your machine's name or address in place of `localh
 
 - **With the link:** the dashboard. Opened once, their browser remembers it, and the plain address `http://<your-ip>:7566` works from then on in that browser.
 - **Without the link:** the answer "This dashboard needs its access link". They cannot read the run or stop it.
-- **A script** (curl, a pipeline) sends the token in a header: `curl -H "Authorization: token 3f9c...e1" http://<your-ip>:7566/api/status`.
+- **A script** (curl, a pipeline) sends the token in a header: `curl -H "Authorization: token 3f9c...e1" http://<your-ip>:7566/api/status`. In Windows PowerShell write `curl.exe`: there, `curl` is another command.
 
-Each JMeter start makes a new token; runs started one after another in the same JMeter window keep it. To keep one link over several JMeter starts, for example a script that runs plans one after another on the same port, give every run the same token of your own: `-Jlive.dashboard.access.token=<16 to 128 letters, digits, - _ . ~>`. A token of your own is written to every run's `jmeter.log`, on the start line: whoever can read the log of one run has the link for every run that reuses the token.
+Each JMeter start makes a new token; runs started one after another in the same JMeter window keep it. To keep one link over several JMeter starts, for example a script that runs plans one after another on the same port, give every run the same token of your own: `"-Jlive.dashboard.access.token=<16 to 128 letters, digits, - _ . ~>"`. A token of your own is written to every run's `jmeter.log`, on the start line: whoever can read the log of one run has the link for every run that reuses the token.
 
 A token that is set is asked for on every bind, `localhost` included: a dashboard on `localhost` behind a reverse proxy, an SSH tunnel or a port-forward is reached from other machines too. Without the property nothing changes on `localhost`. The token keeps out people who can reach the port; it is not encryption, so it does not protect against someone who can read the network traffic.
 
-Without the property a dashboard bound beyond `localhost` is open to anyone who can reach its port, and `jmeter.log` says so at start. `-Jlive.dashboard.access.token=not_required` states that this is intended and silences the warning.
+Without the property a dashboard bound beyond `localhost` is open to anyone who can reach its port, and `jmeter.log` says so at start. `"-Jlive.dashboard.access.token=not_required"` states that this is intended and silences the warning.
 
-**In a pipeline.** An empty value counts as not set, because JMeter itself drops a property given as `-Jname=`. So `-Jlive.dashboard.access.token="$DASHBOARD_TOKEN"` with the variable unset starts an open dashboard. Write `-Jlive.dashboard.access.token="${DASHBOARD_TOKEN:-generate}"` to fall back to a generated link.
+**In a pipeline.** An empty value counts as not set, because JMeter itself drops a property given as `-Jname=`. So a token taken from a variable that is not set starts an open dashboard. Fall back to a generated link:
+
+| Shell of the step | Setting |
+|-------------------|---------|
+| bash, sh, zsh | `"-Jlive.dashboard.access.token=${DASHBOARD_TOKEN:-generate}"` |
+| PowerShell | `"-Jlive.dashboard.access.token=$(if ($env:DASHBOARD_TOKEN) {$env:DASHBOARD_TOKEN} else {'generate'})"` |
+| Command Prompt | `"-Jlive.dashboard.access.token=%DASHBOARD_TOKEN%"`, after the line `if not defined DASHBOARD_TOKEN set DASHBOARD_TOKEN=generate` |
 
 **Several dashboards on one machine.** The browser remembers each link under the port of the address you opened, so two JMeter containers published on ports 7566 and 7567 keep their own links, and so do two tunnels.
 
 ## Example: CI/CD Pipeline
 
 ```bash
-jmeter -n -t test.jmx \
-  -Jlive.dashboard.open.browser=false \
-  -Jlive.dashboard.idle.timeout=60 \
-  -Jlive.dashboard.sla.default.p95=1000 \
-  -Jlive.dashboard.sla.default.errorRate=2
+jmeter -n -t test.jmx "-Jlive.dashboard.open.browser=false" "-Jlive.dashboard.idle.timeout=60" "-Jlive.dashboard.sla.default.p95=1000" "-Jlive.dashboard.sla.default.errorRate=2"
 ```
 
 No browser auto-open (headless CI). Short idle timeout. SLA thresholds for monitoring.
@@ -187,11 +210,19 @@ When the dashboard is up, `jmeter.log` gets one line with its address:
 Live Dashboard <version> started: http://localhost:7566
 ```
 
-The address is the one in use: the next free port when the configured one was taken, and the access link when a token is set. Scripts and tools read this line to find the dashboard, so its wording is fixed: `Live Dashboard`, the version (one word), `started:`, the address, which ends the line. For example:
+The address is the one in use: the next free port when the configured one was taken, and the access link when a token is set. Scripts and tools read this line to find the dashboard, so its wording is fixed: `Live Dashboard`, the version (one word), `started:`, the address, which ends the line. This prints the address alone, on macOS, on Linux and in Git Bash:
 
 ```bash
 sed -n 's/.*Live Dashboard .* started: \(http[^ ]*\).*/\1/p' jmeter.log
 ```
+
+In PowerShell:
+
+```powershell
+(Select-String 'Live Dashboard \S+ started: (\S+)' jmeter.log).Matches.Groups[1].Value
+```
+
+In Command Prompt, `findstr /C:" started: http" jmeter.log` prints the whole line.
 
 ## Property Precedence
 
@@ -200,7 +231,7 @@ round. A value saved in the `.jmx` (whether typed into the GUI panel or edited b
 cannot be overridden from the command line:
 
 1. GUI listener panel / saved `.jmx` element value (highest priority)
-2. `-J` command-line properties
+2. `-J` command-line properties, and those of a file given with `-q`
 3. `jmeter.properties` file
 4. Built-in defaults (lowest priority)
 
@@ -217,8 +248,9 @@ normal rule and needs no exception.
 **Two settings have no element value at all** and are configured only by property, so `-J`
 always works for them: `live.dashboard.enabled` and `live.dashboard.error.samples.max`.
 
-Practical consequence: if a `-J` property appears to be ignored, check whether the value
-is saved in the element. Clear the Port or Auto-hide patterns field in the GUI (or remove
+Practical consequence: if a `-J` property appears to be ignored, check two things. Did it
+arrive whole? In PowerShell it needs its quotes, see [CLI Properties](#cli-properties). And is
+the value saved in the element? Clear the Port or Auto-hide patterns field in the GUI (or remove
 the property from the `.jmx`) and the `-J` value takes effect. An emptied Update Interval
 or Chart History Limit field is not saved, so the plan keeps its old value: set the value
 in the panel, or remove the property from the `.jmx`.
@@ -226,7 +258,7 @@ in the panel, or remove the property from the `.jmx`.
 ## Tips
 
 - Add the Live Insight Dashboard listener to your test plan, then tune behavior with `-J` properties per run — but only for settings the plan has **not** already pinned. A value saved in the element wins over `-J` (see Property Precedence above). Clearing the Port or Auto-hide patterns field hands control back to `-J`; an emptied Update Interval or Chart History Limit field is not saved.
-- **`live.dashboard.bind` and `live.dashboard.open.browser` can always be driven by `-J`.** Both describe the machine rather than the test, and the GUI writes both into every plan it saves, so for these two the `-J` value wins over the saved element value. `-Jlive.dashboard.bind=0.0.0.0` makes the dashboard reachable from other machines regardless of what the plan has saved.
+- **`live.dashboard.bind` and `live.dashboard.open.browser` can always be driven by `-J`.** Both describe the machine rather than the test, and the GUI writes both into every plan it saves, so for these two the `-J` value wins over the saved element value. `"-Jlive.dashboard.bind=0.0.0.0"` makes the dashboard reachable from other machines regardless of what the plan has saved.
 - Set `bind=0.0.0.0` to share the dashboard with team members on the same network, and add `live.dashboard.access.token=generate` so that only someone with the link from `jmeter.log` can read the run and stop it. Without it there is no login: anyone who can reach that port can do both.
 - On the default `localhost` bind the dashboard answers only to `localhost`, `127.0.0.1` and `[::1]`, on any port, so an SSH tunnel works. Any other host name gets a 403; a reverse proxy in front of it has to send `Host: localhost`.
 - Lower the update interval to 1 second for more responsive charts during short tests.

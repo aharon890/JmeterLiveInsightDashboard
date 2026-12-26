@@ -45,14 +45,12 @@ a { color: #0969da; text-decoration: none; }
 <li>Java <strong>11+</strong></li>
 </ul>
 <h2>Installation</h2>
-<p>Download the plugin JAR from the <a href="https://github.com/aharon890/JmeterLiveInsightDashboard/releases">GitHub Releases page</a> and copy it to JMeter&#39;s extension directory. Remove any older <code>jmeter-live-dashboard-*.jar</code> there first:</p>
-<pre><code class="language-bash">cp jmeter-live-dashboard-1.7.0.jar $JMETER_HOME/lib/ext/
-</code></pre>
+<p>Download <code>jmeter-live-dashboard-1.7.0.jar</code> from the <a href="https://github.com/aharon890/JmeterLiveInsightDashboard/releases">GitHub Releases page</a> and copy it to the <code>lib/ext/</code> folder of your JMeter. Remove any older <code>jmeter-live-dashboard-*.jar</code> there first.</p>
 <p>No other dependencies. The JAR is self-contained.</p>
 <h3>Build from Source</h3>
 <pre><code class="language-bash">mvn clean package -DskipTests
-cp target/jmeter-live-dashboard-1.7.0.jar $JMETER_HOME/lib/ext/
 </code></pre>
+<p>Then copy <code>target/jmeter-live-dashboard-1.7.0.jar</code> to <code>lib/ext/</code> as above.</p>
 <h2>Quick Start</h2>
 <h3>GUI Mode</h3>
 <ol>
@@ -67,13 +65,10 @@ cp target/jmeter-live-dashboard-1.7.0.jar $JMETER_HOME/lib/ext/
 </code></pre>
 <p>The test plan (<code>test.jmx</code>) must contain the Live Insight Dashboard listener — add it in the GUI and save the plan, then run that saved plan in non-GUI mode. The dashboard opens at <code>http://localhost:7566</code>.</p>
 <p><strong>With custom settings:</strong></p>
-<pre><code class="language-bash">jmeter -n -t test.jmx \
-  -Jlive.dashboard.bind=0.0.0.0 \
-  -Jlive.dashboard.access.token=generate \
-  -Jlive.dashboard.open.browser=false \
-  -Jlive.dashboard.idle.timeout=1800
+<pre><code class="language-bash">jmeter -n -t test.jmx &quot;-Jlive.dashboard.bind=0.0.0.0&quot; &quot;-Jlive.dashboard.access.token=generate&quot; &quot;-Jlive.dashboard.open.browser=false&quot; &quot;-Jlive.dashboard.idle.timeout=1800&quot;
 </code></pre>
-<p>This makes the dashboard reachable from other machines through its access link, opens no browser on the load generator, and keeps it serving for 30 minutes after the test ends with no tab open. The link is on the start line of <code>jmeter.log</code>; open it as <code>http://&lt;your-ip&gt;:7566/?token=...</code>. Without <code>live.dashboard.access.token</code> the dashboard is open to anyone who can reach its port. Port, update interval, chart history and hide patterns are saved in the plan; set them in the listener panel.</p>
+<p>Type it on one line and keep each setting in double quotes. In this form it works in Command Prompt, PowerShell and Git Bash, and in a macOS or Linux terminal. Without the quotes, Windows PowerShell cuts a setting at its first dot, and the setting is lost with no message.</p>
+<p>These settings make the dashboard reachable from other machines through its access link, open no browser on the load generator, and keep it serving for 30 minutes after the test ends with no tab open. The link is on the start line of <code>jmeter.log</code>; open it as <code>http://&lt;your-ip&gt;:7566/?token=...</code>. Without <code>live.dashboard.access.token</code> the dashboard is open to anyone who can reach its port. Port, update interval, chart history and hide patterns are saved in the plan; set them in the listener panel.</p>
 <p>See <a href="10-Configuration.md">Configuration</a> for all available properties.</p>
 <h2>Dashboard Layout</h2>
 <p>The dashboard has 4 main areas:</p>

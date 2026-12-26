@@ -76,7 +76,7 @@ Score from 0.00 to 1.00 with color coding:
 | 0.70 - 0.85 | Amber | Fair |
 | <= 0.70 | Red | Poor |
 
-Change both thresholds through JMeter's report properties, or override T for the dashboard only with `-Jlive.dashboard.apdex.threshold=300`. A T above F is refused: see [Configuration](10-Configuration.md#sla-and-apdex).
+Change both thresholds through JMeter's report properties, or override T for the dashboard only with `"-Jlive.dashboard.apdex.threshold=300"`. A T above F is refused: see [Configuration](10-Configuration.md#sla-and-apdex).
 
 ## Response Time Chart
 

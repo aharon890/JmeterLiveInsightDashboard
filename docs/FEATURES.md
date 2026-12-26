@@ -20,7 +20,7 @@ The dashboard is organized into **4 tabs**:
 
 ### Header
 A sticky header displays (ordered left to right):
-- **Test name** -- the Test Plan's name: from the GUI tree, or in non-GUI mode from the `.jmx` being run (its file name if the plan has no name). `-JtestPlanName=...` overrides it
+- **Test name** -- the Test Plan's name: from the GUI tree, or in non-GUI mode from the `.jmx` being run (its file name if the plan has no name). `"-JtestPlanName=My test"` overrides it
 - **Elapsed time** -- live timer that freezes when the test ends, and stops at the last update when the connection is lost
 - **Test status** -- Running / Stopping / Ended, or "Connection lost, last update 13:44:54, 5 minutes ago"
 - **Thread count** -- active/max threads
@@ -348,7 +348,7 @@ Score from 0 to 1, displayed as a badge in the header, color-coded:
 - > 0.70 = amber (Fair)
 - <= 0.70 = red (Poor/Unacceptable)
 
-**Configuration:** set JMeter's two report properties (in `user.properties` or with `-J`) and the report and the dashboard both use them. `-Jlive.dashboard.apdex.threshold=300` overrides T for the dashboard only. A T above F is refused with a warning in `jmeter.log` that names both settings, and JMeter's own two thresholds are used.
+**Configuration:** set JMeter's two report properties (in `user.properties` or with `-J`) and the report and the dashboard both use them. `"-Jlive.dashboard.apdex.threshold=300"` overrides T for the dashboard only. A T above F is refused with a warning in `jmeter.log` that names both settings, and JMeter's own two thresholds are used.
 
 ---
 
@@ -503,7 +503,8 @@ Settings come from three places: the listener's GUI panel (saved into the `.jmx`
 properties on the command line, and `jmeter.properties`.
 
 **The element value wins; `-J` is the fallback.** A value saved in the plan cannot be
-overridden from the command line — if a `-J` property seems to be ignored, that is why.
+overridden from the command line. If a `-J` property seems to be ignored, that is why, or it was
+typed without its double quotes in PowerShell (see [Example CLI Usage](#example-cli-usage)).
 Two deliberate exceptions:
 
 - **`live.dashboard.open.browser`** and **`live.dashboard.bind`** invert the rule — `-J`
@@ -569,7 +570,7 @@ Three behaviours that surprise people because nothing on screen announces them.
 can still read the results, and stops only on the idle timeout above — by default ten
 minutes after the last browser disconnects. A JMeter process that will not exit for ten
 minutes after `... end of run` is doing this, not hanging. An open dashboard tab holds the
-connection, so the countdown does not start until you close it; `-Jlive.dashboard.idle.timeout=0`
+connection, so the countdown does not start until you close it; `"-Jlive.dashboard.idle.timeout=0"`
 keeps the server up until JMeter exits.
 
 **The port moves when it is taken.** If 7566 is busy the server tries 7567, 7568 … up to
@@ -602,18 +603,12 @@ up as a dashboard reporting less load than the test is generating.
 ### Example CLI Usage
 
 ```bash
-jmeter -n -t test.jmx \
-  -Jlive.dashboard.port=8080 \
-  -Jlive.dashboard.bind=0.0.0.0 \
-  -Jlive.dashboard.access.token=generate \
-  -Jlive.dashboard.update.interval=1 \
-  -Jlive.dashboard.sla.default.p95=2000 \
-  -Jlive.dashboard.sla.default.errorRate=5 \
-  -Jlive.dashboard.apdex.threshold=300 \
-  -Jlive.dashboard.hide.patterns="JSR223*,Debug*,BeanShell*,Setup*"
+jmeter -n -t test.jmx "-Jlive.dashboard.bind=0.0.0.0" "-Jlive.dashboard.access.token=generate" "-Jlive.dashboard.sla.default.p95=2000" "-Jlive.dashboard.sla.default.errorRate=5"
 ```
 
-A plan saved from the JMeter GUI always holds Port, Update Interval, Chart History Limit and Auto-hide patterns, so for such a plan the `port`, `update.interval` and `hide.patterns` flags above are ignored: set those in the listener panel, or clear Port and Auto-hide patterns there to hand them to `-J`.
+Type it on one line and keep each setting in double quotes: this form works in Command Prompt, PowerShell, Git Bash, bash and zsh. Without the quotes, PowerShell cuts a setting at its first dot, and it is lost with no message. Many settings are easier to keep in a properties file, see [Tutorial 10](Tutorial/10-Configuration.md#example-full-configuration).
+
+A plan saved from the JMeter GUI always holds Port, Update Interval, Chart History Limit and Auto-hide patterns, so for such a plan `port`, `update.interval`, `window.max` and `hide.patterns` on the command line are ignored: set those in the listener panel, or clear Port and Auto-hide patterns there to hand them to `-J`.
 
 ---
 
@@ -694,7 +689,7 @@ If the configured port (default 7566) is already in use, the server automaticall
 ### Idle Timeout
 Once the test has ended, the server auto-stops when no browser has been connected for a configurable idle timeout. While the test runs it never stops on its own:
 - Default: 600 seconds (10 minutes)
-- Configure via `-Jlive.dashboard.idle.timeout=600` (seconds)
+- Configure via `"-Jlive.dashboard.idle.timeout=600"` (seconds)
 - Set to `0` to disable (server stays alive indefinitely)
 - The timeout resets whenever a browser connects
 - When the last browser tab closes and no new connection arrives within the timeout, the server shuts down and releases the port
