@@ -311,6 +311,8 @@ Three-level evaluation against thresholds:
 - **WARN** -- metric between 80% and 100% of threshold
 - **FAIL** -- metric exceeds threshold
 
+Above 10 seconds a percentile reads up to 0.1% low, so a P95 that is over an edge by no more than that gets the verdict below it. For example, with a limit of 35,000 ms a true P95 of 35,006 ms can read 34,987 ms and WARN. The same holds at 80% of the limit, between PASS and WARN.
+
 ### SLA Display
 - **Header badge** -- overall SLA status across all samplers: SLA PASS (green), SLA WARN (amber), SLA FAIL (red)
 - **Sampler table badges** -- per-sampler PASS/WARN/FAIL text badge inline with the sampler name
@@ -506,7 +508,8 @@ Two deliberate exceptions:
   have no GUI field either: set them with `-J`, or by hand in the `.jmx`, where the element
   value still wins.
 
-See [Configuration](Tutorial/10-Configuration.md) for the full precedence rules.
+See [Configuration](Tutorial/10-Configuration.md) for the full precedence rules, and its
+[What each value does](Tutorial/10-Configuration.md#what-each-value-does) for the values a setting takes.
 
 ### Server Properties
 
@@ -517,7 +520,7 @@ See [Configuration](Tutorial/10-Configuration.md) for the full precedence rules.
 | `live.dashboard.bind` | `localhost` | Bind address (use `0.0.0.0` for remote access) |
 | `live.dashboard.access.token` | *(not set)* | Access link, meant for a dashboard bound beyond `localhost`: `generate`, a token of your own, or `not_required`. Once set it is asked for on every bind. Not set: open, with a warning at start beyond `localhost`. `-J` only. See Tutorial 10, "Example: Team Sharing" |
 | `live.dashboard.update.interval` | `2` | Data push interval in seconds |
-| `live.dashboard.open.browser` | `true` | Auto-open the dashboard in the default browser on test start |
+| `live.dashboard.open.browser` | `true` | Auto-open the dashboard in the default browser on test start. Only the word `true` opens it |
 
 ### Window and Retention
 
@@ -535,21 +538,21 @@ See [Configuration](Tutorial/10-Configuration.md) for the full precedence rules.
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `live.dashboard.sla.default.p95` | `-1` | P95 threshold in ms (-1 = disabled) |
-| `live.dashboard.sla.default.errorRate` | `-1` | Error rate threshold as % (-1 = disabled) |
+| `live.dashboard.sla.default.p95` | `-1` | P95 threshold in ms, a plain number (-1 = disabled) |
+| `live.dashboard.sla.default.errorRate` | `-1` | Error rate threshold as %, a plain number (-1 = disabled) |
 | `live.dashboard.apdex.threshold` | JMeter's `apdex_satisfied_threshold` (`500`) | Apdex T in milliseconds. F is always JMeter's `jmeter.reportgenerator.apdex_tolerated_threshold` (`1500`). A T above F is refused with a warning |
 
 ### Error Sampling
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `live.dashboard.error.samples.max` | `100` | Maximum number of recent error samples retained |
+| `live.dashboard.error.samples.max` | `100` | Maximum number of recent error samples retained (0 or less = none) |
 
 ### Idle Timeout
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `live.dashboard.idle.timeout` | `600` | Seconds the server stays up after the test ends with no browser connected (0 = disabled) |
+| `live.dashboard.idle.timeout` | `600` | Seconds the server stays up after the test ends with no browser connected (0 or less = never stops) |
 
 ### Server Lifecycle — what to expect
 

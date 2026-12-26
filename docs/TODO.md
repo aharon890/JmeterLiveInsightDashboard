@@ -153,8 +153,9 @@ One pair of 4,200 s runs at the same time, the live window at its default of 1 h
 - The bound caps memory, and raising it costs most in an overloaded test, where
   slow responses spread widely — while heap at 1,000 samplers is already at its
   budget. A 60 s bound would cost up to ~3x per histogram that reaches it.
-- No setting: nobody would know to change it, and 0.1% above 10 s does not
-  change what anyone reads off the dashboard.
+- No setting: nobody would know to change it. The 0.1% shows in one place: a P95
+  above 10 s that is over an SLA limit, or over 80% of it, by no more than that
+  gets the verdict below it. The docs say so (FEATURES, "SLA Evaluation").
 
 ### Stop and Shutdown do not work on distributed runs — not fixed, by decision
 - Verified with a real two-engine run (Docker): `/api/stop` returns

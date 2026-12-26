@@ -50,6 +50,8 @@ When an SLA is set, each sampler row shows an inline badge. Without one nothing 
 | **WARN** (amber) | At least one metric between 80% and 100% of threshold |
 | **FAIL** (red) | At least one metric exceeds threshold |
 
+Above 10 seconds a percentile reads up to 0.1% low, so a P95 that is over an edge by no more than that gets the badge below it: with a limit of 35,000 ms, a true P95 of 35,006 ms can read 34,987 and WARN.
+
 ![Sampler rows with PASS, WARN and FAIL badges, under a P95 SLA of 800 ms and an error-rate SLA of 10%](../images/samplers-table.png)
 
 ### Color Dots
