@@ -416,6 +416,7 @@ async function framing(o, x, siteHost, j, { press = false, cookie = {}, link = n
     const up = http.request({ host: '127.0.0.1', port: P, path: to, method: q.method === 'POST' ? 'POST' : 'GET', headers: { ...q.headers, host: `localhost:${P}` } }, (u) => {
       const h = { ...u.headers }; delete h['x-frame-options']; delete h['content-security-policy']; s.writeHead(u.statusCode, h); u.pipe(s); });
     up.on('error', () => { try { s.writeHead(502); s.end(); } catch { /* closed */ } }); q.pipe(up);
+    s.on('close', () => up.destroy()); // else the dashboard still has a reader after the browser has gone, and stays up
   });
   let target = '';
   const site = http.createServer((q, s) => { s.writeHead(200, { 'Content-Type': 'text/html' }); s.end(`<!doctype html><title>Another page</title><h1>Another page with the dashboard in a frame</h1><iframe id="f" src="${target}" width="1360" height="860"></iframe>`); });
