@@ -72,6 +72,20 @@ test.describe('The connection to JMeter is lost', () => {
     await expectLost(page, /^Connection lost, last update 13:44:54, 1[56] seconds ago$/);
   });
 
+  test('"Connection lost" is in the failing red of each colour mode, and reads at 4.5:1 or more', async ({ page }) => {
+    await openRun(page);
+    await page.clock.runFor(16_000);
+    // The colours of a FAIL badge's text, by the page's stylesheet; the ratio is WCAG's, worked out here.
+    const luminance = (c) => { const [r, g, b] = c.match(/\d+/g).map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const look = () => page.evaluate(() => ({ text: getComputedStyle(document.getElementById('testStatus')).color, ground: getComputedStyle(document.querySelector('.report-header')).backgroundColor }));
+    for (const [button, want] of [[null, 'rgb(153, 27, 27)'], ['Toggle colorblind mode', 'rgb(154, 52, 18)'], ['Toggle dark mode', 'rgb(253, 186, 116)'], ['Toggle colorblind mode', 'rgb(252, 165, 165)']]) {
+      if (button) await page.click(`button[title="${button}"]`);
+      const { text, ground } = await look(), [a, b] = [luminance(text), luminance(ground)];
+      expect(text, String(button)).toBe(want);
+      expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   test('a sign of life every 14 s is enough, for as long as the run takes', async ({ page }) => {
     await openRun(page);
     for (let i = 0; i < 5; i++) {

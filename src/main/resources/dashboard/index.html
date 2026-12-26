@@ -1363,12 +1363,12 @@ function updateConnectionUI(){
 /* The state of the run as far as this page knows it, in one word for the header, the exported
    snapshot and the copied summary. An ended run stays Ended when JMeter goes. */
 function runState(){return !S.heardAt?'Connecting...':!S.testRunning?'Ended':S.lost?'Connection lost':S.stopRequested?'Stopping':'Running'}
-var STATE_COLOR={'Running':'success','Connection lost':'danger'};
+var STATE_COLOR={'Running':'--color-success','Connection lost':'--badge-fail-text'};
 function fmtAgo(ms){var s=Math.max(0,Math.floor(ms/1e3)),n=s<60?s:s<3600?Math.floor(s/60):Math.floor(s/3600);return n+' '+(s<60?'second':s<3600?'minute':'hour')+(n===1?'':'s')+' ago'}
 function renderTestStatus(){
     var st=document.getElementById('testStatus'),state=runState();
     setText('testStatus',state==='Connection lost'?state+', last update '+fmtClock(S.heardAt)+', '+fmtAgo(Date.now()-S.heardAt):state);
-    st.style.color='var(--color-'+(STATE_COLOR[state]||'warning')+')';
+    st.style.color='var('+(STATE_COLOR[state]||'--color-warning')+')';
     // Neither button reaches a JMeter the page cannot reach. A press stays pressed until a
     // catch-up says otherwise.
     document.getElementById('btnStop').disabled=state!=='Running';
