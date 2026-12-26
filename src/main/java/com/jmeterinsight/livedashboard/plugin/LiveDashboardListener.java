@@ -67,6 +67,9 @@ public class LiveDashboardListener extends ResultCollector {
     /** The dashboard's access link: a token of your own, "generate" or "not_required". Once set it is asked for on every bind. */
     public static final String ACCESS_TOKEN = "live.dashboard.access.token";
 
+    private static final Set<String> SETTINGS = Set.of(PORT, BIND_ADDRESS, UPDATE_INTERVAL, MAX_RETENTION, HIDE_PATTERNS,
+            SLA_P95, SLA_ERROR_RATE, MAX_ERROR_SAMPLES, OPEN_BROWSER, APDEX_THRESHOLD, IDLE_TIMEOUT, ENABLED, ACCESS_TOKEN);
+
     // JMeter's own HTML-report Apdex thresholds, set in bin/jmeter.properties and
     // overridable like any JMeter property. The dashboard's Apdex follows them, so
     // the header badge and JMeter's report read the same number.
@@ -260,6 +263,29 @@ public class LiveDashboardListener extends ResultCollector {
         return others;
     }
 
+    /**
+     * The warning for a {@code -Jlive.dashboard...} setting that Windows PowerShell cut, or null when there is none.
+     * Without quotes PowerShell cuts it at the first dot, and JMeter then sets a property named "live" whose value begins
+     * with that dot. The run went on without the setting and nothing but JMeter's own line said so: a lost SLA limit is
+     * off, and a sampler whose every request fails reads OK.
+     *
+     * <p>The value may be an access token, so none of it is repeated: the name only when it is one of the settings, as a
+     * name typed wrongly could hold the token too. Every cut setting lands in the one property, so the last one is left.
+     */
+    static String cutSettingWarning(String live) {
+        if (live == null || !live.startsWith(".")) {
+            return null; // a property of the plan's own
+        }
+        int equals = live.indexOf('=');
+        String name = "live" + (equals < 0 ? live : live.substring(0, equals));
+        boolean known = SETTINGS.contains(name);
+        return "Live Dashboard: a setting did not arrive: " + (known ? name : "which one cannot be told")
+                + ". JMeter has a property named \"live\" instead, which is what Windows PowerShell makes of a -J setting "
+                + "without quotes: it cuts it at the first dot. Put each -J setting in double quotes: \"-J"
+                + (known ? name + "=...\"" : "live.dashboard.port=7600\", for example")
+                + ". If more than one had no quotes, all of them are lost and only the last can be named here.";
+    }
+
     private void startDashboard() {
         // Stop any previous server (GUI mode: multiple runs without JMeter restart)
         if (server != null) {
@@ -281,6 +307,10 @@ public class LiveDashboardListener extends ResultCollector {
 
         String testName = resolveTestName();
         warnAboutOtherPluginJars();
+        String cutSetting = cutSettingWarning(JMeterUtils.getProperty("live"));
+        if (cutSetting != null) {
+            log.warn(cutSetting);
+        }
 
         try {
             // Inside the try: anything thrown here escapes testStarted into JMeter's

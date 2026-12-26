@@ -154,8 +154,8 @@ drift had three different totals in three files. Everything else links here.
 | Layer | Count | Command |
 |---|---|---|
 | The page's functions in Node (smoke and regression) | 86 tests in 8 files: 36 laws, 10 on the shades of the palettes, 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
-| Java, fast tier (smoke) | 305 | `mvn test -DexcludedGroups=slow` |
-| Java, full (regression) | 313 across 16 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
+| Java, fast tier (smoke) | 309 | `mvn test -DexcludedGroups=slow` |
+| Java, full (regression) | 317 across 16 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 30 | `npm run test:smoke` |
 | Playwright full | 382 across 32 specs | `npm test` |
 | Docker E2E | 33 checks, D1–D26 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
@@ -170,7 +170,7 @@ drift had three different totals in three files. Everything else links here.
 | The package, LID suite L90 (on demand, after a release) | 40 checks (LID-L90-001 to -071, numbered by group) in 7 groups: the released jar against GitHub's digest and a build of its tag (9), the licences inside it (4), the README's install on a clean JMeter (12, 14 or more real JMeter runs), `build.sh` from the source archive (3), the README's Docker command (6, 2 runs in a container), GitHub's side and every link (4), the documentation site in headless Chromium (2); each check judged again with its own fact spoiled and the 5 known differences as if repaired (`--self-test <dir>`); added 2026-12-24 | `node scripts/suite/l90-package.mjs` |
 | Versions and systems, LID suite L91 (on demand) | 14 checks (LID-L91-001 to -014) over one cell a version: 8 on a gate cell (`java-<n>`, `installed`), 7 on a `plain-<n>` cell, 3 on a browser cell; each check shown failing on its own planted fault (`--self-test`); added 2026-12-24 | `node scripts/suite/l91-versions.mjs` |
 | Coverage and mutation testing of `engine` and `server` (on demand only, like the perf harness) | JaCoCo's lines and branches per class, and PIT's mutants: killed, survived and not covered, per class; every engine mutant that survives has its reading in the design notes ("Coverage and mutation testing"); added 2026-12-23 | `node scripts/mutation-test.mjs` |
-| **Total automated** | **781** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **785** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged); `StartLineContractTest` (4) added
@@ -1003,7 +1003,8 @@ The server's survivors were scored, not read one by one (the mission read the en
   a bare `docker run` with mounts will break on Windows again.
 - **Quote `-J` arguments in PowerShell.** Unquoted, PowerShell splits
   `-Jlive.dashboard.bind=0.0.0.0` at the first dot and JMeter reads the property
-  name as just `live` — the setting is then silently ignored.
+  name as just `live`: the setting is then ignored. The dashboard names it in a warning
+  in `jmeter.log`, without its value (`LiveDashboardListener.cutSettingWarning`).
 - **Config precedence is not uniform.** Saved element values beat `-J` for
   `port`/`interval` and most other settings, but `-J` beats the saved value for
   `bind` and `open.browser` (deliberately — see `LiveDashboardListener.getBindConfig()`
