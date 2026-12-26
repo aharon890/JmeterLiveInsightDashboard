@@ -17,6 +17,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.Predicate;
 import java.util.zip.GZIPOutputStream;
 
 /**
@@ -82,6 +83,7 @@ public class DashboardServer {
     // heap and a socket's worth of buffers. Extra requests wait their turn.
     private final Semaphore catchupPermits = new Semaphore(2);
     private ScheduledExecutorService scheduler;
+    private ScheduledExecutorService heartbeat;
     private ScheduledExecutorService idleTimer;
     private String cachedDashboardHtml;
     private String cachedEchartsJs;
@@ -185,6 +187,7 @@ public class DashboardServer {
                 throw new IllegalArgumentException("update interval must be positive, was " + interval);
             }
             scheduleNextTick();
+            startHeartbeat();
             started = true;
         } finally {
             if (!started) {
@@ -234,6 +237,9 @@ public class DashboardServer {
         if (scheduler != null) {
             scheduler.shutdownNow();
         }
+        if (heartbeat != null) {
+            heartbeat.shutdownNow();
+        }
         for (SseClient client : sseClients) {
             client.drop();
         }
@@ -250,9 +256,8 @@ public class DashboardServer {
     }
 
     /**
-     * Called when the test ends. Starts the idle timeout countdown
-     * if no SSE clients are connected. Also starts a periodic check
-     * for disconnected clients that haven't been detected yet.
+     * Called when the test ends. Starts the idle timeout countdown if no SSE clients are
+     * connected. One that has left without a word is found by the next heartbeat.
      */
     public void onTestEnded() {
         testEnded = true;
@@ -263,21 +268,40 @@ public class DashboardServer {
             broadcastBucket();
             scheduler.shutdownNow();
         }
-
-        // Start periodic dead-client detection (every 2s) since broadcastBucket
-        // won't detect dead clients when there's no new data after test ends
-        if (idleTimeoutSeconds > 0) {
-            ScheduledExecutorService clientChecker = Executors.newSingleThreadScheduledExecutor(r -> {
-                Thread t = new Thread(r, "LiveDashboard-ClientChecker");
-                t.setDaemon(true);
-                return t;
-            });
-            clientChecker.scheduleAtFixedRate(() -> {
-                if (stopped) { clientChecker.shutdownNow(); return; }
-                sendToAll("heartbeat", "{\"type\":\"heartbeat\"}");
-            }, 2, 2, TimeUnit.SECONDS);
-        }
         scheduleIdleShutdownIfNeeded();
+    }
+
+    // The page says "Connection lost" after 15 s without any message (LOST_AFTER_MS in
+    // index.html), so seven of these in a row must go missing first.
+    private static final int HEARTBEAT_SECONDS = 2;
+
+    /**
+     * A sign of life for every page, from the start of the server until it stops. Without it a
+     * page cannot tell a run with nothing to report (before the first sample, between two slow
+     * updates) from a JMeter or a network that is gone. It also finds the readers that have
+     * left when there is nothing else to send, which the idle timeout needs after the end.
+     *
+     * <p>It has a thread of its own: the broadcaster's can be busy with a large slot, and a busy
+     * JMeter must not look like a dead one. A fixed delay, not a fixed rate: after a stall the
+     * rate would send every beat it missed at once.
+     */
+    private void startHeartbeat() {
+        heartbeat = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "LiveDashboard-Heartbeat");
+            t.setDaemon(true);
+            return t;
+        });
+        heartbeat.scheduleWithFixedDelay(() -> {
+            try {
+                // During the run a reader with updates waiting gets none: they are its sign of
+                // life, and beats would use up half of the room it has to catch up in. After the
+                // end nothing else fills that room, and a reader that hangs must still be dropped.
+                sendToAll("heartbeat", "{\"type\":\"heartbeat\"}", client -> testEnded || !client.isBehind());
+            } catch (RuntimeException e) {
+                // Thrown on, it would end the schedule, and every page would call the run lost.
+                log.debug("Error sending the heartbeat: {}", e.getMessage());
+            }
+        }, HEARTBEAT_SECONDS, HEARTBEAT_SECONDS, TimeUnit.SECONDS);
     }
 
     private void scheduleIdleShutdownIfNeeded() {
@@ -809,10 +833,14 @@ public class DashboardServer {
      * can forget the empty-client callback.
      */
     private void sendToAll(String event, String json) {
+        sendToAll(event, json, client -> true);
+    }
+
+    private void sendToAll(String event, String json, Predicate<SseClient> wanted) {
         if (sseClients.isEmpty()) return;
         List<SseClient> deadClients = new ArrayList<>();
         for (SseClient client : sseClients) {
-            if (!client.send(event, json)) {
+            if (wanted.test(client) && !client.send(event, json)) {
                 deadClients.add(client);
             }
         }
@@ -999,6 +1027,13 @@ public class DashboardServer {
             } catch (IOException e) {
                 alive = false;
                 return false;
+            }
+        }
+
+        /** Whether frames are waiting for this client's writer. */
+        boolean isBehind() {
+            synchronized (queue) {
+                return !queue.isEmpty();
             }
         }
 

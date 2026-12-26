@@ -566,6 +566,91 @@ class DashboardServerTest {
         }
     }
 
+    // --- A sign of life ---
+
+    /** Reads the stream until it holds this many frames of the event, or the time is up; returns all it read. */
+    private String readUntil(InputStream is, String event, int count, long timeoutMs) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        byte[] buf = new byte[1 << 16];
+        while (System.currentTimeMillis() < deadline && framesOf(event, sb.toString()) < count) {
+            if (is.available() > 0) {
+                int len = is.read(buf);
+                if (len == -1) break;
+                sb.append(new String(buf, 0, len, StandardCharsets.UTF_8));
+            } else {
+                Thread.sleep(50);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static int framesOf(String event, String stream) {
+        return stream.split("event: " + event + "\n", -1).length - 1;
+    }
+
+    /**
+     * The page says "Connection lost" when nothing has arrived for 15 s, so a run that has
+     * nothing to report must still be heard: before the first sample, and between two updates
+     * that are a minute apart. The server used to be silent in both.
+     */
+    @Test
+    void testASignOfLifeArrivesWhenThereIsNothingToReport() throws Exception {
+        int port = findFreePort();
+        LiveAggregator minuteUpdates = new LiveAggregator(60000, 600000, 100, -1, -1, 500, NO_HIDE);
+        server = startServer(minuteUpdates, port);
+
+        HttpURLConnection conn = openConnection(port, "/api/events");
+        conn.setReadTimeout(8000);
+        String stream = readUntil(conn.getInputStream(), "heartbeat", 2, 5500);
+        conn.disconnect();
+
+        assertEquals(2, framesOf("heartbeat", stream), "signs of life in 5.5 s, one every 2 s: " + stream);
+        assertEquals(0, framesOf("bucket", stream), "nothing to report in this time: " + stream);
+    }
+
+    /** It used to come only with an idle timeout set: with 0 a page open after the end heard nothing any more. */
+    @Test
+    void testASignOfLifeArrivesAfterTheEndWithoutAnIdleTimeout() throws Exception {
+        int port = findFreePort();
+        LiveAggregator agg = createPopulatedAggregator();
+        server = startServerWithTimeout(agg, port, 0);
+        HttpURLConnection conn = openConnection(port, "/api/events");
+        conn.setReadTimeout(8000);
+        InputStream is = conn.getInputStream();
+        readSseEvent(is, 3000);
+
+        agg.testEnded();
+        server.onTestEnded();
+        String stream = readUntil(is, "heartbeat", 1, 3500);
+        conn.disconnect();
+
+        assertEquals(1, framesOf("heartbeat", stream), "a sign of life after the end: " + stream);
+    }
+
+    /**
+     * What waits for a slow reader is limited to 1,000 frames, over half an hour of updates. A sign
+     * of life is not queued behind them: it would say nothing they do not, and halve that time.
+     */
+    @Test
+    @Tag("slow")
+    void testASignOfLifeIsNotQueuedBehindWaitingUpdates() throws Exception {
+        int port = findFreePort();
+        LiveAggregator agg = new LiveAggregator(60000, 600000, 100, -1, -1, 500, NO_HIDE);
+        server = startServer(agg, port);
+
+        try (Socket stalled = openStalledSseReader(port)) {
+            awaitConnectedClients(port, 1, 5000);
+            flood(server, 3).join(5000);
+            Thread.sleep(6500); // three signs of life fall into this time
+            String stream = readUntil(stalled.getInputStream(), "heartbeat", 2, 1500);
+            assertEquals(3, framesOf("event", stream), "the updates that waited");
+            assertTrue(framesOf("heartbeat", stream) <= 1,
+                    "only the sign of life that falls into the reading, not those of the wait: "
+                            + framesOf("heartbeat", stream));
+        }
+    }
+
     // --- Host header (DNS rebinding) ---
 
     /**
