@@ -62,6 +62,7 @@ import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { jmeterHome, javaExe, privateHome, tcpOpen, canBind, request, catchup, decodeCatchup, parseCsv } from './l8-settings.mjs';
+import { withSummaryRates } from './summary-rates.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT = path.resolve(HERE, '..', '..');
@@ -447,25 +448,14 @@ function judgeMode(mode, dir) {
   return { engines, planted, N, displaced, late, slots: { want: pattern(slotWant), got: pattern(slotGot) }, statistical };
 }
 
-// The results file gives a Statistical summary one time, its end, and the summed time of its samples: read back from
-// it, JMeter's calculator takes that sum for the length of the run. The Aggregate Report of the run itself gets every
-// summary with its first start and last end, and so does the dashboard. Those are the engines' own samples' (JMeter's
-// StatisticalSampleResult.add), so the rates become JMeter's rule over them: samples by the time from the first start
-// to the last end (SamplingStatCalculator.getRate). They are this script's work, so they go to a file of their own
-// (its name is returned), and jmeter-aggregate.json stays what JMeter's calculator wrote.
+// A Statistical run's rates are worked out again (summary-rates.mjs says why). They are this script's work, so they go to
+// a file of their own (its name is returned), and jmeter-aggregate.json stays what JMeter's calculator wrote.
 const SUMMARY_RATES = 'aggregate-with-summary-rates.json';
 function summaryRates(dir) {
   const file = path.join(dir, 'jmeter-aggregate.json');
   if (!fs.existsSync(file)) return null;
-  const agg = JSON.parse(fs.readFileSync(file, 'utf8'));
   const all = [...readRows(path.join(dir, 'engine-a.csv')), ...readRows(path.join(dir, 'engine-b.csv'))];
-  const put = (row, mine) => {
-    const rate = row.samples / ((most(mine.map((r) => r.end)) + most(mine.map((r) => -r.ts))) / 1000);
-    for (const f of ['receivedKBs', 'sentKBs']) row[f] *= rate / row.throughput;
-    row.throughput = rate;
-  };
-  for (const v of Object.values(agg)) { put(v.total, all); for (const [l, row] of Object.entries(v.samplers)) put(row, all.filter((r) => r.label === l)); }
-  fs.writeFileSync(path.join(dir, SUMMARY_RATES), JSON.stringify(agg));
+  fs.writeFileSync(path.join(dir, SUMMARY_RATES), JSON.stringify(withSummaryRates(JSON.parse(fs.readFileSync(file, 'utf8')), all)));
   return SUMMARY_RATES;
 }
 
