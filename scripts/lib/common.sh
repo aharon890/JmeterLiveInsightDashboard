@@ -66,6 +66,8 @@ fi
 # ClassNotFoundException without it. Hence a wrapper, not an export.
 #
 # docker_run()       — use for any docker command carrying container-side paths.
+#                      Off MSYS a container runs as this user: JMeter's image is not
+#                      root, and Linux would refuse it the mounted results folder.
 # docker_host_path() — convert a host path for -v; no-op off MSYS.
 if [[ "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* || "$(uname -s)" == CYGWIN* ]]; then
     # -m yields D:/path (forward slashes): unambiguous for docker's -v parser,
@@ -74,7 +76,10 @@ if [[ "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* || "$(uname -s)" == CYGW
     docker_run() { MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' docker "$@"; }
 else
     docker_host_path() { printf '%s\n' "$1"; }
-    docker_run() { docker "$@"; }
+    docker_run() {
+        if [[ "$1" == run ]]; then shift; set -- run --user "$(id -u):$(id -g)" "$@"; fi
+        docker "$@"
+    }
 fi
 
 # macOS has no `readlink -f`; walk the symlink chain by hand.

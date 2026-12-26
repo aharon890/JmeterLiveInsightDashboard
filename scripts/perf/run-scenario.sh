@@ -160,10 +160,10 @@ EOF
 
 # --- run ---------------------------------------------------------------------
 mounts=(-v "$(docker_host_path "$PLAN_DIR"):/test/perf:ro" -v "$(docker_host_path "$OUT"):/results")
-[[ $PLUGIN -eq 1 ]] && mounts+=(-v "$(docker_host_path "$PLUGIN_JAR"):$JM_HOME/lib/ext/$(basename "$PLUGIN_JAR")")
+[[ $PLUGIN -eq 1 ]] && mounts+=(-v "$(docker_host_path "$PLUGIN_JAR"):$JM_HOME/lib/ext/$(basename "$PLUGIN_JAR"):ro")
 
 # shellcheck disable=SC2086
-docker_run run -d --name "$CONTAINER" -p "$PERF_PORT:7566" "${mounts[@]}" \
+docker_run run -d --name "$CONTAINER" -p "127.0.0.1:$PERF_PORT:7566" "${mounts[@]}" \
     -e JVM_ARGS="-Xlog:gc:file=/results/gc.log:uptimemillis,time $JVM_EXTRA" \
     "$IMAGE_NAME" -n -t /results/plan.jmx -l /results/results.jtl -j /results/jmeter.log \
     -Jperf.dir=/test/perf -Jduration="$DURATION" $JARGS \

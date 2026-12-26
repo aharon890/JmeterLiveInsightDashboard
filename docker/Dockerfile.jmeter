@@ -4,11 +4,15 @@ ARG JAVA_IMAGE=eclipse-temurin:17-jre
 FROM ${JAVA_IMAGE}
 
 ENV JMETER_VERSION=5.6.3
+# Apache's own checksum of that release (archive.apache.org/dist/jmeter/binaries/apache-jmeter-5.6.3.tgz.sha512):
+# a download that is not the genuine file stops the build. A new version needs its own.
+ENV JMETER_SHA512=5978a1a35edb5a7d428e270564ff49d2b1b257a65e17a759d259a9283fc17093e522fe46f474a043864aea6910683486340706d745fcdf3db1505fd71e689083
 ENV JMETER_HOME=/opt/apache-jmeter-${JMETER_VERSION}
 ENV PATH=${JMETER_HOME}/bin:${PATH}
 
 RUN apt-get update && apt-get install -y --no-install-recommends wget unzip \
     && wget -q https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz \
+    && echo "${JMETER_SHA512}  apache-jmeter-${JMETER_VERSION}.tgz" | sha512sum -c - \
     && tar -xzf apache-jmeter-${JMETER_VERSION}.tgz -C /opt/ \
     && rm apache-jmeter-${JMETER_VERSION}.tgz \
     && apt-get purge -y wget \
@@ -16,5 +20,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends wget unzip \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /test
+
+# JMeter does not run as root. Any user may write in /test, where JMeter puts its temporary report files and a
+# server's log: docker_run (scripts/lib/common.sh) starts the container as the host's user on Linux and macOS, so
+# that the results folder mounted from the host is writable and what is in it stays that user's.
+RUN chmod 1777 /test
+USER 1000:1000
 
 ENTRYPOINT ["jmeter"]
