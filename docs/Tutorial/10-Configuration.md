@@ -229,10 +229,10 @@ sed -n 's/.*Live Dashboard .* started: \(http[^ ]*\).*/\1/p' jmeter.log
 In PowerShell:
 
 ```powershell
-(Select-String 'Live Dashboard \S+ started: (\S+)' jmeter.log).Matches.Groups[1].Value
+Select-String 'Live Dashboard \S+ started: (\S+)' jmeter.log | ForEach-Object { $_.Matches[0].Groups[1].Value }
 ```
 
-In Command Prompt, `findstr /C:" started: http" jmeter.log` prints the whole line.
+In Command Prompt, `findstr /C:" started: http" jmeter.log` prints the whole line. A log with several runs has a line for each; the last one is the newest.
 
 ## Property Precedence
 
