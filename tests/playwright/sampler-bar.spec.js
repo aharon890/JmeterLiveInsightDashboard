@@ -22,21 +22,22 @@ const bar = (page) => page.evaluate(() => {
     scrolls: l.scrollHeight > l.clientHeight + 1 && getComputedStyle(l).overflowY === 'auto', bar: document.querySelector('.filter-bar').getBoundingClientRect().height,
     cards: document.querySelector('.summary-cards').getBoundingClientRect().top + scrollY };
 });
-async function snapshotOf(page, testInfo) {
+/** Exported at a computer's size, where the button is in reach, and opened at `size`. */
+async function snapshotOf(page, testInfo, size = page.viewportSize()) {
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Export Snapshot")')]);
   const file = testInfo.outputPath('snapshot.html');
   await download.saveAs(file);
   const snap = await page.context().newPage();
-  await snap.setViewportSize(page.viewportSize());
+  await snap.setViewportSize(size);
   await snap.goto('file://' + file);
   return snap;
 }
 
 for (const where of ['the page', 'the snapshot']) for (const [width, height] of SIZES) {
   test(`${where}, 300 samplers at ${width}x${height}: ${ROWS} rows that scroll, the cards on the first screen, and all of them on request`, async ({ page }, testInfo) => {
-    await page.setViewportSize({ width, height });
+    if (where === 'the page') await page.setViewportSize({ width, height });
     await loadRun(page, manySamplersCatchup());
-    const p = where === 'the page' ? page : await snapshotOf(page, testInfo);
+    const p = where === 'the page' ? page : await snapshotOf(page, testInfo, { width, height });
     const folded = await bar(p);
     expect(folded.inView, 'rows in view').toBe(ROWS);
     expect(folded.scrolls, 'a scroll bar of its own').toBe(true);
