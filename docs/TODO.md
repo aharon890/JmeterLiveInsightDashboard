@@ -189,7 +189,7 @@ One pair of 4,200 s runs at the same time, the live window at its default of 1 h
 ### Check the charts' numbers against JMeter, not only the table
 - Raised 2026-10-11. D13 compares the table: TOTAL and every sampler row at the
   end of the run. D15 now compares the Timeline's points at 6s/10s/30s/1m with
-  JMeter's numbers per clock period: Mean, Max, throughput and error % for each
+  JMeter's numbers per clock period: Average, Max, throughput and error % for each
   sampler and the total, and P95 at 1m, which the page takes from the 1-minute
   slots. Transaction steps are left out. No check compares the single 2 s slots,
   their percentiles, or the error summary behind the pie and bar. Extend the
