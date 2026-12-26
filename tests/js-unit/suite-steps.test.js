@@ -38,6 +38,9 @@ test('a run whose steps were named otherwise, or not at all, is unusable (exit 2
     assert.strictEqual(r.exit, 2);
     assert.match(r.said, /^lid suite: jmeter-aggregate\.json was made with .*give both the same/);
   }
+  // What Java on Windows is handed of a letter outside the computer's code page: giving both the same does not help there.
+  assert.match(suite('^TX step ??', '--children', '^TX step \u65e5\u672c').said, /write such a letter as \\uXXXX/);
+  assert.doesNotMatch(suite('^TX ', '--children', '^TX step ').said, /uXXXX/);
   const none = suite(null, '--children', '^TX step ');
   assert.strictEqual(none.exit, 2);
   assert.match(none.said, /no readable jmeter-aggregate\.json to name the steps/);

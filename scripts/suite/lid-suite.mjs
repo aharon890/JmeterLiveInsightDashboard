@@ -331,7 +331,9 @@ let agg = null;
 try { agg = JSON.parse(fs.readFileSync(aggFile, 'utf8')); } catch { agg = null; }
 if (runDir && childArg && !agg) unusable(`--children '${childArg}': no readable ${path.basename(aggFile)} to name the steps${calculatorSaid ? ` (JMeter's calculator: ${calculatorSaid})` : ' (set JMETER_HOME and the suite makes it)'}`);
 if (agg && (agg.steps?.pattern ?? '') !== childArg) {
-  unusable(`${path.basename(aggFile)} was made with ${agg.steps?.pattern ? `the steps '${agg.steps.pattern}'` : 'no steps named (or by an older calculator)'}, --children is ${childArg ? `'${childArg}'` : 'not given'}: give both the same, or remove the file and set JMETER_HOME`);
+  // Windows gives Java "?" for a letter outside the computer's code page; Java's patterns read \uXXXX as the letter.
+  const letters = /[^\x00-\x7f]/.test(childArg) ? '; on Windows, write such a letter as \\uXXXX in the pattern: Java may not get it otherwise' : '';
+  unusable(`${path.basename(aggFile)} was made with ${agg.steps?.pattern ? `the steps '${agg.steps.pattern}'` : 'no steps named (or by an older calculator)'}, --children is ${childArg ? `'${childArg}'` : 'not given'}: give both the same, or remove the file and set JMETER_HOME${letters}`);
 }
 const stepLabels = new Set(agg?.steps?.labels ?? []);
 

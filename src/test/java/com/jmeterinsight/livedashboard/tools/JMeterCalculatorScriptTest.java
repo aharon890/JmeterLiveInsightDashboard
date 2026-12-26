@@ -26,13 +26,13 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class JMeterCalculatorScriptTest {
 
-    /** Two passes of a transaction: 400 ms of work and a 600 ms pause each, one after the other. */
+    /** Two passes of a transaction, one after the other: 400 ms of work and a 600 ms pause, then 300 ms and 700 ms. */
     private static final String RESULTS = String.join("\n",
             "timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect",
             "1797980000000,400,TX pay,200,OK,T 1-1,,true,,2048,1024,1,1,null,0,600,0",
             "1797980000000,400,TX step card,200,OK,T 1-1,text,true,,2048,1024,1,1,null,0,0,0",
-            "1797980001000,400,TX pay,200,OK,T 1-1,,false,,2048,1024,1,1,null,0,600,0",
-            "1797980001000,400,TX step card,200,OK,T 1-1,text,false,,2048,1024,1,1,null,0,0,0", "");
+            "1797980001000,300,TX pay,200,OK,T 1-1,,false,,2048,1024,1,1,null,0,700,0",
+            "1797980001000,300,TX step card,200,OK,T 1-1,text,false,,2048,1024,1,1,null,0,0,0", "");
 
     @TempDir
     static Path dir;
@@ -52,14 +52,14 @@ class JMeterCalculatorScriptTest {
             assertEquals(1.0, plan.get("throughput").asDouble(), 1e-9);
             assertEquals(2.0, plan.get("receivedKBs").asDouble(), 1e-9);
             assertEquals(1.0, plan.get("sentKBs").asDouble(), 1e-9);
-            assertEquals(400.0, plan.get("mean").asDouble(), 1e-9, "the pause is not in the elapsed time");
+            assertEquals(350.0, plan.get("mean").asDouble(), 1e-9, "the pause is not in the elapsed time");
             assertEquals(50.0, plan.get("errorPct").asDouble(), 1e-9);
         }
-        // From the file: the same 2 results in 1,400 ms.
+        // From the file: the same 2 results in 1,300 ms.
         for (JsonNode file : List.of(numbers.at("/live/total"), numbers.at("/file/samplers/TX pay"))) {
             assertEquals(2, file.get("samples").asInt());
-            assertEquals(2 / 1.4, file.get("throughput").asDouble(), 1e-9);
-            assertEquals(4 / 1.4, file.get("receivedKBs").asDouble(), 1e-9);
+            assertEquals(2 / 1.3, file.get("throughput").asDouble(), 1e-9);
+            assertEquals(4 / 1.3, file.get("receivedKBs").asDouble(), 1e-9);
         }
     }
 
@@ -74,11 +74,15 @@ class JMeterCalculatorScriptTest {
         assertEquals("{\"pattern\":\"^TX step \",\"labels\":[\"TX step card\"]}", numbers.get("steps").toString());
     }
 
-    /** The script as the gate runs it, in a Java of its own, with a JMeter home that holds no settings. */
+    /**
+     * The script as the gate runs it, in a Java of its own. Its JMeter home holds the one setting of JMeter's own file
+     * that these numbers need: without it a row's time stamp is read as the sample's end.
+     */
     private static JsonNode calculate(String steps) throws Exception {
         Path results = Files.write(dir.resolve("results.jtl"), RESULTS.getBytes(StandardCharsets.UTF_8));
         Files.createDirectories(dir.resolve("bin"));
-        Files.write(dir.resolve("bin").resolve("jmeter.properties"), new byte[0]);
+        Files.write(dir.resolve("bin").resolve("jmeter.properties"),
+                "sampleresult.timestamp.start=true\n".getBytes(StandardCharsets.UTF_8));
         File out = dir.resolve("numbers.json").toFile();
         File err = dir.resolve("calculator.err").toFile();
         ProcessBuilder java = new ProcessBuilder(

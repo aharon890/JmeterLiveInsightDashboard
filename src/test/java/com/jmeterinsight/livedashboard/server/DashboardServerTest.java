@@ -944,6 +944,7 @@ class DashboardServerTest {
 
     private void assertFallsBackToTheNextFreePort(boolean nextIsBusyToo) throws Exception {
         int busyPort = findFreePort();
+        while (busyPort > 65535 - 10) busyPort = findFreePort(); // the ten ports the server tries must exist
         LiveAggregator agg = createPopulatedAggregator();
 
         // Occupy the configured port, and the next one, for the lifetime of the assertion.
