@@ -65,7 +65,7 @@ for (const where of ['the page', 'the exported snapshot']) {
       if (where !== 'the page') await view.click('.tab-btn[data-tab="samplers"]'); // the snapshot's button is there
       await view.click('button:visible:has-text("Copy Summary")');
       await expect.poll(() => view.evaluate(() => window.__copied)).not.toBeNull();
-      expect((await view.evaluate(() => window.__copied)).split('\n').map((l) => l.split(': ')[0])).toEqual(CARDS);
+      expect((await view.evaluate(() => window.__copied)).split('\n').map((l) => l.split(': ')[0])).toEqual(['Status when saved', ...CARDS]);
     });
   });
 }

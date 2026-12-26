@@ -55,16 +55,17 @@ test.describe('Summary Tab', () => {
   });
 });
 
-// Copy Summary (docs/Tutorial/09-Export-Snapshot.md: "an HTML table ... containing all 8 metric card values",
-// and the same as key-value pairs in plain text): each card's label and value, in the cards' order. The
+// Copy Summary (docs/Tutorial/09-Export-Snapshot.md: "an HTML table ... containing the state of the run ... and all
+// 8 metric card values", and the same as key-value pairs in plain text): the state, then each card's label and value,
+// in the cards' order. The
 // values are written out here for each data set, so a copy that took the wrong card, or a card that read
 // wrong, both fail.
-test.describe('Copy Summary copies the eight cards', () => {
+test.describe('Copy Summary copies the state and the eight cards', () => {
   const DATA = [
-    { name: 'data set 1, the fixture', load: (page) => openDashboard(page), caption: 'Smoke Test — Live Dashboard Summary',
+    { name: 'data set 1, the fixture', load: (page) => openDashboard(page), caption: 'Smoke Test — Live Dashboard Summary', state: 'Running',
       cards: [['Total Samples', '500'], ['Error Rate', '1.00%'], ['Duration', '00:00:30'], ['Max Threads', '5'],
         ['Average Response Time', '234 ms'], ['P95', '450 ms'], ['Throughput', '16.7/sec'], ['Total Errors', '5']] },
-    { name: 'data set 2, a run', load: (page) => loadRun(page, runCatchup()), caption: 'Run Data — Live Dashboard Summary',
+    { name: 'data set 2, a run', load: (page) => loadRun(page, runCatchup()), caption: 'Run Data — Live Dashboard Summary', state: 'Ended',
       cards: [['Total Samples', '3,276'], ['Error Rate', '3.45%'], ['Duration', '00:05:02'], ['Max Threads', '10'],
         ['Average Response Time', '314 ms'], ['P95', '713 ms'], ['Throughput', '10.8/sec'], ['Total Errors', '113']] },
   ];
@@ -84,10 +85,11 @@ test.describe('Copy Summary copies the eight cards', () => {
         return { text, caption: doc.querySelector('caption') && doc.querySelector('caption').textContent,
           rows: [...doc.querySelectorAll('tbody tr')].map((r) => [...r.children].map((td) => td.textContent)) };
       });
+      const lines = [['Status when saved', ds.state], ...ds.cards];
       // The system clipboard on Windows gives the text with CRLF line ends.
-      expect(copied.text.replace(/\r\n/g, '\n'), 'text/plain').toBe(ds.cards.map(([label, value]) => `${label}: ${value}`).join('\n'));
+      expect(copied.text.replace(/\r\n/g, '\n'), 'text/plain').toBe(lines.map(([label, value]) => `${label}: ${value}`).join('\n'));
       expect(copied.caption).toBe(ds.caption);
-      expect(copied.rows, 'text/html').toEqual(ds.cards);
+      expect(copied.rows, 'text/html').toEqual(lines);
     });
   }
 });
