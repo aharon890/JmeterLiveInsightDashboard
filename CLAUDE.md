@@ -212,6 +212,13 @@ deliberately different:
   carries a `serverInstanceId`; when it changes, the page says so rather than quietly
   showing another run's numbers.
 
+What the page says about the run holds only while it hears from JMeter. The server sends a
+`heartbeat` every 2 s for its whole life, on a thread of its own; 15 s without any message,
+or an `onerror`, is "Connection lost" (`checkLine` in `index.html`), and the clock and the
+windows stop at the last message (`knownUntil`). So nothing on the page may count on from
+`Date.now()`, and anything that plays the server's part (the mock server, a proxy in a test)
+must send heartbeats too.
+
 If the configured port is taken the server auto-increments (up to 10 attempts,
 so 7566–7575) and logs `Port N was in use, using port N+1 instead`. Windows
 TIME_WAIT after a killed run is the usual cause.
@@ -259,7 +266,7 @@ land on their own worker's origin. Import `{ test, expect }` from `./fixtures`,
 never from `@playwright/test`, or the spec loses that isolation, and the check
 that fails a test on any error in the page.
 
-`@Tag("slow")` marks six tests in `DashboardServerTest`, five of them idle-timeout
+`@Tag("slow")` marks seven tests in `DashboardServerTest`, five of them idle-timeout
 tests. Their waits *are* the assertion, so they can't be mocked away. Smoke skips them,
 regression runs them.
 

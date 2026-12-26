@@ -16,6 +16,9 @@ import java.util.Map;
  */
 public final class Columnar {
 
+    /** Goes out as computed: the samplers' CSV writes it with five decimals, and rounding a rounded number can miss the last. */
+    private static final String RATE = "throughput";
+
     private Columnar() {
     }
 
@@ -41,7 +44,7 @@ public final class Columnar {
             List<Object> values = new ArrayList<>(cols.size());
             for (String c : cols) {
                 Object v = row.get(c);
-                values.add(v instanceof Double ? significant7((Double) v) : v);
+                values.add(v instanceof Double && !RATE.equals(c) ? significant7((Double) v) : v);
             }
             rows.put(e.getKey(), values);
         }
@@ -52,10 +55,10 @@ public final class Columnar {
     }
 
     /**
-     * A double to 7 significant digits. A computed average or rate prints 17
-     * digits ("76.39107723140076"), which on the wire is noise: no display or
-     * comparison uses more than 7 (the harness compares means with JMeter's at
-     * 1e-6 relative). Whole numbers and non-finite values are left as they are.
+     * A double to 7 significant digits. A computed average prints 17 digits
+     * ("76.39107723140076"), which on the wire is noise: but for the rate, no
+     * display or comparison uses more than 7 (the harness compares means with
+     * JMeter's at 1e-6 relative). Whole numbers and non-finite values are left as they are.
      *
      * Never rounded across a whole number: the table prints a mean as whole
      * milliseconds, truncated as JMeter's Aggregate Report does, and 1234.9996

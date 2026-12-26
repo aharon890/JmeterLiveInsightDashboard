@@ -77,7 +77,7 @@ Controls how much time-series data is visible in charts:
 | **30m** | Last 30 minutes |
 | **Full** | All data since test start (default) |
 
-**Finished runs:** once the test has ended, the window ends where the run ended rather than now, so a tab opened later still shows the run's last minute.
+**Finished runs:** once the test has ended, the window ends where the run ended rather than now, so a tab opened later still shows the run's last minute. While the connection to JMeter is lost, it ends at the last update.
 
 **Non-destructive:** Window only affects chart display. Metric cards and the Samplers table always show full-test cumulative values.
 

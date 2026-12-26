@@ -14,6 +14,7 @@ The **"Export Snapshot"** button in the footer downloads a self-contained HTML f
 - Current dark mode setting preserved
 - Filter state (palette, line thickness, metric selection)
 - All cumulative data at the time of export
+- The state of the run, under the test's name: "Status when saved: Running", Stopping, Ended or Connection lost. Only the numbers and the SLA badge of an Ended run are final
 
 ### What's Not Included
 
@@ -44,7 +45,7 @@ The snapshot's error table lists up to 100 error records (all the server keeps a
 
 ## Copy Summary as HTML
 
-The **"Copy Summary"** button in the footer copies an HTML table to the clipboard containing all 8 metric card values.
+The **"Copy Summary"** button in the footer copies an HTML table to the clipboard containing the state of the run ("Status when saved: Running", as in the snapshot) and all 8 metric card values.
 
 ### Clipboard Contents
 
