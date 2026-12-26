@@ -53,7 +53,7 @@ JMeter Process                          Browser
 
 Six settings have a field in the listener's GUI panel: `port`, `bind`, `open.browser`, `update.interval`, `window.max` and `hide.patterns`. Every setting can be set as a JMeter property: `jmeter -n -t test.jmx "-Jlive.dashboard.port=7600"`.
 Keep the double quotes: they work in every shell, and without them Windows PowerShell cuts the
-setting at its first dot, and it is lost with no message.
+setting at its first dot, and it is lost; only a warning in `jmeter.log` says so.
 A value saved in the test plan wins over the property, except for `bind` and
 `open.browser`, where the `-J` property wins so automation can override them
 without editing the `.jmx`.

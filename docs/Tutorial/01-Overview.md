@@ -64,7 +64,7 @@ The test plan (`test.jmx`) must contain the Live Insight Dashboard listener — 
 jmeter -n -t test.jmx "-Jlive.dashboard.bind=0.0.0.0" "-Jlive.dashboard.access.token=generate" "-Jlive.dashboard.open.browser=false" "-Jlive.dashboard.idle.timeout=1800"
 ```
 
-Type it on one line and keep each setting in double quotes. In this form it works in Command Prompt, PowerShell and Git Bash, and in a macOS or Linux terminal. Without the quotes, Windows PowerShell cuts a setting at its first dot, and the setting is lost with no message.
+Type it on one line and keep each setting in double quotes. In this form it works in Command Prompt, PowerShell and Git Bash, and in a macOS or Linux terminal. Without the quotes, Windows PowerShell cuts a setting at its first dot, and it is lost; only a warning in `jmeter.log` says so.
 
 These settings make the dashboard reachable from other machines through its access link, open no browser on the load generator, and keep it serving for 30 minutes after the test ends with no tab open. The link is on the start line of `jmeter.log`; open it as `http://<your-ip>:7566/?token=...`. Without `live.dashboard.access.token` the dashboard is open to anyone who can reach its port. Port, update interval, chart history and hide patterns are saved in the plan; set them in the listener panel.
 

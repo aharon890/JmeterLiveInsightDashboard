@@ -609,7 +609,7 @@ up as a dashboard reporting less load than the test is generating.
 jmeter -n -t test.jmx "-Jlive.dashboard.bind=0.0.0.0" "-Jlive.dashboard.access.token=generate" "-Jlive.dashboard.sla.default.p95=2000" "-Jlive.dashboard.sla.default.errorRate=5"
 ```
 
-Type it on one line and keep each setting in double quotes: this form works in Command Prompt, PowerShell, Git Bash, bash and zsh. Without the quotes, PowerShell cuts a setting at its first dot, and it is lost with no message. Many settings are easier to keep in a properties file, see [Tutorial 10](Tutorial/10-Configuration.md#example-full-configuration).
+Type it on one line and keep each setting in double quotes: this form works in Command Prompt, PowerShell, Git Bash, bash and zsh. Without the quotes, PowerShell cuts a setting at its first dot, and it is lost; only a warning in `jmeter.log` says so. Many settings are easier to keep in a properties file, see [Tutorial 10](Tutorial/10-Configuration.md#example-full-configuration).
 
 A plan saved from the JMeter GUI always holds Port, Update Interval, Chart History Limit and Auto-hide patterns, so for such a plan `port`, `update.interval`, `window.max` and `hide.patterns` on the command line are ignored: set those in the listener panel, or clear Port and Auto-hide patterns there to hand them to `-J`.
 
