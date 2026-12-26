@@ -115,7 +115,8 @@ Write a number as digits only, without a unit, a space or a decimal comma: `250`
 | `idle.timeout` | `0` or less | The server stays up until JMeter exits | None |
 | `open.browser` | `true`, in any case | The browser opens | None |
 | `open.browser` | Any other text, `yes`, `on`, `1` and `true` with a space beside it included | No browser opens | None |
-| `access.token` | `generate` or `not_required`, in any case | As described under [Server](#server) | None |
+| `access.token` | `generate`, in any case | The dashboard asks for its access link | None; the link is on the start line |
+| `access.token` | `not_required`, in any case | The dashboard is open to anyone who can reach its port | None: it says that this is intended |
 | `access.token` | 16 to 128 letters, digits, `-`, `_`, `.` or `~` | That is the token of the link | None |
 | `access.token` | Anything else: shorter, longer, or with another character | The dashboard starts with a generated token, so a link you saved with your own token does not open it | A warning; the link is on the start line |
 

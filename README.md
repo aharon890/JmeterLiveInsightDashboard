@@ -62,7 +62,7 @@ without editing the `.jmx`.
 |----------|---------|-------------|
 | `live.dashboard.port` | `7566` | HTTP server port; if it's busy, the next free one up to 7575 |
 | `live.dashboard.bind` | `localhost` | Bind address (`0.0.0.0` to reach the dashboard from another machine) |
-| `live.dashboard.access.token` | *(not set)* | For a bind beyond `localhost`: `generate` prints an access link on the start line of `jmeter.log`, and only someone with that link can read the run or stop it. Once set it is asked for on every bind. A token of your own is 16 to 128 letters, digits, `-`, `_`, `.` or `~`; any other value is replaced by a generated one, with a warning in `jmeter.log`. Not set: open to anyone who can reach the port |
+| `live.dashboard.access.token` | *(not set)* | For a bind beyond `localhost`: `generate` prints an access link on the start line of `jmeter.log`, and only someone with that link can read the run or stop it. Once set it is asked for on every bind. A token of your own is 16 to 128 letters, digits, `-`, `_`, `.` or `~`. `not_required` leaves the dashboard open, on purpose and without a warning. Any other value is replaced by a generated token, with a warning in `jmeter.log`. Not set: open to anyone who can reach the port (property only) |
 | `live.dashboard.open.browser` | `true` | Auto-open browser on test start (only the word `true` opens it) |
 | `live.dashboard.update.interval` | `2` | Update and chart slot interval, in seconds |
 | `live.dashboard.window.max` | `3600` | How long 2-second slots are kept (seconds); 1-minute slots cover the whole run |

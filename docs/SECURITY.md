@@ -41,8 +41,11 @@ Known limits of the access link, also by design:
 - The link is written to `jmeter.log`. A token of your own that several runs share is known to
   whoever can read one run's log; a generated token ends with its JMeter process.
 - An empty value counts as not set, because JMeter drops a property given as `-Jname=`.
-- A value that cannot be a token (not 16 to 128 letters, digits, `-`, `_`, `.` or `~`) never leaves
-  the dashboard open: a generated token takes its place, with a warning in `jmeter.log`.
+- `not_required` leaves the dashboard open, and silences the warning at start: it says that this is
+  intended.
+- Any other value that is not `generate` and cannot be a token (16 to 128 letters, digits, `-`, `_`,
+  `.` or `~`) does not leave the dashboard open: a generated token takes its place, with a warning in
+  `jmeter.log`.
 - When JMeter opens the browser itself, the browser gets the link as a command-line argument,
   which other users of a shared machine can read. There, set
   `live.dashboard.open.browser=false` and open the link from the log.
