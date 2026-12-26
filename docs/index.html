@@ -44,10 +44,12 @@
         // Tutorial/01-Overview.md. docsify reads a link from the site's root, so it gets the folder here. Its own
         // relativePath setting is no way out: it breaks the menu, whose links are written from the root.
         function (hook, vm) {
+          // The site's own folder. Opened as ".../index.html", docsify's name for the page begins with it.
+          var site = new URL('.', location.href.split('#')[0]).pathname;
           hook.beforeEach(function (markdown) {
-            var page = new URL(vm.route.file, location.origin);
+            var page = new URL(vm.route.file, location.origin + site);
             return markdown.replace(/\]\(([^():#]+\.md)/g, function (all, link) {
-              return '](' + new URL(link, page).pathname.slice(1);
+              return '](' + new URL(link, page).pathname.slice(site.length);
             });
           });
         },
