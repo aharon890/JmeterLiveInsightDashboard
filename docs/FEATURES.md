@@ -74,13 +74,13 @@ A duplicated copy of the Timeline response time chart for quick reference withou
 Five time-series charts, each with a drag grip handle for reordering:
 
 ### Response Time Over Time
-Per-sampler response time lines with the configurable metric (Average, P50, P90, P95, P99, or Max). When the P95 SLA threshold is set, a horizontal red dashed markline shows it while the metric is P95 or P99.
+Per-sampler response time lines with the configurable metric (Average, P50, P90, P95, P99, or Max). When the P95 SLA threshold is set, a horizontal red dashed line marks it while the metric is P95 or P99 and the threshold lies within the chart's scale (see [SLA Display](#sla-display)).
 
 ### Throughput Over Time
 Per-sampler throughput lines (req/s) on the primary Y-axis. An "Active Threads" dashed line on a secondary Y-axis shows thread ramp-up and ramp-down: the mean active threads per interval, as JMeter's HTML report computes it.
 
 ### Error Rate Over Time
-Per-sampler error rate percentage with semi-transparent area fill beneath each line. When SLA error rate thresholds are configured, a horizontal red dashed markline shows the SLA limit.
+Per-sampler error rate percentage with semi-transparent area fill beneath each line. When the SLA error rate threshold is set, a horizontal red dashed line marks it while it lies within the chart's scale.
 
 ### Bytes Throughput Over Time
 Per-sampler received bytes per second, in KB/sec. Each line is named after its sampler with "(Received)".
@@ -320,7 +320,7 @@ Above 10 seconds a percentile reads up to 0.1% low, so a P95 that is over an edg
 ### SLA Display
 - **Header badge** -- overall SLA status across all samplers: SLA PASS (green), SLA WARN (amber), SLA FAIL (red)
 - **Sampler table badges** -- per-sampler PASS/WARN/FAIL text badge inline with the sampler name
-- **Chart threshold marklines** -- horizontal red dashed lines at the SLA limit: on the response time charts while the metric is P95 or P99, and on the error rate chart
+- **Chart threshold lines** -- horizontal red dashed lines at the SLA limit: on the Summary and Timeline response time charts while the metric is P95 or P99, and on the error rate chart. The scale of a chart follows its data, as in Grafana, so a limit above the top of the scale draws no line, on the page and in the exported snapshot: with a limit of 3,000 ms and no response over 700 ms there is none. The badges judge the limit all the same. The mini-charts of the Samplers tab have no such lines
 
 ### Browser Notifications
 When SLA transitions to FAIL status during a running test, a browser notification is triggered:

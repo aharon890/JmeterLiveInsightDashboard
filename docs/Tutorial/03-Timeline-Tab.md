@@ -10,7 +10,7 @@ Five charts are displayed in this default order:
 
 ### 1. Response Time Over Time
 
-Per-sampler response time lines with the configurable metric (Average, P50, P90, P95, P99, or Max). When the P95 SLA threshold is set (`live.dashboard.sla.default.p95`), a horizontal red dashed markline shows it while the metric is P95 or P99.
+Per-sampler response time lines with the configurable metric (Average, P50, P90, P95, P99, or Max). When the P95 SLA threshold is set (`live.dashboard.sla.default.p95`), a horizontal red dashed line marks it while the metric is P95 or P99. The chart's scale follows the data, so there is no line while the threshold lies above the top of the scale: every point is then below the limit. The SLA badge in the header judges it all the same.
 
 ### 2. Throughput Over Time
 
@@ -18,7 +18,7 @@ Per-sampler throughput lines (req/s) on the primary Y-axis. The tooltip writes e
 
 ### 3. Error Rate Over Time
 
-Per-sampler error rate percentage with semi-transparent area fill beneath each line. When SLA error rate thresholds are configured, a horizontal red dashed markline shows the SLA limit.
+Per-sampler error rate percentage with semi-transparent area fill beneath each line. When the SLA error rate threshold is set, a horizontal red dashed line marks it, again only while it lies within the chart's scale.
 
 ### 4. Bytes Throughput Over Time
 
