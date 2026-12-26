@@ -286,7 +286,7 @@ If you add tests, update this table and nothing else.
   reversed, each focus visible in a screenshot and not covered), checks that what the
   mouse can click or read on hover Tab reaches, and drives the tabs, toggles, column menu and
   Fullscreen with Enter and Space. The known faults are narrow `test.fail` tests
-  that name their candidate (C-0194 to C-0206, C-0208, C-0210, C-0211), so a fix turns them
+  that name their candidate (C-0194, C-0195, C-0197 to C-0206, C-0210, C-0211), so a fix turns them
   red to be removed; an axe entry of a known fault names its cause's colours, so the
   same control failing for another reason still fails the scan.
 - **Docker E2E** (`scripts/run-docker-tests.sh`) — the only layer with real

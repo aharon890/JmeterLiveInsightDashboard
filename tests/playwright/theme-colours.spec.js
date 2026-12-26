@@ -9,7 +9,7 @@
  */
 const { test, expect } = require('./fixtures');
 const { settled } = require('./setup/dashboard');
-const { runCatchup, loadRun } = require('./setup/run-data');
+const { runCatchup, manySamplersCatchup, loadRun } = require('./setup/run-data');
 
 /** One sampler for each colour of the longest palette. */
 const TWENTY = Array.from({ length: 20 }, (_, i) => `sampler ${String(i + 1).padStart(2, '0')}`);
@@ -130,6 +130,18 @@ const pillLook = (page, name) => page.evaluate((n) => {
 }, name);
 
 for (const where of ['the page', 'the snapshot']) {
+  test(`${where}: the "Show all" link under a long list reads at 4.5:1 or more in both themes`, async ({ page }, testInfo) => {
+    await loadRun(page, manySamplersCatchup());
+    const p = where === 'the page' ? page : await snapshotOf(page, testInfo);
+    await p.mouse.move(0, 0);
+    for (const dark of [false, true]) {
+      await theme(p, dark);
+      await p.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+      const { link, ground } = await p.evaluate(() => ({ link: getComputedStyle(document.getElementById('samplerListMore')).color, ground: getComputedStyle(document.querySelector('.filter-bar')).backgroundColor }));
+      expect(ratio(link, ground), `${dark ? 'dark' : 'light'}: ${hex(link)} on ${hex(ground)}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   test(`${where}: a sampler that is switched off keeps a name that reads, beside an empty box`, async ({ page }, testInfo) => {
     await loadRun(page, runCatchup({ names: TWENTY.slice(0, 3), minutes: 1 }));
     const p = where === 'the page' ? page : await snapshotOf(page, testInfo);

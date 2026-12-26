@@ -269,8 +269,7 @@ test.describe('Long names and 300 pills', () => {
     }
   });
 
-  test('C-0208: 300 samplers at 1280x720: the Summary cards start on the first screen', async ({ page }) => {
-    test.fail(true, 'C-0208 records it (M-LID-USABILITY-01): the pills have no height limit and push the cards down');
+  test('300 samplers at 1280x720: the Summary cards start on the first screen', async ({ page }) => {
     await openInMode(page, MODES[0], SIZES[0], DATA[1]);
     const top = await page.evaluate(() => Math.round(document.querySelector('.summary-cards').getBoundingClientRect().top + scrollY));
     expect(top, 'where the Summary cards start, px down the page').toBeLessThan(SIZES[0].height);
