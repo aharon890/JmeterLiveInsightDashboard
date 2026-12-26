@@ -156,8 +156,8 @@ drift had three different totals in three files. Everything else links here.
 | The page's functions in Node (smoke and regression) | 86 tests in 8 files: 36 laws, 10 on the shades of the palettes, 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
 | Java, fast tier (smoke) | 309 | `mvn test -DexcludedGroups=slow` |
 | Java, full (regression) | 317 across 16 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
-| Playwright `@smoke` | 30 | `npm run test:smoke` |
-| Playwright full | 382 across 32 specs | `npm test` |
+| Playwright `@smoke` | 34 | `npm run test:smoke` |
+| Playwright full | 388 across 32 specs | `npm test` |
 | Docker E2E | 33 checks, D1–D26 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
 | The life of a run, LID suite L7 (release check) | 53 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
@@ -170,7 +170,7 @@ drift had three different totals in three files. Everything else links here.
 | The package, LID suite L90 (on demand, after a release) | 40 checks (LID-L90-001 to -071, numbered by group) in 7 groups: the released jar against GitHub's digest and a build of its tag (9), the licences inside it (4), the README's install on a clean JMeter (12, 14 or more real JMeter runs), `build.sh` from the source archive (3), the README's Docker command (6, 2 runs in a container), GitHub's side and every link (4), the documentation site in headless Chromium (2); each check judged again with its own fact spoiled and the 5 known differences as if repaired (`--self-test <dir>`); added 2026-12-24 | `node scripts/suite/l90-package.mjs` |
 | Versions and systems, LID suite L91 (on demand) | 14 checks (LID-L91-001 to -014) over one cell a version: 8 on a gate cell (`java-<n>`, `installed`), 7 on a `plain-<n>` cell, 3 on a browser cell; each check shown failing on its own planted fault (`--self-test`); added 2026-12-24 | `node scripts/suite/l91-versions.mjs` |
 | Coverage and mutation testing of `engine` and `server` (on demand only, like the perf harness) | JaCoCo's lines and branches per class, and PIT's mutants: killed, survived and not covered, per class; every engine mutant that survives has its reading in the design notes ("Coverage and mutation testing"); added 2026-12-23 | `node scripts/mutation-test.mjs` |
-| **Total automated** | **785** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **791** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged); `StartLineContractTest` (4) added
@@ -281,8 +281,9 @@ If you add tests, update this table and nothing else.
   `theme-colours.spec.js` reads the colours the browser really drew, on the page and in
   the snapshot, for each palette right after its own button and right after the theme
   button; `sampler-bar.spec.js` holds the three rows of the sampler list, its scroll
-  bar, "Show all (N)" and the color picker over it, with 300 samplers, at the exact edge
-  and by keyboard.
+  bar, "Show all (N)" and the color picker over it, with 300 samplers, at the exact edge,
+  by keyboard, and in a browser started with a larger minimum font size of its own
+  (Chromium and Firefox; Playwright's WebKit has no such setting).
   Readable and usable (M-LID-USABILITY-01): `accessibility.spec.js` runs axe-core
   (the dev dependency `@axe-core/playwright`, MPL-2.0, used by the tests only and
   never shipped) with the WCAG 2.1 A and AA rules over seven states of the page, in

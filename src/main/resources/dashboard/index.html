@@ -104,8 +104,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 
 /* Sampler checkbox pills (matches report exactly) */
 /* Three rows (a pill is 1.2rem of text and 10px of padding and border, with 6px between rows), then a scroll bar of its
-   own: with 300 samplers the list pushed the cards three screens down */
-.filter-sampler-list{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-height:calc(3*(1.2rem + 10px) + 12px);overflow-y:auto}
+   own: with 300 samplers the list pushed the cards three screens down. The last 5px are of the gap under the third row: a
+   browser zoomed out to two thirds draws the borders thicker, and three rows still fit */
+.filter-sampler-list{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-height:calc(3*(1.2rem + 10px) + 12px + 5px);overflow-y:auto}
 .filter-sampler-list.all{max-height:none}
 .filter-sampler-list .sampler-pill{display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--color-text);cursor:pointer;padding:4px 10px;border-radius:12px;border:1px solid var(--color-border);background:var(--color-bg);transition:background .15s,border-color .15s;white-space:nowrap}
 .filter-sampler-list .sampler-pill:hover{background:var(--color-bg-accent);border-color:var(--color-primary)}
@@ -1168,12 +1169,15 @@ function buildFilterBar(){
     S.knownSamplers.forEach((name,idx)=>c.appendChild(buildSamplerLabel(name,idx,false)));
     fitSamplerList();
 }
-/* The link under the list, and the list's place in the Tab order, only while the samplers need more than the three rows.
-   Counted from the rows and not by folding an open list for a moment: the page got shorter then, and Safari moved the
-   reader up. The snapshot runs this function and the next two as they are. */
+/* The link under the list, and the list's place in the Tab order, only while the samplers need more than the closed list
+   shows. Its height is measured and not its rows counted: where the browser has a larger minimum font size, two or three
+   rows are already too high for it. An open list is held against the height it had while closed, and not folded for a
+   moment: the page got shorter then, and Safari moved the reader up. (Both heights are rounded: 1 px is no row.) The
+   snapshot runs this function and the next two as they are. */
 function fitSamplerList(){
     var list=document.querySelector('.filter-sampler-list'),more=document.getElementById('samplerListMore'),all=list.classList.contains('all');
-    var rows=new Set();list.querySelectorAll('.sampler-pill').forEach(function(p){rows.add(p.offsetTop)});var over=rows.size>3;
+    if(!all)list.closedHeight=list.clientHeight;
+    var over=list.scrollHeight-list.closedHeight>1;
     more.style.display=over?'':'none';more.setAttribute('aria-expanded',all);
     more.textContent=all?'Show fewer':'Show all ('+list.querySelectorAll('.sampler-pill:not(.total-pill)').length+')';
     if(over&&!all)list.tabIndex=0;else list.removeAttribute('tabindex');

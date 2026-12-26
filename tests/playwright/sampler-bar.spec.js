@@ -6,7 +6,7 @@
  * has the same bar.
  */
 const { test, expect } = require('./fixtures');
-const { openDashboard, sendToPage, settled } = require('./setup/dashboard');
+const { openDashboard, sendToPage, settled, countShortTimers } = require('./setup/dashboard');
 const { runCatchup, manySamplersCatchup, loadRun, MANY_NAMES } = require('./setup/run-data');
 
 const SIZES = [[1280, 720], [1920, 1080], [390, 844]];
@@ -31,6 +31,17 @@ async function snapshotOf(page, testInfo, size = page.viewportSize()) {
   await snap.setViewportSize(size);
   await snap.goto('file://' + file);
   return snap;
+}
+
+/** Names of one width, and how many of them fill exactly the first `rows` rows: found by the page's own wrapping of 40. */
+const names = (n) => Array.from({ length: n }, (_, i) => `sampler-${String(i + 1).padStart(3, '0')}`);
+async function fills(page, rows) {
+  await loadRun(page, runCatchup({ names: names(40), minutes: 1 }));
+  return page.evaluate((k) => {
+    const tops = [...document.querySelectorAll('.filter-sampler-list .sampler-pill:not(.total-pill)')].map((p) => Math.round(p.getBoundingClientRect().top));
+    const inRows = [...new Set(tops)].sort((a, b) => a - b).slice(0, k);
+    return tops.filter((t) => inRows.includes(t)).length;
+  }, rows);
 }
 
 for (const where of ['the page', 'the snapshot']) for (const [width, height] of SIZES) {
@@ -70,15 +81,7 @@ test('4 samplers: the bar as it always was, with no link', async ({ page }) => {
 
 test(`the edge: ${ROWS} rows show whole and without a link; one row more scrolls, from a sampler that arrives or a window made narrower`, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  // Names of one width: as many as fill exactly the rows, found by the page's own wrapping of one sampler more each time.
-  const names = (n) => Array.from({ length: n }, (_, i) => `sampler-${String(i + 1).padStart(3, '0')}`);
-  await loadRun(page, runCatchup({ names: names(40), minutes: 1 }));
-  await more(page).click();
-  const full = await page.evaluate((rows) => {
-    const tops = [...document.querySelectorAll('.filter-sampler-list .sampler-pill:not(.total-pill)')].map((p) => Math.round(p.getBoundingClientRect().top));
-    const inRows = [...new Set(tops)].sort((a, b) => a - b).slice(0, rows);
-    return tops.filter((t) => inRows.includes(t)).length;
-  }, ROWS);
+  const full = await fills(page, ROWS);
   expect(full).toBeGreaterThan(10);
 
   await loadRun(page, runCatchup({ names: names(full), minutes: 1 }));
@@ -95,6 +98,51 @@ test(`the edge: ${ROWS} rows show whole and without a link; one row more scrolls
   await page.setViewportSize({ width: 900, height: 720 });
   await expect(more(page)).toBeVisible();
 });
+
+/**
+ * A page in a new browser whose own setting "Minimum font size" is `size`: Firefox and Chromium take it at their start, and
+ * Playwright's WebKit has no such setting.
+ */
+async function withMinimumFont({ playwright, browserName, baseURL }, size, run) {
+  const browser = await playwright[browserName].launch(browserName === 'firefox'
+    ? { firefoxUserPrefs: { 'font.minimum-size.x-western': size } } : { args: [`--blink-settings=minimumFontSize=${size}`] });
+  try {
+    const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 720 } });
+    await context.addInitScript(countShortTimers);
+    await run(await context.newPage());
+  } finally { await browser.close(); }
+}
+
+// Text drawn larger makes each row higher than the list's height was made for. Three rows, and at 32 px two rows, were cut
+// off then with nothing to say so: the link came only with a fourth row (F-826).
+for (const [size, rows] of [[16, 3], [32, 2]]) {
+  test(`a minimum font size of ${size} px set in the browser: ${rows} rows are cut, so the link is there and opens them, on the page and in the snapshot @smoke`, async ({ playwright, browserName, baseURL }, testInfo) => {
+    test.skip(browserName === 'webkit', "Playwright cannot set WebKit's minimum font size");
+    test.slow(); // it starts a browser of its own
+    await withMinimumFont({ playwright, browserName, baseURL }, size, async (page) => {
+      const n = await fills(page, rows);
+      await loadRun(page, runCatchup({ names: names(n), minutes: 1 }));
+      const holds = async (p, where) => {
+        const folded = await bar(p);
+        expect(folded.rows, `${where}: rows in all`).toBe(rows);
+        expect(folded.inView, `${where}: rows seen whole`).toBeLessThan(rows);
+        await expect(more(p), where).toHaveText(`Show all (${n})`);
+        await expect(more(p), where).toBeVisible();
+        await expect(list(p), `${where}: a stop for the Tab key`).toHaveAttribute('tabindex', '0');
+        await more(p).click();
+        expect(await bar(p), `${where}, opened`).toMatchObject({ rows, inView: rows, scrolls: false });
+        // Measured again while it is open, the list still has its way back.
+        await p.evaluate(() => window.dispatchEvent(new Event('resize')));
+        await expect(more(p), where).toHaveText('Show fewer');
+        await expect(more(p), where).toBeVisible();
+        await more(p).click();
+        expect(await bar(p), `${where}: as it was`).toEqual(folded);
+      };
+      await holds(page, 'the page');
+      await holds(await snapshotOf(page, testInfo), 'the snapshot');
+    });
+  });
+}
 
 test('a sampler far down the list can be scrolled to and ticked, and the list stays where it was scrolled', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
