@@ -79,6 +79,56 @@ test('a page with a picture that is itself redirected and another picture after 
   assert.deepStrictEqual([...parentsByLabel(rows).get('Cart page-2')], ['Cart page']);
 });
 
+/** A sample as JMeter builds it, with the samples inside it: the tree itself says which holds which. `thread` is '' for none, and left out for the user's own. */
+const sample = (label, bytes, start, inside = [], thread = undefined) => ({ label, bytes, start, inside, thread });
+const buy = (start, ...steps) => ({ ...sample('T', 754, start, [...steps, sample('Pay', 0, start + 90)]), message: holds(steps.length + 1) });
+/** The rows JMeter writes of it, depth first, each with the label of the sample that holds it and its top-level sample. */
+function written(user, top) {
+  const rows = [];
+  (function write(x, holder) {
+    rows.push({ thread: x.thread ?? user, label: x.label, message: x.message || 'OK', bytes: x.bytes, ts: x.start, top: !holder, holder: holder?.label ?? null, group: top });
+    x.inside.forEach((y) => write(y, x));
+  })(top, null);
+  return rows;
+}
+// JMeter 5.6.3 numbers what is inside a part of a page after the page too, from 0 again. The first of it has no thread name
+// and the start of the part itself; the later ones have the name of the thread that fetched them (`by`; `within`: a frame's).
+const SHAPES = {
+  'a picture redirected once, another after it': (t, by) => buy(t, sample('P', 754, t, [sample('P-0', 233, t),
+    sample('P-1', 352, t + 10, [sample('P-0', 183, t + 10, [], ''), sample('P-1', 169, t + 12, [], by)]), sample('P-2', 169, t + 20)])),
+  'a picture redirected twice, two after it': (t, by) => buy(t, sample('P', 1106, t, [sample('P-0', 233, t),
+    sample('P-1', 535, t + 10, [sample('P-0', 183, t + 10, [], ''), sample('P-1', 183, t + 12, [], by), sample('P-2', 169, t + 14, [], by)]), sample('P-2', 169, t + 20), sample('P-3', 169, t + 30)])),
+  'two redirected pictures, the last one redirected': (t, by) => buy(t, sample('P', 937, t, [sample('P-0', 233, t),
+    sample('P-1', 352, t + 10, [sample('P-0', 183, t + 10, [], ''), sample('P-1', 169, t + 12, [], by)]), sample('P-2', 352, t + 20, [sample('P-0', 183, t + 20, [], ''), sample('P-1', 169, t + 22, [], by)])])),
+  'a frame with a picture, two pictures after it': (t, by) => buy(t, sample('P', 973, t, [sample('P-0', 233, t),
+    sample('P-1', 402, t + 10, [sample('P-0', 233, t + 10, [], ''), sample('P-1', 169, t + 12, [], by)]), sample('P-2', 169, t + 20), sample('P-3', 169, t + 30)])),
+  'a frame with a redirected picture': (t, by, within) => buy(t, sample('P', 1156, t, [sample('P-0', 233, t),
+    sample('P-1', 754, t + 10, [sample('P-0', 233, t + 10, [], ''), sample('P-1', 352, t + 12, [sample('P-0', 183, t + 12, [], ''), sample('P-1', 169, t + 13, [], within)], by), sample('P-2', 169, t + 14, [], by)]), sample('P-2', 169, t + 20)])),
+  "a step named as the page's next part": (t, by) => buy(t, sample('P', 754, t, [sample('P-0', 233, t),
+    sample('P-1', 352, t + 10, [sample('P-0', 183, t + 10, [], ''), sample('P-1', 169, t + 12, [], by)]), sample('P-2', 169, t + 20)]), sample('P-3', 5, t + 40)),
+};
+
+test('parts of a page with parts of their own, of one user and of two whose rows mix, with and without parallel downloads', async () => {
+  const { placesOf, parentsByLabel } = await nesting;
+  for (const [name, shape] of Object.entries(SHAPES)) for (const parallel of [false, true]) {
+    const user = (name, start, first) => written(name, shape(start, ...(parallel ? [`ResDownload-Thread-${first}`, `ResDownload-Thread-${first + 1}`] : [])));
+    const one = user('u 1-1', 1000, 3);
+    const files = { alone: one };
+    // The second user's rows stand between the first one's in turn, from the row `later` on, and start as many ms later.
+    for (let later = 0; later < 6; later++) {
+      const two = user('u 1-2', 1000 + later, 5);
+      files[`two users, ${later} rows apart`] = [...one.slice(0, later), ...one.slice(later).flatMap((r, i) => [r, ...two.slice(i, i + 1)]), ...two.slice(one.length - later)];
+    }
+    for (const [mix, rows] of Object.entries(files)) {
+      const where = `${name}${parallel ? ', parallel downloads' : ''}, ${mix}`, places = placesOf(rows);
+      assert.deepStrictEqual(places.map((p) => p.holder), rows.map((r) => r.holder), where);
+      assert.deepStrictEqual(places.map((p) => rows[p.top]?.group ?? null), rows.map((r) => (r.top ? null : r.group)), `${where}: the top-level row`);
+      const parents = (of) => parentsByLabel(rows.map((r, i) => ({ ...r, thread: r.group === one[0].group ? 'u 1-1' : 'u 1-2', nestParent: of(r, i) })));
+      assert.deepStrictEqual([...parents((r, i) => places[i].holder)], [...parents((r) => r.holder)], `${where}: the parents of a label`);
+    }
+  }
+});
+
 test('a request whose sub-results have all its bytes takes no more of them', async () => {
   const { parentsOf } = await nesting;
   // The picture is redirected twice, and before the hop without a thread stands another thread's row for the same page.
@@ -98,20 +148,21 @@ test("a row the file does not place goes to its group's top-level row, or to non
   assert.deepStrictEqual(parentsOf(rows), [null, null, 'T', 'T']);
 });
 
-test("the suite places a hop without a thread name by its transaction's end, as LID does", () => {
-  // A slow step follows the page: the transaction ends one interval of 2 s after the page's parts. Another thread's row
-  // stands before the hop. LID puts every row of a transaction in the interval the transaction ends in.
-  const start = 1798000000000, message = `"${holds(2)}"`;
-  const rows = (user) => [[100, 50, 'Home', 'OK', `${user}1`, 0], [500, 3000, 'Buy', message, `${user}1`, 754], [500, 40, 'Cart page', 'OK', `${user}1`, 754], [500, 10, 'Cart page-0', 'OK', `${user}1`, 233],
-    [510, 10, 'Cart page-1', 'OK', `${user}1`, 352], [510, 9, 'Home', 'OK', `${user}2`, 0], [510, 5, 'Cart page-0', 'Found', '', 183], [515, 5, 'Cart page-1', 'OK', `${user}1`, 169],
-    [520, 20, 'Cart page-2', 'OK', `${user}1`, 169], [600, 2900, 'Pay', 'OK', `${user}1`, 0]];
-  const intervals = [{ Home: 2 }, { Buy: 1, 'Cart page': 1, 'Cart page-0': 2, 'Cart page-1': 2, 'Cart page-2': 1, Pay: 1 }];
-  const suite = (user, ...args) => {
+test("the suite places a page's inner parts by their transaction's end, as LID does", () => {
+  // A slow step follows the page: the transaction ends one interval of 2 s after the page's parts, and LID puts every row of
+  // a transaction in the interval it ends in. [start, elapsed, label, message, thread, bytes]
+  const zero = 1798000000000, home = (user) => [510, 9, 'Home', 'OK', user, 0];
+  const cart = (user, start, pay, by = user) => [[start, pay + 100, 'Buy', `"${holds(2)}"`, user, 754], [start, 40, 'Cart page', 'OK', user, 754], [start, 10, 'Cart page-0', 'OK', user, 233],
+    [start + 10, 10, 'Cart page-1', 'OK', user, 352], [start + 10, 5, 'Cart page-0', 'Found', '', 183], [start + 15, 5, 'Cart page-1', 'OK', by, 169],
+    [start + 20, 20, 'Cart page-2', 'OK', user, 169], [start + 100, pay, 'Pay', 'OK', user, 0]];
+  const parts = { Buy: 1, 'Cart page': 1, 'Cart page-0': 2, 'Cart page-1': 2, 'Cart page-2': 1, Pay: 1 };
+  /** The false failures of the suite on these rows, where LID counted `intervals` right. */
+  const suite = (rows, intervals, ...args) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lid-nesting-'));
     try {
-      fs.writeFileSync(path.join(dir, 'results.jtl'), 'timeStamp,elapsed,label,responseMessage,threadName,bytes,success\n' + rows(user).map(([at, ...r]) => [start + at, ...r, true].join() + '\n').join(''));
+      fs.writeFileSync(path.join(dir, 'results.jtl'), 'timeStamp,elapsed,label,responseMessage,threadName,bytes,success\n' + rows.map(([at, ...r]) => [zero + at, ...r, true].join() + '\n').join(''));
       fs.writeFileSync(path.join(dir, 'jmeter-aggregate.json'), JSON.stringify({ steps: { pattern: '^(Cart|Pay)', labels: ['Cart page', 'Cart page-0', 'Cart page-1', 'Cart page-2', 'Pay'] } }));
-      fs.writeFileSync(path.join(dir, 'sse.ndjson'), intervals.map((counts, i) => JSON.stringify({ ev: 'bucket', phase: 'live', t: start + 2000 * (i + 2), ts: start + 2000 * i, interval: 2000, overall: {}, cumulative: {},
+      fs.writeFileSync(path.join(dir, 'sse.ndjson'), intervals.map((counts, i) => JSON.stringify({ ev: 'bucket', phase: 'live', t: zero + 2000 * (i + 2), ts: zero + 2000 * i, interval: 2000, overall: {}, cumulative: {},
         samplers: Object.fromEntries(Object.entries(counts).map(([label, samples]) => [label, { samples, errors: 0 }])) }) + '\n').join(''));
       const r = spawnSync(process.execPath, [path.join(__dirname, '../../scripts/suite/lid-suite.mjs'), dir, '--children', '^(Cart|Pay)', '--families', 'L2', '--out', dir, ...args], { encoding: 'utf8', env: { ...process.env, JMETER_HOME: '', LID_SUITE_CHILDREN: '' }, windowsHide: true });
       if (r.status === 2) return r.stderr.trim();
@@ -119,16 +170,26 @@ test("the suite places a hop without a thread name by its transaction's end, as 
       return lines.filter((l) => l.checkId === 'LID-L2-032' || (l.checkId === 'LID-L2-017' && /slot/.test(l.where))).filter((l) => l.status !== 'pass').map((l) => `${l.where}: expected ${l.expected}, got ${l.actual}`);
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   };
-  assert.deepStrictEqual(suite('Users 1-'), []);
-  // A distributed run: the hop has its transaction's engine too.
-  assert.deepStrictEqual(suite('127.0.0.1:1099-Users 1-', '--engines', '127.0.0.1:1099'), []);
+  for (const [what, by] of [['one after the other', undefined], ['parallel downloads', 'ResDownload-Thread-3']]) {
+    // Another user's row stands before the hop without a thread name.
+    const rows = (engine) => { const r = cart(`${engine}u 1-1`, 500, 2900, by); r.splice(4, 0, home(`${engine}u 1-2`)); return r; };
+    assert.deepStrictEqual(suite(rows(''), [{ Home: 1 }, parts]), [], what);
+    // A distributed run: every row has its transaction's engine.
+    assert.deepStrictEqual(suite(rows('127.0.0.1:1099-'), [{ Home: 1 }, parts], '--engines', '127.0.0.1:1099'), [], `${what}, distributed`);
+    // Two users' rows in turn, and only the first one's step is slow.
+    const quick = cart('u 1-2', 501, 100, by && 'ResDownload-Thread-4');
+    assert.deepStrictEqual(suite(cart('u 1-1', 500, 2900, by).flatMap((r, i) => [r, quick[i]]), [parts, parts]), [], `${what}, two users`);
+  }
+  // The check still sees a hop that LID put in the interval it ended in itself.
+  assert.strictEqual(suite(cart('u 1-1', 500, 2900).concat([home('u 1-2')]), [{ Home: 1, 'Cart page-0': 1 }, { ...parts, 'Cart page-0': 1 }]).length, 2);
 });
 
-test('a label that is a step of two transactions has both, the first met first', async () => {
+test('a label that is a step of two transactions has the first one met in each thread', async () => {
   const { parentsOf, parentsByLabel } = await nesting;
-  const rows = rowsOf([['a', 'B', holds(1)], ['a', 'login'], ['a', 'A', holds(2)], ['a', 'login'], ['a', 'A']], ['A', 'B']);
+  // LID keeps the first it meets. The file does not say which of two threads that was, but it does within a thread.
+  const rows = rowsOf([['a', 'B', holds(1)], ['a', 'login'], ['a', 'A', holds(2)], ['a', 'login'], ['a', 'A'], ['b', 'C', holds(1)], ['b', 'login'], ['b', 'A', holds(1)], ['b', 'login']], ['A', 'B', 'C']);
   rows[4].top = false;   // a step with its transaction's own name: no parent to show
   parentsOf(rows).forEach((p, i) => { rows[i].nestParent = p; });
-  assert.deepStrictEqual([...parentsByLabel(rows)].map(([l, p]) => [l, ...p]), [['login', 'B', 'A']]);
+  assert.deepStrictEqual([...parentsByLabel(rows)].map(([l, p]) => [l, ...p]), [['login', 'B', 'C']]);
 });
 // made with love for performance testing

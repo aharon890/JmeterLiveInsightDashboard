@@ -4,8 +4,9 @@
 // order (another thread's rows may stand between them), and leaves two marks this reads:
 //   - a request's own sub-results (a followed redirect's hops, a page's container and resources) are renamed
 //     <request>-<n>, numbered from 0 (SampleResult.storeSubResult). A page's picture that is itself redirected had the
-//     page's name when its own hops were numbered, so inside Page-1 stand Page-0 and Page-1 again. That Page-0 has no
-//     thread name, as JMeter adds the first hop without one (addRawSubResult);
+//     page's name when its own hops were numbered, so inside Page-1 stand Page-0 and Page-1 again. JMeter names the user's
+//     thread in the page's own parts only (JMeterThread.fillThreadInformation): that Page-0 has no thread name, as it was
+//     added raw (addRawSubResult), and with "Parallel downloads" the later hops have the downloader's. A frame is the same;
 //   - a Transaction Controller's sample says how many steps it holds: "Number of samples in transaction : 3, ...". Its
 //     steps keep their names, and a step's own name may end in a number too: Login, then Login-2.
 // So a row belongs to the open request whose next sub-result has just its name, and any other row is the next step of the
@@ -13,28 +14,34 @@
 // are the sum of its sub-results' (SampleResult.addSubResult), so one that has them all takes no more. A row neither mark
 // places goes to its group's top-level row: a file without the response message, or sub-results JMeter was told not to
 // rename (subresults.disable_renaming).
-// What the file cannot tell: a transaction's step named as the next sub-result of the request before it. A plain Load and
-// then a step Load-0, or a Load with one sub-result of a script's own (whose bytes need not add up) and then a step Load-1:
-// the step is taken for Load's, and LID, which is right, fails LID-L1-033 and LID-L3-047. Rename the step.
 //
-// rows: the file's rows in its order, each { thread, label, message, bytes, top }; top: false marks a sub-result
-// (--children).
+// What the file cannot tell, each a false failure of LID-L1-033 and LID-L3-047 on a dashboard that is right:
+//   - a transaction's step named as the next sub-result of the request before it: a plain Load and then a step Load-0; a
+//     Load with one sub-result of a script's own, whose bytes need not add up, and then a step Load-1; a step of 0 bytes with
+//     a page's next number. Rename the step;
+//   - a picture redirected twice whose last hop comes from the cache with 0 bytes: only with
+//     cache_manager.cached_resource_mode=RETURN_200_CACHE, not the default;
+//   - a file without the bytes column: a page's part after a redirected one is placed inside that one.
+//
+// rows: the file's rows in its order, each { thread, label, message, bytes, ts, top }; ts: its timeStamp; top: false marks a
+// sub-result (--children).
 // Returns, for each row, { holder, top }: the label of the row that holds it, and the index of the top-level row it reached
 // the listeners with. Both are null for a top-level row, and for one with none before it in its thread.
 export function placesOf(rows) {
   // thread -> its open rows, outermost first: { label; numbered: the name its sub-results are numbered after; lacks: steps
   // still to come, null for a request; next: the number of a request's next sub-result; bytes, and held: its sub-results';
-  // at: its index in rows }
+  // at: its index in rows; ts; unnamed: it has no thread name; loader: the downloader whose name its sub-results have }
   const open = new Map();
   let last = '';   // the thread of the row before
   return rows.map((row, i) => {
-    const entry = { label: row.label, numbered: row.label, lacks: stepsOf(row.message), next: 0, bytes: row.bytes, held: 0, at: i };
-    last = row.top ? row.thread : row.thread || threadOf(row, open, last);
+    const entry = { label: row.label, numbered: row.label, lacks: stepsOf(row.message), next: 0, bytes: row.bytes, held: 0, at: i, ts: row.ts, unnamed: !row.thread, loader: '' };
+    last = row.top || (row.thread && open.has(row.thread)) ? row.thread : threadOf(row, open) ?? (row.thread || last);
     if (row.top) { open.set(row.thread, [entry]); return { holder: null, top: null }; }
+    const loader = row.thread !== last ? row.thread : '';
     const stack = open.get(last);
     if (!stack) return { holder: null, top: null };
     let at = requestOf(row, stack);
-    if (at >= 0) { stack[at].next++; stack[at].held += row.bytes; entry.numbered = stack[at].numbered; }
+    if (at >= 0) { stack[at].next++; stack[at].held += row.bytes; stack[at].loader ||= loader; entry.numbered = stack[at].numbered; }
     else {
       at = stack.length - 1;
       while (at > 0 && !(stack[at].lacks > 0)) at--;
@@ -60,22 +67,29 @@ function requestOf(row, stack) {
   return lacksBytes >= 0 || row.bytes > 0 ? lacksBytes : waits.lastIndexOf(true);
 }
 
-// The thread of a row that has none: that of the row before it, unless only another thread has a sub-result that waits for it.
-const threadOf = (row, open, last) => [last, ...open.keys()]
-  .find((t) => open.get(t)?.some((x) => x.numbered !== x.label && waitsFor(x, row))) ?? last;
+// The thread whose page has the part that waits for a row without that thread's name. A row without any name is the first inside
+// such a part: it has the part's own start, and no more bytes. One downloader fetches all that is inside a part. Where two
+// users' parts wait for the same row (both began in the same millisecond, or neither has a row of its downloader yet), the
+// file does not say whose it is: the one that waits longer is taken.
+function threadOf(row, open) {
+  const holds = (x) => x.numbered !== x.label && waitsFor(x, row)
+    && (row.thread ? x.next > 0 && (x.loader || row.thread) === row.thread : x.next === 0 && !x.unnamed && x.ts === row.ts && !(x.bytes < row.bytes));
+  const waiting = [...open].map(([thread, stack]) => ({ thread, part: stack.findLast(holds) })).filter((w) => w.part);
+  return waiting.sort((a, b) => a.part.at - b.part.at)[0]?.thread;
+}
 
 // How many steps a transaction's sample says it holds; null for any other sample.
 const stepsOf = (message) => { const m = /^Number of samples in transaction : (\d+),/.exec(message || ''); return m ? Number(m[1]) : null; };
 
-// The parents of each sub-result label, the first met first: the same label may be a step of two transactions, and LID
-// keeps the one it met first. rows as above, each with its nestParent; a row in one of its own name has none to show.
+// The parents of each sub-result label: the first one met in each thread. LID keeps the first it meets, and of two threads
+// the file does not say which that was. rows as above, each with its nestParent; a row in one of its own name has none to show.
 export function parentsByLabel(rows) {
-  const by = new Map();
+  const by = new Map();   // label -> thread -> parent
   for (const r of rows) {
     if (r.top || !r.nestParent || r.nestParent === r.label) continue;
-    if (!by.has(r.label)) by.set(r.label, new Set());
-    by.get(r.label).add(r.nestParent);
+    if (!by.has(r.label)) by.set(r.label, new Map());
+    if (!by.get(r.label).has(r.thread)) by.get(r.label).set(r.thread, r.nestParent);
   }
-  return by;
+  return new Map([...by].map(([label, first]) => [label, new Set(first.values())]));
 }
 // made with love for performance testing
