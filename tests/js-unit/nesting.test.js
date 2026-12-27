@@ -115,8 +115,9 @@ test('parts of a page with parts of their own, of one user and of two whose rows
     const user = (name, start, first) => written(name, shape(start, ...(parallel ? [`ResDownload-Thread-${first}`, `ResDownload-Thread-${first + 1}`] : [])));
     const one = user('u 1-1', 1000, 3);
     const files = { alone: one };
-    // The second user's rows stand between the first one's in turn, from the row `later` on, and start as many ms later.
-    for (let later = 0; later < 6; later++) {
+    // The second user's rows stand between the first one's in turn, from the row `later` on, and start as many ms later. Not
+    // both at once where the page ends with the redirected picture: the file cannot tell it from a plain one that is done.
+    for (let later = name.includes('the last one redirected') ? 1 : 0; later < 6; later++) {
       const two = user('u 1-2', 1000 + later, 5);
       files[`two users, ${later} rows apart`] = [...one.slice(0, later), ...one.slice(later).flatMap((r, i) => [r, ...two.slice(i, i + 1)]), ...two.slice(one.length - later)];
     }
@@ -148,6 +149,7 @@ test("parallel downloads, two users' parts that wait for the same row: not a ful
     // Neither picture has a downloader's row yet, and the first of them is the second user's.
     const one = written('u 1-1', twice(1000, 'ResDownload-Thread-7')), two = written('u 1-2', twice(start, 'ResDownload-Thread-8'));
     judge(`the second user began ${start - 1000} ms later`, [...one.slice(0, 5), ...two, ...one.slice(5)]);
+    judge(`the second user began ${start - 1000} ms later, and the first one's row comes first`, [...one.slice(0, 5), ...two.slice(0, 5), ...one.slice(5), ...two.slice(5)]);
   }
   {
     // Both at the same time, and each has a row of its own downloader: only the name says whose the next one is.
@@ -156,6 +158,25 @@ test("parallel downloads, two users' parts that wait for the same row: not a ful
   }
   // A clock set back during the page: no row starts in its part's time, and the only part there is keeps them.
   judge('a clock that was set', written('u 1-1', twice(1000, 'ResDownload-Thread-7')).map((r) => ({ ...r, elapsed: 0 })));
+});
+
+test("the first row inside a redirected picture is the one before it, not another user's plain picture that began in the same millisecond", async () => {
+  const { placesOf } = await nesting;
+  // A page whose second part is redirected and whose third, the last, is plain: it stays the last row of a user who is done.
+  const page = (user, start, plain, downloader) => [
+    [start, 60, 'Page', user, 1000, null], [start, 20, 'Page-0', user, 200, 'Page'],
+    [start + 20, 30, 'Page-1', user, 500, 'Page'], [start + 20, 15, 'Page-0', '', 150, 'Page-1'], [start + 35, 15, 'Page-1', downloader ?? user, 350, 'Page-1'],
+    [start + plain, 12, 'Page-2', user, 300, 'Page']].map(([ts, elapsed, label, thread, bytes, holder]) => ({ ts, elapsed, label, thread, bytes, holder, user, message: 'OK', top: !holder }));
+  const one = page('Users 1-1', 1000000, 20, 'ResDownload-Thread-1'), two = page('Users 1-2', 1000000, 20, 'ResDownload-Thread-2');
+  for (const [what, rows] of Object.entries({
+    'parallel downloads, both users at once': [...one, ...two],
+    "no parallel downloads, the second user's redirected picture begins with the first one's plain one": [...page('Users 1-1', 1000000, 50), ...page('Users 1-2', 1000030, 50)],
+    'the first user stopped before the first row inside his picture': [...one.slice(0, 3), ...two.slice(0, 5), ...one.slice(3), two[5]],
+    // Seen in a real run: the first user's last row stands between the second one's, directly before the redirected picture.
+    'the rows mixed where the first page ends': [...one.slice(0, 5), ...two.slice(0, 2), one[5], ...two.slice(2)],
+  })) {
+    assert.deepStrictEqual(placesOf(rows), rows.map((r) => ({ holder: r.holder, top: r.top ? null : rows.findIndex((x) => x.top && x.user === r.user) })), what);
+  }
 });
 
 test('a request whose sub-results have all its bytes takes no more of them', async () => {

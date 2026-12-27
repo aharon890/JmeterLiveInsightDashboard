@@ -22,9 +22,10 @@
 //   - a picture redirected twice whose last hop comes from the cache with 0 bytes: only with
 //     cache_manager.cached_resource_mode=RETURN_200_CACHE, not the default;
 //   - a file without the bytes column: a page's part after a redirected one is placed inside that one;
-//   - "Parallel downloads", and two users' rows mixed where both have a picture with parts of its own: whose a downloader's
-//     row is, while both have the same downloader or one has no downloader's row yet, and their times and bytes both fit;
-//   - the same without a downloader, where both pictures began in the same millisecond.
+//   - two users' rows mixed, and a picture of each fits a row without the user's name: for the first row inside a picture,
+//     both pictures began in the same millisecond; for a downloader's row ("Parallel downloads"), its time and bytes fit
+//     both, and both have the same downloader or one has no downloader's row yet. threadOf then takes the likelier one.
+//     Users whose rows are not mixed are told apart, also when they start in the same millisecond.
 //
 // rows: the file's rows in its order, each { thread, label, message, bytes, ts, elapsed, top }; ts: its timeStamp; top: false
 // marks a sub-result (--children).
@@ -73,16 +74,22 @@ function requestOf(row, stack) {
 // The thread whose page has the part that waits for a row without that thread's name. A row without any name is the first inside
 // such a part: it has the part's own start, and no more bytes. A later one has a downloader's name, the same for all that is
 // directly inside one part; but JMeter uses its downloaders again for other parts, so the part must still lack the row's
-// bytes. Where two users' parts are left, a part in whose own time the row did not start is out (it stays when it is the
-// only one: a clock can be set between the two), and of the rest the one that waits longer is taken (see "What the file
-// cannot tell").
+// bytes. A plain picture looks like one that waits, so more than one user can be left. Then a part in whose own time the row
+// did not start is out (it stays when it is the only one: a clock can be set between the two), and of the rest the user
+// whose row was written last is taken, as rows seldom mix. Where they do, users often write row by row in turn: if another
+// one's row stands directly before that, and its page still lacks bytes, so more of it is to come, that one is next.
 function threadOf(row, open) {
   const first = (x) => x.next === 0 && !x.unnamed && x.ts === row.ts && !(x.bytes < row.bytes);
   const later = (x) => x.next > 0 && (x.loader || row.thread) === row.thread && !(x.held + row.bytes > x.bytes);
   const outside = (x) => row.ts < x.ts || row.ts > x.ts + x.elapsed;
   const holds = (x) => x.numbered !== x.label && waitsFor(x, row) && (row.thread ? later(x) : first(x));
-  const waiting = [...open].map(([thread, stack]) => ({ thread, part: stack.findLast(holds) })).filter((w) => w.part);
-  return waiting.sort((a, b) => outside(a.part) - outside(b.part) || a.part.at - b.part.at)[0]?.thread;
+  const more = (x) => x.lacks === null && x.held > 0 && x.held < x.bytes;
+  const waiting = [...open].map(([thread, stack]) => ({ thread, part: stack.findLast(holds), at: stack.at(-1).at, more: stack.some(more) })).filter((w) => w.part);
+  const inTime = waiting.filter((w) => !outside(w.part));
+  const left = (inTime.length ? inTime : waiting).sort((a, b) => b.at - a.at);   // the last written first
+  let k = 0;
+  while (left[k + 1]?.more && left[k + 1].at === left[k].at - 1) k++;
+  return left[k]?.thread;
 }
 
 // How many steps a transaction's sample says it holds; null for any other sample.
