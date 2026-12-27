@@ -36,17 +36,20 @@ const chartColours = (page) => page.evaluate(() => {
   }
   return out;
 });
-/** Each sampler's dot in the filter bar, and its square in the Samplers table. */
+/** Each sampler's dot in the filter bar with its button's colour, and its square in the Samplers table. */
 const marks = (page) => page.evaluate(() => {
-  const dots = {}, squares = {};
-  document.querySelectorAll('.filter-sampler-list .sampler-pill').forEach((p) => { dots[p.querySelector('.sampler-name').title] = getComputedStyle(p.querySelector('.sampler-color-dot')).backgroundColor; });
+  const dots = {}, buttons = {}, squares = {};
+  document.querySelectorAll('.filter-sampler-list .sampler-pill').forEach((p) => {
+    const n = p.querySelector('.sampler-name').title;
+    dots[n] = getComputedStyle(p.querySelector('.sampler-color-dot')).backgroundColor; buttons[n] = getComputedStyle(p).backgroundColor;
+  });
   document.querySelectorAll('#samplerTableBody tr:not(.total-sampler-row):not(.detail-row)').forEach((r) => { squares[r.querySelector('.sampler-name-text').textContent] = getComputedStyle(r.querySelector('td span')).backgroundColor; });
-  return { dots, squares };
+  return { dots, buttons, squares };
 });
 
 async function openTab(page, tab) { await page.click(`.tab-btn[data-tab="${tab}"]`); await settled(page); }
 
-/** Every chart, dot and square of the page as it is now: each colour at 3:1 on its card, one colour for each sampler. */
+/** Every chart, dot and square of the page as it is now: each colour at 3:1 on its card or its button, one colour for each sampler. */
 async function judge(page, where) {
   const faint = [], byName = {};
   for (const tab of CHART_TABS) {
@@ -59,7 +62,10 @@ async function judge(page, where) {
     }
   }
   await openTab(page, 'samplers');
-  const { dots, squares } = await marks(page);
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));   // a button fades from theme to theme
+  const { dots, buttons, squares } = await marks(page);
+  expect(Object.keys(dots).filter((n) => n !== TOTAL).sort(), `${where}: dots`).toEqual(TWENTY);
+  for (const [n, dot] of Object.entries(dots)) if (ratio(dot, buttons[n]) < 3) faint.push(`${where}: ${n}'s dot ${hex(dot)} on ${hex(buttons[n])} is ${ratio(dot, buttons[n]).toFixed(2)}:1`);
   expect(Object.keys(byName).filter((n) => n !== TOTAL && n !== 'Active Threads').sort(), `${where}: a line's name is its sampler's, without its suffix`).toEqual(TWENTY);
   expect(Object.keys(squares).length, `${where}: rows`).toBe(TWENTY.length);
   for (const n of TWENTY) expect([...byName[n]], `${where}: ${n}: one colour on every chart, as its dot and its square`).toEqual([hex(dots[n])]);
