@@ -38,4 +38,24 @@ test('a saved file says when updates were paused, unless its numbers are whole',
     }), cases.map(([what, , state, paused]) => [what, state, state + paused]));
 });
 
+test('with JMeter gone, "last update", the clock and the 1m window go by the last numbers, not by the last sign of life', () => {
+    // An update every 30 s: the numbers are those of 10:11:30, and signs of life came until 10:11:56.
+    const page = pageWith({ numbersAt: at(10, 11, 30), numbersTick: 30_000, heardAt: at(10, 11, 56), heardTick: 56_000 });
+    const clock = (h, m, s, tick) => { page.Date = class extends Date { static now() { return at(h, m, s); } }; page.performance = { now: () => tick }; };
+    clock(10, 11, 56, 56_000);
+    assert.strictEqual(page.statusText(), 'Running');
+    assert.strictEqual(page.knownUntil(), at(10, 11, 56), 'while JMeter is heard the clock goes on');
+
+    page.S.lost = true;
+    assert.strictEqual(page.statusText(), 'Connection lost, last update 10:11:30, 26 seconds ago');
+    assert.strictEqual(page.knownUntil(), at(10, 11, 30));
+    Object.assign(page.S, { windowSeconds: 60, timestamps: [at(10, 10, 28), at(10, 10, 30), at(10, 10, 32), at(10, 11, 28)] });
+    assert.strictEqual(page.getWindowStart(), 1, 'the minute before 10:11:30');
+    clock(10, 16, 56, 356_000);
+    assert.strictEqual(page.statusText(), 'Connection lost, last update 10:11:30, 5 minutes ago');
+
+    page.S.testRunning = false;
+    assert.strictEqual(page.statusText(), 'Ended', 'an ended run stays Ended');
+});
+
 // made with love for performance testing

@@ -462,6 +462,7 @@ var LD_TOKEN='__LD_STOP_TOKEN__'; // injected per server instance; guards the st
 /* ===== State ===== */
 var S={overview:[],ovHead:0,overviewInterval:60000,
     connected:false,heardAt:0,heardTick:0,hearing:false,lost:false,lostAt:0,connectAt:0,renewed:false, // the line to JMeter: see checkLine
+    numbersAt:0,numbersTick:0, // when the numbers on the page came: see showsNumbersOf
     paused:false,pausedAt:0,pausedAfterEnd:false,pauseBuffer:[],heldCatchup:null,testRunning:false,stopRequested:false,shutdownRequested:false,testEndedEvent:false,testStartTime:0,testName:'',
     currentPalette:'default',lineThickness:2,selectedMetric:'p95',windowSeconds:0,timeDisplay:'clock',granularity:0,
     samplerVisibility:{},knownSamplers:[],hiddenSamplers:[],customColors:{},
@@ -673,6 +674,8 @@ function decodeColumnar(d){
     [d.recentBuckets,d.overviewBuckets,d.overview].forEach(list=>{if(list)list.forEach(b=>{b.samplers=rowsToObjects(b.samplers)})});
     return d;
 }
+/* A message with numbers, and when it came: heard() runs first. */
+function received(e){var d=decodeColumnar(JSON.parse(e.data));d.heardAt=S.heardAt;d.heardTick=S.heardTick;return d}
 var eventSource=null,reconnTimer=null;
 function connectSSE(){
     if(S.serverClosed)return;
@@ -680,8 +683,8 @@ function connectSSE(){
     eventSource=new EventSource('/api/events');
     S.connectAt=performance.now();S.hearing=false;
     ['catchup','bucket','event','heartbeat'].forEach(t=>eventSource.addEventListener(t,heard)); // first, so a message is never handled as lost
-    eventSource.addEventListener('catchup',e=>handleCatchup(decodeColumnar(JSON.parse(e.data))));
-    eventSource.addEventListener('bucket',e=>{var d=decodeColumnar(JSON.parse(e.data));if(S.paused){S.pauseBuffer.push(d);var cap=maxSeriesPoints();if(S.pauseBuffer.length>cap)S.pauseBuffer.splice(0,S.pauseBuffer.length-cap).forEach(x=>{if(x.overview)Array.prototype.push.apply(S.heldCatchup&&S.heldCatchup.overviewBuckets||S.overview,x.overview);var f=S.pauseBuffer[0];if(f){if(x.knownSamplers&&!f.knownSamplers){f.knownSamplers=x.knownSamplers;f.hiddenSamplers=x.hiddenSamplers}if(x.hierarchy&&!f.hierarchy)f.hierarchy=x.hierarchy}})}else{handleBucket(d)}}); // a dropped slot is in the overview's minutes, but the minutes themselves, and the sampler list, hidden list and hierarchy (sent only when they change), must not be dropped
+    eventSource.addEventListener('catchup',e=>handleCatchup(received(e)));
+    eventSource.addEventListener('bucket',e=>{var d=received(e);if(S.paused){S.pauseBuffer.push(d);var cap=maxSeriesPoints();if(S.pauseBuffer.length>cap)S.pauseBuffer.splice(0,S.pauseBuffer.length-cap).forEach(x=>{if(x.overview)Array.prototype.push.apply(S.heldCatchup&&S.heldCatchup.overviewBuckets||S.overview,x.overview);var f=S.pauseBuffer[0];if(f){if(x.knownSamplers&&!f.knownSamplers){f.knownSamplers=x.knownSamplers;f.hiddenSamplers=x.hiddenSamplers}if(x.hierarchy&&!f.hierarchy)f.hierarchy=x.hierarchy}})}else{handleBucket(d)}}); // a dropped slot is in the overview's minutes, but the minutes themselves, and the sampler list, hidden list and hierarchy (sent only when they change), must not be dropped
     eventSource.addEventListener('event',e=>handleEvent(JSON.parse(e.data)));
     eventSource.onopen=()=>{S.connected=true;if(reconnTimer){clearTimeout(reconnTimer);reconnTimer=null}document.getElementById('liveLabel').textContent='CONNECTED';document.getElementById('liveIndicator').classList.remove('disconnected')};
     eventSource.onerror=()=>{S.connected=false;lineLost();updateConnectionUI();eventSource.close();reconnTimer=setTimeout(()=>{reconnTimer=null;connectSSE()},3000)};
@@ -704,8 +707,11 @@ function heard(){
     S.heardAt=Date.now();S.heardTick=performance.now();S.hearing=true;
     if(S.lost){S.lost=false;renderElapsed();updateTestStatusUI()}
 }
-/* How long nothing has come. On some computers performance.now() stands still while they sleep: there the clock knows. */
-function silentFor(){return Math.max(performance.now()-S.heardTick,Date.now()-S.heardAt)}
+/* How long ago something was. On some computers performance.now() stands still while they sleep: there the clock knows. */
+function passedSince(tick,time){return Math.max(performance.now()-tick,Date.now()-time)}
+function silentFor(){return passedSince(S.heardTick,S.heardAt)}
+/* The page shows the numbers of this message from now on. On a paused page the ones that came later wait. */
+function showsNumbersOf(d){S.numbersAt=d.heardAt;S.numbersTick=d.heardTick}
 function lineLost(){
     if(S.lost||!S.heardAt)return;
     S.lost=true;S.lostAt=performance.now();
@@ -722,8 +728,9 @@ function checkLine(){
     if(S.hearing)S.renewed=true; // the page itself gives up a line that had not closed: see handleCatchup
     S.connected=false;connectSSE();
 }
-/* The moment the page knows the run up to: its end, the last sign of life, or now. */
-function knownUntil(){return S.testEndTime>0?S.testEndTime:S.lost?S.heardAt:Date.now()}
+/* The moment the page knows the run up to: its end, its last numbers when JMeter is gone, or now. Not the
+   last sign of life: with an update every 30 s that is up to 30 s later, and the page would seem to hold them. */
+function knownUntil(){return S.testEndTime>0?S.testEndTime:S.lost?S.numbersAt:Date.now()}
 
 // Full reset of everything derived from a server's data stream. Called from
 // DOMContentLoaded and from every catchup (initial connect AND reconnect): the
@@ -788,6 +795,7 @@ function handleCatchup(d){
     }
     var visibility=S.samplerVisibility,wasRunning=S.testRunning,lastSlot=S.timestamps[S.timestamps.length-1];
     resetSeriesState(sameRun);
+    showsNumbersOf(d);
     applyServerIdentity(d);
     S.testName=d.testName||'JMeter Load Test';S.testStartTime=d.testStartTime||Date.now();
     // A catchup may come from a NEW server on this port, so drop any stale
@@ -821,6 +829,7 @@ function handleCatchup(d){
     if(!S.testRunning)document.getElementById('idleInfo').style.display='';
 }
 function handleBucket(d){
+    showsNumbersOf(d);
     // The tab the plugin opens connects before the first sample, so its catch-up has no
     // hidden list and no hierarchy; both arrive here when they change. The hidden list only
     // decides a NEW sampler's starting state, so a sampler checked back on stays checked.
@@ -933,7 +942,7 @@ function syncOverviewHead(){
 function getWindowStart(){
     if(!S.windowSeconds||!S.timestamps.length)return 0;
     // The last N seconds OF THE RUN: up to now while it runs, up to its end once it has
-    // ended, up to the last sign of life when the line is lost. Measured from the wall
+    // ended, up to the last numbers when the line is lost. Measured from the wall
     // clock, the windows of a run that ended or was lost went empty a minute later, and a
     // tab opened after the end (the review the server stays up for) could use nothing but
     // Full. knownUntil goes by testEndTime, not testRunning: refreshChartsForce sets
@@ -1459,9 +1468,10 @@ function savedState(){
 }
 var STATE_COLOR={'Running':'--color-success','Connection lost':'--badge-fail-text'};
 function fmtAgo(ms){var s=Math.max(0,Math.floor(ms/1e3)),n=s<60?s:s<3600?Math.floor(s/60):Math.floor(s/3600);return n+' '+(s<60?'second':s<3600?'minute':'hour')+(n===1?'':'s')+' ago'}
+function statusText(){var state=runState();return state==='Connection lost'?state+', last update '+fmtClock(S.numbersAt)+', '+fmtAgo(passedSince(S.numbersTick,S.numbersAt)):state}
 function renderTestStatus(){
     var st=document.getElementById('testStatus'),state=runState();
-    setText('testStatus',state==='Connection lost'?state+', last update '+fmtClock(S.heardAt)+', '+fmtAgo(silentFor()):state);
+    setText('testStatus',statusText());
     st.style.color='var('+(STATE_COLOR[state]||'--color-warning')+')';
     // Neither button reaches a JMeter the page cannot reach. A press stays pressed until a
     // catch-up says otherwise.
@@ -1469,7 +1479,7 @@ function renderTestStatus(){
     document.getElementById('btnStopNow').disabled=S.lost||S.shutdownRequested;
 }
 function updateTestStatusUI(){renderTestStatus();updateConnectionUI()}
-/* Running: start to now, or to the last sign of life. Ended: start to the server's end time, so a tab
+/* Running: start to now, or to the last numbers when JMeter is gone. Ended: start to the server's end time, so a tab
    opened after the run (no live update will ever come) and a tab that watched it end agree. */
 function renderElapsed(){if(!S.testStartTime)return;var el=document.getElementById('elapsed');if(S.testRunning)el.textContent=fmtDur(knownUntil()-S.testStartTime);else if(S.testEndTime>S.testStartTime)el.textContent=fmtDur(S.testEndTime-S.testStartTime)}
 function startElapsedTimer(){if(S.elapsedInterval)clearInterval(S.elapsedInterval);renderElapsed();S.elapsedInterval=setInterval(renderElapsed,1000)}

@@ -8,10 +8,11 @@ const fs = require('fs');
 // while it hears from JMeter. The server gives a sign of life every 2 s; after 15 s without one, or at once
 // when the browser reports the end of the connection, the status reads "Connection lost, last update
 // 13:44:54, 5 minutes ago", the clock and the 1m to 30m windows stop at that last update, and Stop Test and
-// Shutdown are disabled. When JMeter is back, everything goes on by itself.
+// Shutdown are disabled. When JMeter is back, everything goes on by itself. The last update is the last one that
+// brought numbers: a sign of life brings none.
 //
-// The page's clock is held, so 15 s and 5 minutes take no time and are exact. The last sign of life comes
-// at 13:44:54, three minutes into the run.
+// The page's clock is held, so 15 s and 5 minutes take no time and are exact. The last update comes at 13:44:54,
+// three minutes into the run.
 const AT = new Date(2026, 9, 15, 13, 44, 54).getTime();
 const run = (options = {}) => runCatchup({ now: AT, running: true, endedAgoMs: 0, ...options });
 
@@ -23,7 +24,7 @@ const hear = (page, type = 'heartbeat', body = { type: 'heartbeat' }) => page.ev
   await handled;
 }, [type, body]);
 
-/** Opens a run and stops the page's clock at 13:44:54, the moment of the last sign of life. */
+/** Opens a run and stops the page's clock at 13:44:54, the moment of the last update (one with nothing new in it). */
 async function openRun(page, catchup = run()) {
   await page.clock.install({ time: AT - 60_000 });
   await post(page, '/test/next-connect-catchup', catchup);
@@ -31,7 +32,7 @@ async function openRun(page, catchup = run()) {
   await dashboardReady(page);
   await post(page, '/test/freeze', { on: true });
   await page.clock.pauseAt(AT);
-  await hear(page);
+  await hear(page, 'bucket', { testRunning: catchup.testRunning });
 }
 
 const status = (page) => page.locator('#testStatus');
@@ -53,6 +54,17 @@ async function expectLost(page, text) {
   await expect(stopTest(page)).toBeDisabled();
   await expect(shutdown(page)).toBeDisabled();
 }
+/** The times of the points that the Timeline draws at 1m, one point an update. */
+async function drawnAt1m(page) {
+  await page.click('.tab-btn[data-tab="timeline"]');
+  await page.clock.runFor(1_000);
+  await page.locator('#windowToggle button', { hasText: /^1m$/ }).click();
+  await page.locator('#granularityToggle button', { hasText: /^2s$/ }).click();
+  await page.clock.runFor(1_000);
+  return page.evaluate(() => S.charts.responseTimeChart.getOption().series.find((s) => s.name === 'GET /search').data.map((p) => p[0]));
+}
+/** The catch-up's slots of the minute before 13:44:54. */
+const lastMinute = (catchup) => catchup.recentBuckets.map((b) => b.timestamp).filter((t) => t >= AT - 60_000);
 /** JMeter is killed: its connection ends, and no new one can be made. */
 async function kill(page) {
   await page.route('**/api/events', (route) => route.abort());
@@ -119,6 +131,33 @@ test.describe('The connection to JMeter is lost', () => {
     await post(page, '/test/freeze', { on: false });
     await page.clock.runFor(3_000);
     await expectRunning(page);
+  });
+
+  // The server gives a sign of life every 2 s and an update every live.dashboard.update.interval: the time is that of
+  // the numbers on the page, or a reader takes them for newer than they are.
+  test('an update every 30 s: lost 26 s after it, the page names the update and not the last sign of life', async ({ page }) => {
+    const catchup = run();
+    await openRun(page, catchup);
+    for (let i = 0; i < 13; i++) { await page.clock.runFor(2_000); await hear(page); }
+    await expectRunning(page);
+    await expect(elapsed(page)).toHaveText('00:03:26');
+    await kill(page);
+    await expectLost(page, 'Connection lost, last update 13:44:54, 26 seconds ago');
+    expect(await drawnAt1m(page), 'the last minute before 13:44:54').toEqual(lastMinute(catchup));
+  });
+
+  test('on a paused page it is the update it shows; after Resume Updates the last one that came', async ({ page }) => {
+    await openRun(page);
+    await page.click('#btnPause');
+    await page.clock.runFor(10_000);
+    await hear(page, 'bucket', { testRunning: true });
+    await page.clock.runFor(1_000);
+    await kill(page);
+    await expectLost(page, 'Connection lost, last update 13:44:54, 11 seconds ago');
+    await page.click('#btnPause');
+    await expect(status(page)).toHaveText('Connection lost, last update 13:45:04, 1 second ago');
+    await page.clock.runFor(1_000);
+    await expect(elapsed(page)).toHaveText('00:03:10');
   });
 
   test('a JMeter that stood still for 20 s goes on in the same connection, with the samplers as chosen', async ({ page }) => {
@@ -323,15 +362,8 @@ test.describe('The connection to JMeter is lost', () => {
     await openRun(page, catchup);
     await kill(page);
     await page.clock.runFor(5 * 60_000);
-    await page.click('.tab-btn[data-tab="timeline"]');
-    await page.clock.runFor(1_000);
-    await page.locator('#windowToggle button', { hasText: /^1m$/ }).click();
-    await page.locator('#granularityToggle button', { hasText: /^2s$/ }).click();
-    await page.clock.runFor(1_000);
-    const expected = catchup.recentBuckets.map((b) => b.timestamp).filter((t) => t >= AT - 60_000);
-    expect(expected.length).toBeGreaterThan(20);
-    const drawn = await page.evaluate(() => S.charts.responseTimeChart.getOption().series.find((s) => s.name === 'GET /search').data.map((p) => p[0]));
-    expect(drawn, 'the last minute before 13:44:54').toEqual(expected);
+    expect(lastMinute(catchup).length).toBeGreaterThan(20);
+    expect(await drawnAt1m(page), 'the last minute before 13:44:54').toEqual(lastMinute(catchup));
   });
 
   test('paused, or zoomed in: lost is said there too, and the way back is the one before', async ({ page }) => {
@@ -347,7 +379,7 @@ test.describe('The connection to JMeter is lost', () => {
     await expect(badge(page)).toHaveText('EXPLORING');
     await page.clock.runFor(16_000);
     await expect(badge(page)).toHaveText('DISCONNECTED');
-    await expect(status(page)).toHaveText(/^Connection lost, last update 13:45:10, /);
+    await expect(status(page), 'the sign of life at 13:45:10 brought no numbers').toHaveText(/^Connection lost, last update 13:44:54, 3[12] seconds ago$/);
     await hear(page);
     await expect(badge(page)).toHaveText('EXPLORING');
     await expect(status(page)).toHaveText('Running');

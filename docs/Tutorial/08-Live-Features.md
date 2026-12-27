@@ -77,6 +77,7 @@ The page says what the run is doing only while it hears from JMeter. When the co
 
 - The status reads **"Connection lost, last update 13:44:54, 5 minutes ago"** in place of "Running" or "Stopping"
 - The elapsed timer and the 1m to 30m windows stop at that last update
+- The last update is the one whose numbers the page shows, not the last sign of life. With `live.dashboard.update.interval=30`, JMeter may have run for almost 30 seconds more. On a page whose updates are paused it is the last one before the pause: Resume Updates brings what came after it
 - Stop Test and Shutdown are disabled: neither would reach JMeter
 - The numbers and charts stay as they were
 
