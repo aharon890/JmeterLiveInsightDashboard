@@ -18,8 +18,9 @@ Rationale: the plugin is a reporter; testers compare it with the tools they alre
 
 - The deliverable is one shaded jar dropped into `$JMETER_HOME/lib/ext/`. Nothing else is
   installed and no external service is required.
-- Nothing is bundled: every dependency comes from JMeter at runtime. A class outside
-  `com/jmeterinsight/livedashboard/` in the jar fails the test tiers.
+- No Java library is bundled: JMeter provides them all at runtime. A class outside
+  `com/jmeterinsight/livedashboard/` in the jar fails the test tiers. The one library in the
+  jar is the page's: Apache ECharts, credited in `NOTICE`.
 - The front end stays a single file served from the jar; Java 11 is the target.
 - The jar in `lib/ext/` MUST match `src/` whenever the plugin is exercised.
 
@@ -104,4 +105,4 @@ plans, reviews and session notes are still not committed, and no archive folder 
 - Every plan MUST include a constitution check; a deviation is written down with its reason in
   the plan.
 
-**Version**: 1.1.0 | **Ratified**: 2026-11-19 | **Last Amended**: 2026-12-19
+**Version**: 1.1.1 | **Ratified**: 2026-11-19 | **Last Amended**: 2026-12-27
