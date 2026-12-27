@@ -258,7 +258,7 @@ export const PAGE_FAULTS = {
   'row-badge-without-sla': ['a row says OK when no SLA is set', [["if(!s||!Object.keys(s).length)return'';", "if(!s||!Object.keys(s).length)return'OK';"]], [45]],
   'error-heading-counts-records': ['the error counts from the records kept', [["var total=(S.cumulative&&S.cumulative.totalErrors!=null)?S.cumulative.totalErrors:errs.length;", "var total=errs.length;"]], [12, 55]],
   'max-threads-card-shows-active': ['the Max Threads card shows the active threads', [["setText('valThreads',cum.maxThreads||0);", "setText('valThreads',cum.activeThreads||0);"]], [5]],
-  'colour-index-off-by-one': ['the colour of the next sampler', [["return pal[idx%pal.length]}", "return pal[(idx+1)%pal.length]}"]], [46]],
+  'colour-index-off-by-one': ['the colour of the next sampler', [["return pal[Math.max(0,idx)%pal.length]}", "return pal[(Math.max(0,idx)+1)%pal.length]}"]], [46]],
   'apdex-one-decimal': ['the Apdex badge with one decimal', [["lbl='Apdex '+a.toFixed(2)", "lbl='Apdex '+a.toFixed(1)"]], [14]],
   'trend-direction-reversed': ['the trend arrows point the other way', [["var up=diff>0,", "var up=diff<0,"]], [10]],
   // M-LID-DISPLAY-04: the arrows' colours, and the Columns menu's choice kept by a reload, each shown red on its own.
