@@ -25,7 +25,9 @@
 //   - two users' rows mixed, and a picture of each fits a row without the user's name: for the first row inside a picture,
 //     both pictures began in the same millisecond; for a downloader's row ("Parallel downloads"), its time and bytes fit
 //     both, and both have the same downloader or one has no downloader's row yet. threadOf then takes the likelier one.
-//     Users whose rows are not mixed are told apart, also when they start in the same millisecond.
+//     Two users in step, row by row in the same milliseconds, can have their top-level rows swapped, with every parent right;
+//     rows mixed otherwise, two by two for example, can get wrong parents. Users whose rows are not mixed are told apart,
+//     also when they start in the same millisecond.
 //
 // rows: the file's rows in its order, each { thread, label, message, bytes, ts, elapsed, top }; ts: its timeStamp; top: false
 // marks a sub-result (--children).

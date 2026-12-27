@@ -115,16 +115,17 @@ test('parts of a page with parts of their own, of one user and of two whose rows
     const user = (name, start, first) => written(name, shape(start, ...(parallel ? [`ResDownload-Thread-${first}`, `ResDownload-Thread-${first + 1}`] : [])));
     const one = user('u 1-1', 1000, 3);
     const files = { alone: one };
-    // The second user's rows stand between the first one's in turn, from the row `later` on, and start as many ms later. Not
-    // both at once where the page ends with the redirected picture: the file cannot tell it from a plain one that is done.
-    for (let later = name.includes('the last one redirected') ? 1 : 0; later < 6; later++) {
+    // The second user's rows stand between the first one's in turn, from the row `later` on, and start as many ms later.
+    for (let later = 0; later < 6; later++) {
       const two = user('u 1-2', 1000 + later, 5);
       files[`two users, ${later} rows apart`] = [...one.slice(0, later), ...one.slice(later).flatMap((r, i) => [r, ...two.slice(i, i + 1)]), ...two.slice(one.length - later)];
     }
     for (const [mix, rows] of Object.entries(files)) {
       const where = `${name}${parallel ? ', parallel downloads' : ''}, ${mix}`, places = placesOf(rows);
       assert.deepStrictEqual(places.map((p) => p.holder), rows.map((r) => r.holder), where);
-      assert.deepStrictEqual(places.map((p) => rows[p.top]?.group ?? null), rows.map((r) => (r.top ? null : r.group)), `${where}: the top-level row`);
+      // Not the users of two such pages at once: a redirected picture that ends a page looks like a plain one that is done.
+      const swapped = name.includes('the last one redirected') && mix === 'two users, 0 rows apart';
+      if (!swapped) assert.deepStrictEqual(places.map((p) => rows[p.top]?.group ?? null), rows.map((r) => (r.top ? null : r.group)), `${where}: the top-level row`);
       const parents = (of) => parentsByLabel(rows.map((r, i) => ({ ...r, thread: r.group === one[0].group ? 'u 1-1' : 'u 1-2', nestParent: of(r, i) })));
       assert.deepStrictEqual([...parents((r, i) => places[i].holder)], [...parents((r) => r.holder)], `${where}: the parents of a label`);
     }
