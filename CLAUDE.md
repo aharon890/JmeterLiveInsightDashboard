@@ -293,9 +293,10 @@ This repo is developed on Windows; both are already handled in
 
 ## Conventions
 
-- Java 11 target. Nothing is bundled: everything comes from JMeter at runtime
+- Java 11 target. No Java library is bundled: JMeter provides them all at runtime
   (`provided` scope). `assert_jar_sane` fails the tiers if a class outside
-  `com/jmeterinsight/livedashboard/` lands in the jar.
+  `com/jmeterinsight/livedashboard/` lands in the jar. The one library in the jar
+  is the page's: Apache ECharts, credited in `NOTICE`.
 - Comments in this codebase explain *why*, especially where behaviour looks
   wrong at first glance. Several encode hard-won findings — keep that style and
   update the comment when you change the reasoning behind it.

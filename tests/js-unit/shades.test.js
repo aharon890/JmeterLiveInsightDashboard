@@ -2,9 +2,9 @@
 /*
  * The shades a chart colour is drawn in where it is too faint for the theme (docs/FEATURES.md, "Palette Selection").
  *
- * The bar is WCAG 2.1's 1.4.11, 3:1 against the chart card, worked out here by WCAG's own formula from the card's
- * colours in the page's stylesheet. The other rules are the ones JMeter Web Insight Report holds its shades to: only
- * what fails is swapped, a shade keeps its colour's hue, and no two colours of a palette become hard to tell apart, for
+ * The bar is WCAG 2.1's 1.4.11, 3:1 against what a colour is drawn on: the chart card for a line, the sampler's button in
+ * the filter bar for its dot. It is worked out here by WCAG's own formula from the colours in the page's stylesheet. The
+ * other rules are the ones JMeter Web Insight Report holds its shades to: only what fails is swapped, a shade keeps its colour's hue, and no two colours of a palette become hard to tell apart, for
  * a colour-blind reader either.
  */
 const { test } = require('node:test');
@@ -20,6 +20,17 @@ const variable = (block, name) => (new RegExp('--' + name + ':(#[0-9a-fA-F]{6})'
 const light = html.slice(html.indexOf(':root'), html.indexOf('body.dark-mode {'));
 const dark = html.slice(html.indexOf('body.dark-mode {'), html.indexOf('body.cb-mode {'));
 const CARD = { light: variable(light, 'color-bg-card') || variable(light, 'color-surface'), dark: variable(dark, 'color-bg-card') };
+/** The button of a sampler in the filter bar, by its state: the colour its rule in the stylesheet gives it in each theme. */
+const STATES = { on: '.checked', off: '' };
+const BUTTON = Object.fromEntries(['light', 'dark'].map((theme) => [theme, Object.fromEntries(Object.entries(STATES).map(([state, suffix]) => {
+  const rule = html.slice(html.indexOf(`.filter-sampler-list .sampler-pill${suffix}{`)).split('}')[0];
+  let name = (/background:var\(--([\w-]+)\)/.exec(rule) || [])[1];
+  for (;;) {   // a variable of the theme, or the light one it leaves as it is; one that names another is followed
+    const value = (new RegExp(`--${name}:([^;]+);`).exec(theme === 'dark' ? dark : '') || new RegExp(`--${name}:([^;]+);`).exec(light) || [])[1];
+    if (!/^var/.test(value)) return [state, value];
+    name = /--([\w-]+)/.exec(value)[1];
+  }
+}))]));
 const THEMES = [['light', false], ['dark', true]];
 /** Colours drawn whatever the palette. */
 const FIXED = { 'Active Threads': '#91cc75', 'the total line': '#333333' };
@@ -49,6 +60,7 @@ test('the formula gives WCAG\'s own figures', () => {
   assert.strictEqual(ratio('#000000', '#ffffff'), 21);
   assert.strictEqual(ratio('#767676', '#ffffff').toFixed(2), '4.54'); // the lightest grey WCAG lets pass at 4.5:1
   assert.deepStrictEqual(CARD, { light: '#ffffff', dark: '#1e293b' });
+  assert.deepStrictEqual(BUTTON, { light: { on: '#f8fafc', off: '#f8fafc' }, dark: { on: '#111827', off: '#111827' } });
 });
 
 for (const [theme, isDark] of THEMES) {
@@ -60,11 +72,21 @@ for (const [theme, isDark] of THEMES) {
     assert.deepStrictEqual(under, []);
   });
 
+  test(`${theme}: every sampler's dot, and the total line's, at 3:1 or more on its button in the filter bar`, () => {
+    const under = []; let dots = 0;
+    for (const [name, set] of Object.entries({ ...PALETTES, 'the total line': [FIXED['the total line']] })) set.forEach((c, i) => {
+      const dot = page.themeColor(c, isDark); dots++;
+      for (const [state, button] of Object.entries(BUTTON[theme])) if (ratio(dot, button) < 3) under.push(`${name}[${i}] ${dot}, ${state}: ${ratio(dot, button).toFixed(2)}:1`);
+    });
+    assert.strictEqual(dots, 41);
+    assert.deepStrictEqual(under, []);
+  });
+
   test(`${theme}: only a colour under 3:1 is swapped, and a palette repeats none`, () => {
     for (const [name, set] of Object.entries(PALETTES)) {
       const drawn = set.map((c) => page.themeColor(c, isDark));
       set.forEach((c, i) => {
-        if (ratio(c, CARD[theme]) >= 3) assert.strictEqual(drawn[i], c, `${name}[${i}] passes and was swapped anyway`);
+        if ([CARD[theme], ...Object.values(BUTTON[theme])].every((on) => ratio(c, on) >= 3)) assert.strictEqual(drawn[i], c, `${name}[${i}] passes and was swapped anyway`);
       });
       assert.strictEqual(new Set(drawn.map((c) => c.toLowerCase())).size, set.length, `${name} repeats a colour`);
     }

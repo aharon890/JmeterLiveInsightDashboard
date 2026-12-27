@@ -443,8 +443,9 @@ export async function runL3(ctx) {
     }
   }
   // ECharts' default palette as the light theme draws it: #91cc75, #fac858, #73c0de, #fc8452 and #ea7ccc are under 3:1 on
-  // white, and are drawn in the darker shades JMeter Web Insight Report draws them in (its docs and this plugin's agree).
-  const PALETTE_ECHARTS = ['#5470c6', '#488f42', '#b48a1f', '#ee6666', '#439bad', '#3ba272', '#d05d28', '#9a60b4', '#b74d9c'];
+  // white, and are drawn in the darker shades JMeter Web Insight Report draws them in (its docs and this plugin's agree);
+  // #ee6666 is under 3:1 as a dot on its button in the filter bar (docs/FEATURES.md, "Palette Selection").
+  const PALETTE_ECHARTS = ['#5470c6', '#488f42', '#b48a1f', '#ec6565', '#439bad', '#3ba272', '#d05d28', '#9a60b4', '#b74d9c'];
   function checkTable(o, p, where, evidence, { full = true } = {}) {
     const src = o.source; const T = o.total;
     const labels = Object.keys(o.rows);

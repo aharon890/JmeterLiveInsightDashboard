@@ -27,6 +27,9 @@ module.exports = defineConfig({
   // roughly 40s. If specs ever interfere again, suspect something reaching a
   // server other than its own worker's — not the worker count.
   fullyParallel: true,
+  // Playwright takes half the processor's cores, whatever else the computer is doing. PW_WORKERS=4 starts fewer browsers
+  // at once, for a computer that is busy: with 12 on a loaded one a new page can take longer than a test's 30 seconds.
+  workers: process.env.PW_WORKERS === undefined ? undefined : Number(process.env.PW_WORKERS) || 0,  // 0: Playwright refuses it, and so a value that is no number
 
   reporter: [
     // open:'always' launches a browser when the run finishes, which blocks

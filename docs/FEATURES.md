@@ -77,7 +77,7 @@ Five time-series charts, each with a drag grip handle for reordering:
 Per-sampler response time lines with the configurable metric (Average, P50, P90, P95, P99, or Max). When the P95 SLA threshold is set, a horizontal red dashed line marks it while the metric is P95 or P99 and the threshold lies within the chart's scale (see [SLA Display](#sla-display)).
 
 ### Throughput Over Time
-Per-sampler throughput lines (req/s) on the primary Y-axis. An "Active Threads" dashed line on a secondary Y-axis shows thread ramp-up and ramp-down: the mean number of active threads over the interval's samples, for all thread groups together. JMeter's HTML report draws one line per thread group and no total, so the two agree when the plan has one thread group; with several, the report's lines do not add up to this one.
+Per-sampler throughput lines (req/s) on the primary Y-axis. An "Active Threads" dashed line on a secondary Y-axis shows thread ramp-up and ramp-down: the mean number of active threads over the interval's samples, for all thread groups together. JMeter's HTML report draws one line per thread group and no total, and it averages every row of the results file, sub-results too; this line counts each sample once. With one thread group, no sub-results and no timers inside a transaction, the two agree at the same granularity; otherwise they can differ.
 
 ### Error Rate Over Time
 Per-sampler error rate percentage with semi-transparent area fill beneath each line. When the SLA error rate threshold is set, a horizontal red dashed line marks it while it lies within the chart's scale.
@@ -249,7 +249,7 @@ Three built-in palettes available via toggle buttons in the filter bar:
 - **Okabe-Ito** -- colorblind-friendly palette optimized for deuteranopia and protanopia (10 colors)
 - **High Contrast** -- maximum visual separation using primary colors (10 colors)
 
-A palette color that is too faint for the theme, under 3:1 against the chart card (WCAG 2.1, 1.4.11), is drawn in a stronger shade of itself: darker in the light theme, lighter in the dark one. This holds for the lines, their legend marks, the color dots and squares, the error charts and the Active Threads line, on the page and in the exported snapshot. For every color that JMeter Web Insight Report has too, the shade is the one it uses. The color picker offers the palettes as they are published, and a color you pick yourself is drawn as you picked it.
+A palette color that is too faint for the theme, under 3:1 against the chart card or against its sampler's button in the filter bar (WCAG 2.1, 1.4.11), is drawn in a stronger shade of itself: darker in the light theme, lighter in the dark one. This holds for the lines, their legend marks, the color dots and squares, the error charts and the Active Threads line, on the page and in the exported snapshot. For the colors that JMeter Web Insight Report has too, the shades are the ones it uses, except for five in the light theme that are a touch darker here, for the dot on its button: the red of Default, the light blue and the pink of Okabe-Ito, and the green and the orange of High Contrast. The color picker offers the palettes as they are published, and a color you pick yourself is drawn as you picked it.
 
 ### Per-Sampler Color Override
 Click the color dot next to any sampler name in the filter bar to open a color picker:
