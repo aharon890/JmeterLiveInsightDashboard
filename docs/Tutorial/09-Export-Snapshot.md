@@ -14,7 +14,7 @@ The **"Export Snapshot"** button in the footer downloads a self-contained HTML f
 - Current dark mode setting preserved
 - Filter state (palette, line thickness, metric selection)
 - All cumulative data at the time of export
-- The state of the run, under the test's name: "Status when saved: Running", Stopping, Ended or Connection lost. Only the numbers and the SLA badge of an Ended run are final. From a page whose updates are paused it adds since when: "Status when saved: Ended, updates paused since 10:11:12, not the final numbers". The numbers are then those on the screen, so the finished test can have more samples and another SLA badge. A page paused only after the end holds every number and says "Ended"
+- The state of the run, under the test's name: "Status when saved: Running", Stopping, Ended or Connection lost. Only the numbers and the SLA badge of an Ended run are final. From a page whose updates are paused it adds since when: "Status when saved: Ended, updates paused since 10:11:12, not the final numbers". The numbers are then those on the screen, so the finished test can have more samples and another SLA badge. A page paused only after the end holds every number and says "Ended". When JMeter was gone before you pressed Pause Updates, the time is that of the last update, as in the header
 
 ### What's Not Included
 

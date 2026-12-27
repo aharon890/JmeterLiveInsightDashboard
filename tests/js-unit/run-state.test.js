@@ -58,4 +58,15 @@ test('with JMeter gone, "last update", the clock and the 1m window go by the las
     assert.strictEqual(page.statusText(), 'Ended', 'an ended run stays Ended');
 });
 
+test('Pause pressed after JMeter was lost: a saved file names the time its numbers reach, not the moment of the press', () => {
+    const page = pageWith({ paused: true, lost: true, numbersAt: at(10, 11, 30) });
+    page.Date = class extends Date { static now() { return at(10, 20, 0); } };
+    page.numbersStandStill();
+    assert.strictEqual(page.savedState(), 'Connection lost, updates paused since 10:11:30, not the final numbers');
+
+    page.S.lost = false;
+    page.numbersStandStill();
+    assert.strictEqual(page.savedState(), 'Running, updates paused since 10:20:00, not the final numbers');
+});
+
 // made with love for performance testing

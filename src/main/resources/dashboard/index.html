@@ -1424,7 +1424,8 @@ function notifySLA(){
 function toggleDarkMode(){var dk=document.body.classList.toggle('dark-mode');localStorage.setItem('ld_darkMode',dk);document.getElementById('darkModeIcon').textContent=dk?'\u2600':'\u263E';buildFilterBar();renderSamplerTable();initCharts();refreshChartsForce();refreshErrorCharts();reinitDetailCharts()}
 function toggleColorblind(){var cb=document.body.classList.toggle('cb-mode');localStorage.setItem('ld_cbMode',cb);initCharts();refreshChartsForce();refreshErrorCharts();reinitDetailCharts()}
 function toggleTimeDisplay(){S.timeDisplay=S.timeDisplay==='clock'?'elapsed':'clock';localStorage.setItem('ld_timeDisplay',S.timeDisplay);document.getElementById('timeDisplayBtn').innerHTML=S.timeDisplay==='clock'?'&#128339; Clock':'&#9201; Elapsed';refreshChartsForce()}
-function numbersStandStill(){S.pausedAt=Date.now();S.pausedAfterEnd=!S.testRunning}
+/* From when the numbers on the page stand still: the press of Pause, or the last numbers when JMeter was gone before it. */
+function numbersStandStill(){S.pausedAt=S.lost?S.numbersAt:Date.now();S.pausedAfterEnd=!S.testRunning}
 function togglePause(){
     S.paused=!S.paused;var btn=document.getElementById('btnPause');
     if(S.paused){
