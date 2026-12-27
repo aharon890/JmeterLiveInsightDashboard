@@ -836,6 +836,10 @@ Specs needed no changes: they navigate to `/` and drive the server through
 page-relative `fetch`, so every request lands on that page's own origin. The
 suite went from ~2.9 min to ~26s.
 
+**On a busy computer, set `PW_WORKERS`.** Playwright starts one browser for every two cores, whatever else is
+running. When the computer has other work, tests can break off at their 30 seconds, most of them while a page
+opens. `PW_WORKERS=4 ./scripts/test-regression.sh` runs the same tests with 4 browsers at once.
+
 **The whole suite also runs in Firefox and WebKit** (`PW_BROWSERS=firefox` or `webkit`), Safari's
 engine. The tests allow for what differs there without asking less:
 
