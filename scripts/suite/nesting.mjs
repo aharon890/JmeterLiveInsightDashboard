@@ -19,18 +19,20 @@
 //
 // rows: the file's rows in its order, each { thread, label, message, bytes, top }; top: false marks a sub-result
 // (--children).
-// Returns, for each row, the label of the row that holds it, or null: a top-level row, or none before it in its thread.
-export function parentsOf(rows) {
+// Returns, for each row, { holder, top }: the label of the row that holds it, and the index of the top-level row it reached
+// the listeners with. Both are null for a top-level row, and for one with none before it in its thread.
+export function placesOf(rows) {
   // thread -> its open rows, outermost first: { label; numbered: the name its sub-results are numbered after; lacks: steps
-  // still to come, null for a request; next: the number of a request's next sub-result; bytes, and held: its sub-results' }
+  // still to come, null for a request; next: the number of a request's next sub-result; bytes, and held: its sub-results';
+  // at: its index in rows }
   const open = new Map();
   let last = '';   // the thread of the row before
-  return rows.map((row) => {
-    const entry = { label: row.label, numbered: row.label, lacks: stepsOf(row.message), next: 0, bytes: row.bytes, held: 0 };
+  return rows.map((row, i) => {
+    const entry = { label: row.label, numbered: row.label, lacks: stepsOf(row.message), next: 0, bytes: row.bytes, held: 0, at: i };
     last = row.top ? row.thread : row.thread || threadOf(row, open, last);
-    if (row.top) { open.set(row.thread, [entry]); return null; }
+    if (row.top) { open.set(row.thread, [entry]); return { holder: null, top: null }; }
     const stack = open.get(last);
-    if (!stack) return null;
+    if (!stack) return { holder: null, top: null };
     let at = requestOf(row, stack);
     if (at >= 0) { stack[at].next++; stack[at].held += row.bytes; entry.numbered = stack[at].numbered; }
     else {
@@ -40,9 +42,10 @@ export function parentsOf(rows) {
     }
     const holder = stack[at];
     stack.splice(at + 1, stack.length, entry);
-    return holder.label;
+    return { holder: holder.label, top: stack[0].at };
   });
 }
+export const parentsOf = (rows) => placesOf(rows).map((p) => p.holder);
 
 // Whether a request's next sub-result has the row's name: numbered after the request itself, or, once a row without a
 // thread has begun them, after the request it is a sub-result of.

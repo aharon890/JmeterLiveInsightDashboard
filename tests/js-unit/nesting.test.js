@@ -8,6 +8,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
 const run = require('./data/nested-transactions-run.json');
 
 const nesting = import('../../scripts/suite/nesting.mjs');
@@ -92,6 +96,32 @@ test("a row the file does not place goes to its group's top-level row, or to non
   const { parentsOf } = await nesting;
   const rows = rowsOf([['a', 'early'], ['a', 'T'], ['a', 'Inner'], ['a', 'x']], ['T']);
   assert.deepStrictEqual(parentsOf(rows), [null, null, 'T', 'T']);
+});
+
+test("the suite places a hop without a thread name by its transaction's end, as LID does", () => {
+  // A slow step follows the page: the transaction ends one interval of 2 s after the page's parts. Another thread's row
+  // stands before the hop. LID puts every row of a transaction in the interval the transaction ends in.
+  const start = 1798000000000, message = `"${holds(2)}"`;
+  const rows = (user) => [[100, 50, 'Home', 'OK', `${user}1`, 0], [500, 3000, 'Buy', message, `${user}1`, 754], [500, 40, 'Cart page', 'OK', `${user}1`, 754], [500, 10, 'Cart page-0', 'OK', `${user}1`, 233],
+    [510, 10, 'Cart page-1', 'OK', `${user}1`, 352], [510, 9, 'Home', 'OK', `${user}2`, 0], [510, 5, 'Cart page-0', 'Found', '', 183], [515, 5, 'Cart page-1', 'OK', `${user}1`, 169],
+    [520, 20, 'Cart page-2', 'OK', `${user}1`, 169], [600, 2900, 'Pay', 'OK', `${user}1`, 0]];
+  const intervals = [{ Home: 2 }, { Buy: 1, 'Cart page': 1, 'Cart page-0': 2, 'Cart page-1': 2, 'Cart page-2': 1, Pay: 1 }];
+  const suite = (user, ...args) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lid-nesting-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'results.jtl'), 'timeStamp,elapsed,label,responseMessage,threadName,bytes,success\n' + rows(user).map(([at, ...r]) => [start + at, ...r, true].join() + '\n').join(''));
+      fs.writeFileSync(path.join(dir, 'jmeter-aggregate.json'), JSON.stringify({ steps: { pattern: '^(Cart|Pay)', labels: ['Cart page', 'Cart page-0', 'Cart page-1', 'Cart page-2', 'Pay'] } }));
+      fs.writeFileSync(path.join(dir, 'sse.ndjson'), intervals.map((counts, i) => JSON.stringify({ ev: 'bucket', phase: 'live', t: start + 2000 * (i + 2), ts: start + 2000 * i, interval: 2000, overall: {}, cumulative: {},
+        samplers: Object.fromEntries(Object.entries(counts).map(([label, samples]) => [label, { samples, errors: 0 }])) }) + '\n').join(''));
+      const r = spawnSync(process.execPath, [path.join(__dirname, '../../scripts/suite/lid-suite.mjs'), dir, '--children', '^(Cart|Pay)', '--families', 'L2', '--out', dir, ...args], { encoding: 'utf8', env: { ...process.env, JMETER_HOME: '', LID_SUITE_CHILDREN: '' }, windowsHide: true });
+      if (r.status === 2) return r.stderr.trim();
+      const lines = fs.readFileSync(path.join(dir, 'results.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+      return lines.filter((l) => l.checkId === 'LID-L2-032' || (l.checkId === 'LID-L2-017' && /slot/.test(l.where))).filter((l) => l.status !== 'pass').map((l) => `${l.where}: expected ${l.expected}, got ${l.actual}`);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  };
+  assert.deepStrictEqual(suite('Users 1-'), []);
+  // A distributed run: the hop has its transaction's engine too.
+  assert.deepStrictEqual(suite('127.0.0.1:1099-Users 1-', '--engines', '127.0.0.1:1099'), []);
 });
 
 test('a label that is a step of two transactions has both, the first met first', async () => {

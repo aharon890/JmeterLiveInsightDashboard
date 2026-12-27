@@ -103,7 +103,7 @@ import { fileURLToPath } from 'node:url';
 import { L3_DEF, knownOf, runL3, PAGE_FAULTS, GATE_FAULTS, faultCaughtBy } from './l3-display.mjs';
 import { L5_DEF, runL5 } from './l5-verdicts.mjs';
 import { L6_DEF, runL6 } from './l6-errors.mjs';
-import { parentsOf, parentsByLabel } from './nesting.mjs';
+import { placesOf, parentsByLabel } from './nesting.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -343,7 +343,6 @@ const col = (name) => head.indexOf(name);
 for (const need of ['timeStamp', 'elapsed', 'label', 'success']) if (runDir && col(need) < 0) unusable(`results.jtl has no ${need} column`);
 const num = (r, name) => { const i = col(name); const v = i < 0 ? 0 : Number(r[i]); return Number.isFinite(v) ? v : 0; };
 const rows = [];
-const lastTop = new Map();   // thread -> its latest top-level row: a step's parent
 for (const r of csv) {
   const label = r[col('label')];
   const ts = num(r, 'timeStamp'); const elapsed = num(r, 'elapsed');
@@ -354,15 +353,17 @@ for (const r of csv) {
     threads: allT > 0 ? allT : grpT, thread: col('threadName') >= 0 ? r[col('threadName')] : '', top: !stepLabels.has(label),
     code: col('responseCode') >= 0 ? r[col('responseCode')] : '', message: col('responseMessage') >= 0 ? r[col('responseMessage')] : '',
     url: col('URL') >= 0 ? r[col('URL')] : '', failureMessage: col('failureMessage') >= 0 ? r[col('failureMessage')] : '', i: rows.length };
-  if (row.top) { row.at = row.end; lastTop.set(row.thread, row); } else {
-    const parent = lastTop.get(row.thread);
-    row.at = parent ? parent.end : row.end;   // a step reaches listeners, and its slot, with its parent
-    row.orphan = !parent;
-    row.parentLabel = parent ? parent.label : null;   // the top-level row it reached LID with
-  }
   rows.push(row);
 }
-parentsOf(rows).forEach((label, i) => { rows[i].nestParent = label; });   // the row that holds it
+placesOf(rows).forEach(({ holder, top }, i) => {
+  const row = rows[i]; const parent = rows[top];   // the top-level row it reached LID with
+  row.nestParent = holder;   // the row that holds it
+  row.at = parent ? parent.end : row.end;   // a step reaches listeners, and its slot, with its parent
+  if (row.top) return;
+  row.orphan = !parent;
+  row.parentLabel = parent ? parent.label : null;
+  if (parent) row.thread = parent.thread;   // the first hop of a redirect inside a page has none of its own
+});
 if (runDir && !rows.length) unusable('results.jtl holds no samples');
 // A distributed run: each row's thread count becomes the sum of every engine's latest, in the file's order (--engines).
 if (engines) {
