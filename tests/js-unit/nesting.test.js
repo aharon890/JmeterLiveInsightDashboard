@@ -85,8 +85,9 @@ const buy = (start, ...steps) => ({ ...sample('T', 754, start, [...steps, sample
 /** The rows JMeter writes of it, depth first, each with the label of the sample that holds it and its top-level sample. */
 function written(user, top) {
   const rows = [];
+  const end = (x) => Math.max(x.start + 1, ...x.inside.map(end));
   (function write(x, holder) {
-    rows.push({ thread: x.thread ?? user, label: x.label, message: x.message || 'OK', bytes: x.bytes, ts: x.start, top: !holder, holder: holder?.label ?? null, group: top });
+    rows.push({ thread: x.thread ?? user, label: x.label, message: x.message || 'OK', bytes: x.bytes, ts: x.start, elapsed: end(x) - x.start, top: !holder, holder: holder?.label ?? null, group: top });
     x.inside.forEach((y) => write(y, x));
   })(top, null);
   return rows;
@@ -127,6 +128,34 @@ test('parts of a page with parts of their own, of one user and of two whose rows
       assert.deepStrictEqual([...parents((r, i) => places[i].holder)], [...parents((r) => r.holder)], `${where}: the parents of a label`);
     }
   }
+});
+
+test("parallel downloads, two users' parts that wait for the same row: not a full one, one of another time or one of another downloader", async () => {
+  const { placesOf } = await nesting;
+  const once = SHAPES['a picture redirected once, another after it'], twice = SHAPES['a picture redirected twice, two after it'];
+  // Rows 0 to 4 of each: the transaction, the page, its first part, the redirected picture, its first hop; then the downloader's.
+  const judge = (where, rows) => {
+    const places = placesOf(rows);
+    assert.deepStrictEqual(places.map((p) => p.holder), rows.map((r) => r.holder), where);
+    assert.deepStrictEqual(places.map((p) => rows[p.top]?.group ?? null), rows.map((r) => (r.top ? null : r.group)), `${where}: the top-level row`);
+  };
+  {
+    // Downloader 7 has done with the first user's picture and fetches the second one's. Judged by the bytes alone: no elapsed.
+    const one = written('u 1-1', once(1000, 'ResDownload-Thread-7')), two = written('u 1-2', twice(1000, 'ResDownload-Thread-7'));
+    judge('one downloader for both', [...one.slice(0, 6), ...two, ...one.slice(6)].map(({ elapsed, ...r }) => r));
+  }
+  for (const start of [800, 1200]) {
+    // Neither picture has a downloader's row yet, and the first of them is the second user's.
+    const one = written('u 1-1', twice(1000, 'ResDownload-Thread-7')), two = written('u 1-2', twice(start, 'ResDownload-Thread-8'));
+    judge(`the second user began ${start - 1000} ms later`, [...one.slice(0, 5), ...two, ...one.slice(5)]);
+  }
+  {
+    // Both at the same time, and each has a row of its own downloader: only the name says whose the next one is.
+    const one = written('u 1-1', twice(1000, 'ResDownload-Thread-7')), two = written('u 1-2', twice(1001, 'ResDownload-Thread-8'));
+    judge('two downloaders at the same time', [...one.slice(0, 6), ...two, ...one.slice(6)]);
+  }
+  // A clock set back during the page: no row starts in its part's time, and the only part there is keeps them.
+  judge('a clock that was set', written('u 1-1', twice(1000, 'ResDownload-Thread-7')).map((r) => ({ ...r, elapsed: 0 })));
 });
 
 test('a request whose sub-results have all its bytes takes no more of them', async () => {

@@ -21,20 +21,23 @@
 //     a page's next number. Rename the step;
 //   - a picture redirected twice whose last hop comes from the cache with 0 bytes: only with
 //     cache_manager.cached_resource_mode=RETURN_200_CACHE, not the default;
-//   - a file without the bytes column: a page's part after a redirected one is placed inside that one.
+//   - a file without the bytes column: a page's part after a redirected one is placed inside that one;
+//   - "Parallel downloads", and two users' rows mixed where both have a picture with parts of its own: whose a downloader's
+//     row is, while both have the same downloader or one has no downloader's row yet, and their times and bytes both fit;
+//   - the same without a downloader, where both pictures began in the same millisecond.
 //
-// rows: the file's rows in its order, each { thread, label, message, bytes, ts, top }; ts: its timeStamp; top: false marks a
-// sub-result (--children).
+// rows: the file's rows in its order, each { thread, label, message, bytes, ts, elapsed, top }; ts: its timeStamp; top: false
+// marks a sub-result (--children).
 // Returns, for each row, { holder, top }: the label of the row that holds it, and the index of the top-level row it reached
 // the listeners with. Both are null for a top-level row, and for one with none before it in its thread.
 export function placesOf(rows) {
   // thread -> its open rows, outermost first: { label; numbered: the name its sub-results are numbered after; lacks: steps
   // still to come, null for a request; next: the number of a request's next sub-result; bytes, and held: its sub-results';
-  // at: its index in rows; ts; unnamed: it has no thread name; loader: the downloader whose name its sub-results have }
+  // at: its index in rows; ts; elapsed; unnamed: it has no thread name; loader: the downloader whose name its sub-results have }
   const open = new Map();
   let last = '';   // the thread of the row before
   return rows.map((row, i) => {
-    const entry = { label: row.label, numbered: row.label, lacks: stepsOf(row.message), next: 0, bytes: row.bytes, held: 0, at: i, ts: row.ts, unnamed: !row.thread, loader: '' };
+    const entry = { label: row.label, numbered: row.label, lacks: stepsOf(row.message), next: 0, bytes: row.bytes, held: 0, at: i, ts: row.ts, elapsed: row.elapsed, unnamed: !row.thread, loader: '' };
     last = row.top || (row.thread && open.has(row.thread)) ? row.thread : threadOf(row, open) ?? (row.thread || last);
     if (row.top) { open.set(row.thread, [entry]); return { holder: null, top: null }; }
     const loader = row.thread !== last ? row.thread : '';
@@ -68,14 +71,18 @@ function requestOf(row, stack) {
 }
 
 // The thread whose page has the part that waits for a row without that thread's name. A row without any name is the first inside
-// such a part: it has the part's own start, and no more bytes. One downloader fetches all that is inside a part. Where two
-// users' parts wait for the same row (both began in the same millisecond, or neither has a row of its downloader yet), the
-// file does not say whose it is: the one that waits longer is taken.
+// such a part: it has the part's own start, and no more bytes. A later one has a downloader's name, the same for all that is
+// directly inside one part; but JMeter uses its downloaders again for other parts, so the part must still lack the row's
+// bytes. Where two users' parts are left, a part in whose own time the row did not start is out (it stays when it is the
+// only one: a clock can be set between the two), and of the rest the one that waits longer is taken (see "What the file
+// cannot tell").
 function threadOf(row, open) {
-  const holds = (x) => x.numbered !== x.label && waitsFor(x, row)
-    && (row.thread ? x.next > 0 && (x.loader || row.thread) === row.thread : x.next === 0 && !x.unnamed && x.ts === row.ts && !(x.bytes < row.bytes));
+  const first = (x) => x.next === 0 && !x.unnamed && x.ts === row.ts && !(x.bytes < row.bytes);
+  const later = (x) => x.next > 0 && (x.loader || row.thread) === row.thread && !(x.held + row.bytes > x.bytes);
+  const outside = (x) => row.ts < x.ts || row.ts > x.ts + x.elapsed;
+  const holds = (x) => x.numbered !== x.label && waitsFor(x, row) && (row.thread ? later(x) : first(x));
   const waiting = [...open].map(([thread, stack]) => ({ thread, part: stack.findLast(holds) })).filter((w) => w.part);
-  return waiting.sort((a, b) => a.part.at - b.part.at)[0]?.thread;
+  return waiting.sort((a, b) => outside(a.part) - outside(b.part) || a.part.at - b.part.at)[0]?.thread;
 }
 
 // How many steps a transaction's sample says it holds; null for any other sample.
