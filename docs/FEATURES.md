@@ -131,6 +131,8 @@ Full table with the following columns:
 
 **Cumulative statistics:** The table always shows full-test cumulative values, not windowed data. This ensures consistent reporting regardless of the selected time window.
 
+**While the test runs,** a row, or the Σ Total row, can now and then hold one request more in one number than in another, for example in Throughput and KB/sec but not yet in # Samples: the request that ended while the row was being read. The next update is right again, and so are the final numbers. The live numbers of JMeter's own Aggregate Report can do the same.
+
 ### Sortable Columns
 Click any column header to sort ascending; click again to sort descending. Sort indicators (triangles) appear next to the active sort column.
 

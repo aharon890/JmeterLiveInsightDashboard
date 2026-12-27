@@ -27,6 +27,8 @@ Detailed per-sampler statistics table with sorting, filtering, column control, a
 
 **Cumulative statistics:** The table always shows full-test cumulative values, not windowed data. This ensures consistent reporting regardless of the selected time window.
 
+**While the test runs,** a row, or the Σ Total row, can now and then hold one request more in one number than in another, for example in Throughput and KB/sec but not yet in # Samples: the request that ended while the row was being read. The next update is right again, and so are the final numbers. The live numbers of JMeter's own Aggregate Report can do the same.
+
 ### Sigma Total Row
 
 A synthetic aggregate row pinned at the top of the table with bold styling. Its values are not computed from the rows below. They are the server's statistics over all top-level samples, as JMeter's Aggregate Report computes its TOTAL row. Transaction children are not counted twice.

@@ -51,7 +51,8 @@
 //     held exactly;
 //   - each update's byte totals, and each row's mean connect time and latency, within what the
 //     update's own sample count allows: the closed slots' samples and that many more of those that
-//     may have arrived, the smallest and the largest (countBounds);
+//     may have arrived, the smallest and the largest (countBounds). A row's two means may hold one sample more than its
+//     count, the one that ended while LID read the row (rowBounds);
 //   - the late-samples counter, reported.
 // The percent points are the Aggregate Report's (its 90/95/99 are float-widened: 0.9f, ...); the
 // suite checks its own arithmetic against JMeter's calculator over the whole run first.
@@ -104,6 +105,7 @@ import { L3_DEF, knownOf, runL3, PAGE_FAULTS, GATE_FAULTS, faultCaughtBy } from 
 import { L5_DEF, runL5 } from './l5-verdicts.mjs';
 import { L6_DEF, runL6 } from './l6-errors.mjs';
 import { placesOf, parentsByLabel } from './nesting.mjs';
+import { countBounds, rowBounds } from './count-bounds.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -189,8 +191,8 @@ DEF['LID-L2-047'] = 'the late-samples counter is reported';
 DEF['LID-L2-048'] = "the suite's own arithmetic equals JMeter's calculator over the whole run";
 DEF['LID-L2-049'] = "an update's TOTAL totalBytes lies within what its own totalSamples allows";
 DEF['LID-L2-050'] = "an update's TOTAL totalSentBytes lies within what its own totalSamples allows";
-DEF['LID-L2-051'] = "an update's sampler avgConnectTime lies within what its own samples allow";
-DEF['LID-L2-052'] = "an update's sampler avgLatency lies within what its own samples allow";
+DEF['LID-L2-051'] = "an update's sampler avgConnectTime lies within what its own samples, and one that ended while the row was read, allow";
+DEF['LID-L2-052'] = "an update's sampler avgLatency lies within what its own samples, and one that ended while the row was read, allow";
 Object.assign(DEF, L3_DEF, L5_DEF, L6_DEF);
 
 const ORACLE = {
@@ -466,18 +468,6 @@ function momentOf(e) {
   return { kClosed, now };
 }
 const isLive = (e) => e.testRunning !== false && e.cumulative && e.ts != null && isNum(e.cumulative.elapsedTime) && e.cumulative.totalSamples > 0;
-// An update that says it holds n samples holds every sample of A (their slot had closed) and n - |A| more of those in
-// B but not in A (ended by the moment it was built). So a sum over its samples lies between the sum over A plus the
-// n - |A| smallest of the rest and the sum over A plus the n - |A| largest: much tighter than [sum A, sum B] when
-// samples are in flight, and exact when n says which. null when n lies outside the two bounds (LID-L2-034, -040 say so).
-function countBounds(A, B, n, key) {
-  const inA = new Set(A.map((r) => r.i));
-  const rest = B.filter((r) => !inA.has(r.i)).map((r) => r[key]).sort((x, y) => x - y);
-  const k = n - A.length;
-  if (!Number.isInteger(n) || k < 0 || k > rest.length) return null;
-  const base = A.reduce((t, r) => t + r[key], 0);
-  return { lo: base + rest.slice(0, k).reduce((t, v) => t + v, 0), hi: base + rest.slice(rest.length - k).reduce((t, v) => t + v, 0), k, free: rest.length };
-}
 const sumOf = (rs, key) => rs.reduce((t, r) => t + r[key], 0);
 const byLabel = new Map();
 for (const r of rows) { if (!byLabel.has(r.label)) byLabel.set(r.label, []); byLabel.get(r.label).push(r); }
@@ -521,7 +511,7 @@ if (recordingFaultArg) {
       const A = pool.filter((r) => Math.floor(r.at / interval) <= kClosed); const B = pool.filter((r) => r.at <= now);
       const n = rowLabel ? e.samplerStats?.[rowLabel]?.samples : e.cumulative.totalSamples;
       if (!(n > 0)) continue;
-      const bd = countBounds(A, B, n, key);
+      const bd = (rowLabel ? rowBounds : countBounds)(A, B, n, key);
       if (!bd) continue;
       const cand = { e, bd, n, roomy: bd.k > 0 && bd.k < bd.free };
       if (!best || (cand.roomy && !best.roomy)) best = cand;
@@ -782,10 +772,10 @@ for (const e of liveBuckets) {
       add({ checkId: id('L2', n), where: `${where}: '${label}' ${f}`, expected: `between ${lo} and ${br[k]}`, actual: s[f],
         status: isNum(s[f]) && s[f] >= lo && s[f] <= br[k] ? 'pass' : 'fail', oracle: ORACLE.bounds, evidence: evSse });
     }
-    // The row's mean connect time and latency over the samples it says it holds (countBounds), to the wire's 7 digits.
+    // The row's mean connect time and latency over the samples it says it holds (rowBounds), to the wire's 7 digits.
     for (const [cid, fld, key] of [['LID-L2-051', 'avgConnectTime', 'connect'], ['LID-L2-052', 'avgLatency', 'latency']]) {
       if (slack || !(s.samples > 0)) continue;
-      const bd = countBounds(Ar, Br, s.samples, key);
+      const bd = rowBounds(Ar, Br, s.samples, key);
       if (!bd) continue;   // the count lies outside its two bounds: LID-L2-040 fails
       countLines.rows++;
       const lo = bd.lo / s.samples; const hi = bd.hi / s.samples; const tol = (v) => Math.max(1e-6 * Math.abs(v), 1e-9);

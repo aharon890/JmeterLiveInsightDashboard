@@ -157,6 +157,18 @@ One pair of 4,200 s runs at the same time, the live window at its default of 1 h
   above 10 s that is over an SLA limit, or over 80% of it, by no more than that
   gets the verdict below it. The docs say so (FEATURES, "SLA Evaluation").
 
+### A live row can hold one sample more in one number than in another — not fixed, by decision
+- Every sample is counted without a lock, so that the threads of the test never wait for one another and the
+  measured times stay true. A row is read the same way: its count first, then the percentiles, then the sums
+  behind Throughput, KB/sec and the mean latency. A request that ends in between is in the later numbers only.
+- Measured on 2026-12-27 (8 users, an update every second): 4 of 1,460 rows in 2 of 5 runs of 30 s, and the
+  Σ Total row in 2 of 5. It was always one sample, 0.15 to 1.15 % too much, for one update, and the last
+  update was right in 5 of 5. JMeter's own class behind the Aggregate Report does the same when it is read
+  during a run.
+- Reading the sums before the percentiles would only make it rarer, and a lock would be waited for by every
+  request of every user. The LID suite allows a row's mean latency and connect time that one sample
+  (LID-L2-051 and LID-L2-052).
+
 ### Stop and Shutdown do not work on distributed runs — not fixed, by decision
 - Verified with a real two-engine run (Docker): `/api/stop` returns
   `200 {"status":"stopping"}` and the engines run to their scheduled end.

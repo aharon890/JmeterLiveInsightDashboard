@@ -154,7 +154,7 @@ drift had three different totals in three files. Everything else links here.
 
 | Layer | Count | Command |
 |---|---|---|
-| The page's functions in Node (smoke and regression) | 110 tests in 13 files: 36 laws, 12 on the shades of the palettes, 2 on what the page and a saved file say about the run (added 2026-12-27), 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 2 that the LID suite takes a run's steps from JMeter's calculator (added 2026-12-27), 13 on which sample holds a sub-result (added 2026-12-27), 2 on the rates of a run in Statistical mode (added 2026-12-27), 3 on the Docker tools' ports, mounts and image (added 2026-12-27), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
+| The page's functions in Node (smoke and regression) | 113 tests in 14 files: 36 laws, 12 on the shades of the palettes, 2 on what the page and a saved file say about the run (added 2026-12-27), 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 2 that the LID suite takes a run's steps from JMeter's calculator (added 2026-12-27), 13 on which sample holds a sub-result (added 2026-12-27), 3 on what a live update's sums may be (added 2026-12-27), 2 on the rates of a run in Statistical mode (added 2026-12-27), 3 on the Docker tools' ports, mounts and image (added 2026-12-27), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
 | Java, fast tier (smoke) | 311 | `mvn test -DexcludedGroups=slow` |
 | Java, full (regression) | 319 across 17 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 34 | `npm run test:smoke` |
@@ -171,7 +171,7 @@ drift had three different totals in three files. Everything else links here.
 | The package, LID suite L90 (on demand, after a release) | 40 checks (LID-L90-001 to -071, numbered by group) in 7 groups: the released jar against GitHub's digest and a build of its tag (9), the licences inside it (4), the README's install on a clean JMeter (12, 14 or more real JMeter runs), `build.sh` from the source archive (3), the README's Docker command (6, 2 runs in a container), GitHub's side and every link (4), the documentation site in headless Chromium (2); each check judged again with its own fact spoiled and the 5 known differences as if repaired (`--self-test <dir>`); added 2026-12-24 | `node scripts/suite/l90-package.mjs` |
 | Versions and systems, LID suite L91 (on demand) | 14 checks (LID-L91-001 to -014) over one cell a version: 8 on a gate cell (`java-<n>`, `installed`), 7 on a `plain-<n>` cell, 3 on a browser cell; each check shown failing on its own planted fault (`--self-test`); added 2026-12-24 | `node scripts/suite/l91-versions.mjs` |
 | Coverage and mutation testing of `engine` and `server` (on demand only, like the perf harness) | JaCoCo's lines and branches per class, and PIT's mutants: killed, survived and not covered, per class; every engine mutant that survives has its reading in the design notes ("Coverage and mutation testing"); added 2026-12-23 | `node scripts/mutation-test.mjs` |
-| **Total automated** | **825** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **828** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged); `StartLineContractTest` (4) added
@@ -420,7 +420,10 @@ If you add tests, update this table and nothing else.
       it (`--recording-fault quiet-slot-dropped` and `slot-after-the-end` show it on
       a run with a quiet end). Each update's byte totals, and each row's mean connect time and latency, lie within what the
       update's own sample count allows: the closed slots' samples and that many more
-      of those in flight, the smallest and the largest.
+      of those in flight, the smallest and the largest. A row's two means may hold one
+      sample more than its count, the one that ended while the row was read
+      (`scripts/suite/count-bounds.mjs`; `docs/TODO.md`, "A live row can hold one sample
+      more in one number than in another").
     - One result line per check, in the test system's format, in
       `test-results/docker/lid-suite/results.jsonl`. The suite reads any run's
       folder: `results.jtl`, `sse.ndjson` and `jmeter-aggregate.json` (or
