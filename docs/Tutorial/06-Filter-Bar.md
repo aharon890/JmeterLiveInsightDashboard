@@ -23,7 +23,7 @@ Three built-in color palettes for chart lines:
 
 | Palette | Colors | Description | Default |
 |---------|--------|-------------|---------|
-| **Default** | 20 | Standard ECharts palette (blue, green, gold, red, ...) | Yes |
+| **Default** | 20 | ECharts' own nine colors (blue, green, gold, red, ...), then eleven more | Yes |
 | **Okabe-Ito** | 10 | Colorblind-friendly (deuteranopia/protanopia safe) | No |
 | **High Contrast** | 10 | Maximum visual separation using primary colors | No |
 
@@ -132,7 +132,7 @@ Quick toggle links to check or uncheck all samplers at once, including the Sigma
 
 Samplers matching configured patterns (default: `JSR223*`, `Debug*`, `BeanShell*`) are unchecked by default on discovery. They remain in the filter bar and can be manually enabled. In a pattern, `*` matches any characters and `?` exactly one; everything else, brackets and parentheses included, matches literally.
 
-Set them in the listener panel's **Auto-hide patterns** field. `-Jlive.dashboard.hide.patterns="JSR223*,Debug*,BeanShell*,Setup*"` applies only when that field is empty.
+Set them in the listener panel's **Auto-hide patterns** field. `"-Jlive.dashboard.hide.patterns=JSR223*,Debug*,BeanShell*,Setup*"` applies only when that field is empty.
 
 ### Sigma Total Virtual Sampler
 

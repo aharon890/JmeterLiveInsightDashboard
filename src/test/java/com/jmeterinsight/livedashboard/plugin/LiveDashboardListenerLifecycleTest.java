@@ -16,6 +16,7 @@ import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -249,5 +250,84 @@ class LiveDashboardListenerLifecycleTest {
         // Run from target/classes (an IDE, the unit tests): there is no lib/ext to look in.
         Files.createFile(libExt.resolve("jmeter-live-dashboard-1.4.0.jar"));
         assertEquals(List.of(), LiveDashboardListener.otherPluginJars(libExt.toFile()));
+    }
+
+    /**
+     * Windows PowerShell cuts {@code -Jlive.dashboard.port=7600} without quotes at its first dot. JMeter then sets a
+     * property named "live" and says so on one of its many lines, and the run went on without the setting: a lost SLA
+     * limit is off, and a sampler whose every request fails reads OK (F-788). Now the log says which one, once a run.
+     */
+    @Test
+    void aSettingCutByWindowsPowerShellIsNamedOnceARun() throws Exception {
+        withDashboard(() -> {
+            JMeterUtils.setProperty("live", ".dashboard.sla.default.p95=500");
+            try {
+                for (int run = 1; run <= 2; run++) {
+                    // Two engines and a second element: one dashboard, one warning.
+                    String[] lines = ListenerLog.during(() -> {
+                        LiveDashboardListener first = new LiveDashboardListener();
+                        LiveDashboardListener second = new LiveDashboardListener();
+                        first.testStarted("engine-1");
+                        second.testStarted("engine-1");
+                        second.testStarted("engine-2");
+                    });
+                    List<String> warnings = new ArrayList<>();
+                    for (String line : lines) {
+                        if (line.contains("property named \"live\"")) {
+                            warnings.add(line);
+                        }
+                    }
+                    assertEquals(1, warnings.size(), "run " + run + ": " + String.join("\n", lines));
+                    assertTrue(warnings.get(0).contains("WARN"), warnings.get(0));
+                    assertTrue(warnings.get(0).contains("did not arrive: live.dashboard.sla.default.p95."), warnings.get(0));
+                    assertTrue(warnings.get(0).contains("\"-Jlive.dashboard.sla.default.p95=...\""), warnings.get(0));
+                    clearLifecycleState();
+                }
+            } finally {
+                JMeterUtils.getJMeterProperties().remove("live");
+            }
+        });
+    }
+
+    /** Every setting is recognised, whatever its value looks like. */
+    @Test
+    void everySettingCutByWindowsPowerShellIsNamed() throws Exception {
+        int seen = 0;
+        for (Field f : LiveDashboardListener.class.getFields()) {
+            Object setting = f.getType() == String.class ? f.get(null) : null;
+            if (setting != null && ((String) setting).startsWith("live.dashboard.")) {
+                String warning = LiveDashboardListener.cutSettingWarning(((String) setting).substring("live".length()) + "=a=b.c");
+                assertTrue(warning.contains("did not arrive: " + setting + "."), warning);
+                assertTrue(warning.contains("\"-J" + setting + "=...\""), warning);
+                seen++;
+            }
+        }
+        assertEquals(13, seen, "the settings this test knows");
+    }
+
+    /** The cut value may be an access token, or hold one where it was typed wrongly: no part of it is printed. */
+    @Test
+    void theWarningOfACutSettingNeverHoldsItsValue() {
+        String secret = "s3cret-token-of-20-ch";
+        for (String cut : new String[] {".dashboard.access.token=" + secret, ".dashboard.access.token:" + secret,
+                ".dashboard.access.token " + secret, ".dashboard.access.token." + secret, ".dashboard.access.tokn=" + secret,
+                ".dashboard." + secret + "=1", ".dashboard.access.token= " + secret + "=x"}) {
+            String warning = LiveDashboardListener.cutSettingWarning(cut);
+            assertNotNull(warning, cut);
+            assertFalse(warning.contains(secret), warning);
+        }
+        assertTrue(LiveDashboardListener.cutSettingWarning(".dashboard.access.token=" + secret)
+                .contains("did not arrive: live.dashboard.access.token."), "its name is said");
+        assertTrue(LiveDashboardListener.cutSettingWarning(".dashboard.access.tokn=" + secret)
+                .contains("which one cannot be told"), "a name the dashboard does not know is not repeated");
+    }
+
+    /** A plan may have a property of its own named "live", even one that begins with a dot; every cut setting of LID begins alike. */
+    @Test
+    void aPropertyNamedLiveOfThePlansOwnIsNoCutSetting() {
+        for (String own : new String[] {null, "", "true", "7600", "live.dashboard.port=7600", "0.5", ".5",
+                "./data/live.csv", "../dashboard.csv", ".dashboards", ".users=50"}) {
+            assertNull(LiveDashboardListener.cutSettingWarning(own), String.valueOf(own));
+        }
     }
 }

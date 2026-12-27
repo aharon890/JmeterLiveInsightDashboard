@@ -19,8 +19,9 @@
 #
 #  The image is a JRE without jcmd, so a JDK sidecar shares the container's
 #  PID namespace and attaches from there (JVM 17 target, jcmd 21: the attach
-#  protocol is compatible). Exits once queue.log ends with QUEUE DONE after
-#  this sampler started.
+#  protocol is compatible). It runs as JMeter's own user: Docker lets no other
+#  one, root included, look into that process. Exits once queue.log ends with
+#  QUEUE DONE after this sampler started.
 # =============================================================================
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -47,7 +48,8 @@ while :; do
         [[ -n "$pid" ]] || continue
         mkdir -p "$run/histo"
         f="$run/histo/$now.txt"
-        MSYS_NO_PATHCONV=1 docker run --rm --pid="container:$c" "$JDK_IMAGE" \
+        MSYS_NO_PATHCONV=1 docker run --rm --pid="container:$c" \
+            --user "$(docker exec "$c" id -u):$(docker exec "$c" id -g)" "$JDK_IMAGE" \
             jcmd "$pid" GC.class_histogram > "$f" 2>&1
         echo "$now" > "$last_dir/$c"
         total="$(awk '/^Total/ {print $3}' "$f")"

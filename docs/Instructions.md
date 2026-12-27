@@ -27,7 +27,7 @@ the executable bit on scripts. Re-run it if a tier reports a script-mode problem
 ```bash
 ./scripts/build.sh                            # build the jar and deploy it to the local JMeter
 ./scripts/build-and-test.sh                   # build, deploy, open the JMeter GUI with a smoke plan
-./scripts/run-docker-dashboard.sh [plan.jmx]  # build, run a plan in Docker, browse localhost:7566
+./scripts/run-docker-dashboard.sh [plan.jmx]  # build, run a plan in Docker, browse localhost:7566 (this computer only)
 ./scripts/run-5min-comparison.sh              # 5-min non-GUI run against the local JMeter
 ```
 
@@ -81,7 +81,7 @@ unit tests (`.github/workflows/ci.yml`):
 single class or spec, and how to diagnose a failure.** Counts live there and only there.
 
 Playwright runs fully parallel. Each worker starts its own mock server on an OS-assigned
-port ([`fixtures.js`](../tests/playwright/fixtures.js)). Specs must import
+port ([`fixtures.js`](https://github.com/aharon890/JmeterLiveInsightDashboard/blob/master/tests/playwright/fixtures.js)). Specs must import
 `{ test, expect }` from `./fixtures`, never from `@playwright/test`: that is also
 what fails a test on an error in the page.
 

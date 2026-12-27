@@ -23,16 +23,17 @@
 // --children names the transaction steps: the sub-result labels of a Transaction Controller that
 // generates a parent sample (the gate's plan: '^TX step '). JMeter's live view and the dashboard's
 // TOTAL count such a transaction once; the JTL writes its steps as rows of their own. The default,
-// LID_SUITE_CHILDREN or none, suits a plan without such transactions.
+// LID_SUITE_CHILDREN or none, suits a plan without such transactions. The pattern goes to JMeter's calculator, which
+// lists the labels it found (jmeter-aggregate.json, "steps"); the suite takes those and reads no pattern itself. A
+// jmeter-aggregate.json made with another pattern, or with none, is refused: the two would not mean the same steps.
 //
 // L1, final numbers: the final update (testRunning false) and the catch-up a tab opened after the
 // run gets, TOTAL and every sampler row, against JMeter's calculator: TOTAL against its live view,
 // rows against its file view, exactly as the Docker gate's D13 holds them. What JMeter's calculator
 // does not give is held to the JTL itself: the byte totals to the top-level rows' bytes and
 // sentBytes (a parent holds its sub-results' bytes), every row's connect time and latency to the
-// means of its rows' Connect and Latency, and the final catch-up's hierarchy to how the JTL nests
-// each sub-result (JMeter renames a request's own sub-results <request>-<n>: a followed redirect's
-// hops, a page's container and resources; a transaction's steps keep their names).
+// means of its rows' Connect and Latency, and the final catch-up's hierarchy to the row that holds
+// each sub-result (nesting.mjs), at any depth.
 // L2, live numbers:
 //   - every closed slot, from the live stream or the first catch-up, rebuilt from the JTL: a slot
 //     holds the samples whose end (start + elapsed + idle) falls in [k*interval, (k+1)*interval),
@@ -102,6 +103,7 @@ import { fileURLToPath } from 'node:url';
 import { L3_DEF, knownOf, runL3, PAGE_FAULTS, GATE_FAULTS, faultCaughtBy } from './l3-display.mjs';
 import { L5_DEF, runL5 } from './l5-verdicts.mjs';
 import { L6_DEF, runL6 } from './l6-errors.mjs';
+import { parentsOf, parentsByLabel } from './nesting.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -132,7 +134,6 @@ const pageFaults = opt('--page-fault', null) ? opt('--page-fault').split(',').ma
 for (const pf of pageFaults) if (!PAGE_FAULTS[pf]) { console.error(`lid suite: no planted fault named ${pf}; known: ${Object.keys(PAGE_FAULTS).join(', ')}`); process.exit(2); }
 const childArg = opt('--children', process.env.LID_SUITE_CHILDREN || '');
 const engines = opt('--engines', null) ? opt('--engines').split(',').map((x) => x.trim()).filter(Boolean) : null;
-const child = childArg ? new RegExp(childArg) : null;
 const outDir = opt('--out', path.join(runDir || '.', mutant ? 'lid-suite-mutant' : pageFaults.length || recordingFaultArg ? 'lid-suite-fault' : 'lid-suite'));
 const scope = opt('--scope', runDir ? path.basename(path.resolve(runDir)) : 'the hand-made states')
   + (mutant && (l12 || l5 || l6) ? ' (mutant: ' + [l12 ? 'one slot shifted, one count changed' : null, l5 ? 'two verdicts and the Apdex changed' : null,
@@ -195,7 +196,7 @@ Object.assign(DEF, L3_DEF, L5_DEF, L6_DEF);
 const ORACLE = {
   L1: "JMeter's calculator (SamplingStatCalculator) over results.jtl, scripts/perf/jmeter-aggregate.groovy",
   jtl: "results.jtl: the top-level rows' bytes and sentBytes, each label's rows' Connect and Latency (the columns JMeter writes from the same SampleResult getters)",
-  nest: "results.jtl: a sub-result row (--children) belongs to the row JMeter renamed it after (<parent>-<n>) in its top-level group, else to that group's top-level row",
+  nest: "results.jtl: a sub-result row (--children) belongs to the request JMeter renamed it after (<request>-<n>), else to the innermost transaction that still lacks a step (nesting.mjs)",
   count: "results.jtl up to the moment, as the two bounds, with the update's own sample count: the closed slots' samples and that many more of those that may have arrived, the smallest and the largest",
   slot: "results.jtl: the samples whose end (start + elapsed + idle) falls in the slot, a transaction's steps in their parent's slot (LID's documented rule); the Aggregate Report's percent points",
   bounds: "results.jtl up to the moment: at least the samples of the closed slots, at most the samples ended by the update's build time",
@@ -316,6 +317,26 @@ function parseCsv(text) {
   if (f !== '' || row.length) { row.push(f); out.push(row); }
   return out;
 }
+
+// JMeter's calculator over the run: its numbers, and the labels of the transaction steps (--children).
+let calculatorSaid = '';
+if (runDir && !fs.existsSync(aggFile) && process.env.JMETER_HOME) {
+  const home = process.env.JMETER_HOME; const sep = process.platform === 'win32' ? ';' : ':';
+  const r = spawnSync('java', ['-cp', `${home}/lib/*${sep}${home}/lib/ext/*`, 'groovy.ui.GroovyMain',
+    path.join(HERE, '..', 'perf', 'jmeter-aggregate.groovy'), jtlFile, ...(childArg ? [childArg] : [])], { encoding: 'utf8', env: { ...process.env, JMETER_HOME: home } });
+  if (r.status === 0 && r.stdout.trim()) fs.writeFileSync(aggFile, r.stdout);
+  else { calculatorSaid = (r.stderr || r.error || '').toString().split('\n').slice(0, 3).join(' | '); console.error('lid suite: JMeter\'s calculator failed: ' + calculatorSaid); }
+}
+let agg = null;
+try { agg = JSON.parse(fs.readFileSync(aggFile, 'utf8')); } catch { agg = null; }
+if (runDir && childArg && !agg) unusable(`--children '${childArg}': no readable ${path.basename(aggFile)} to name the steps${calculatorSaid ? ` (JMeter's calculator: ${calculatorSaid})` : ' (set JMETER_HOME and the suite makes it)'}`);
+if (agg && (agg.steps?.pattern ?? '') !== childArg) {
+  // Windows gives Java "?" for a letter outside the computer's code page; Java's patterns read \uXXXX as the letter.
+  const letters = /[^\x00-\x7f]/.test(childArg) ? '; on Windows, write such a letter as \\uXXXX in the pattern: Java may not get it otherwise' : '';
+  unusable(`${path.basename(aggFile)} was made with ${agg.steps?.pattern ? `the steps '${agg.steps.pattern}'` : 'no steps named (or by an older calculator)'}, --children is ${childArg ? `'${childArg}'` : 'not given'}: give both the same, or remove the file and set JMETER_HOME${letters}`);
+}
+const stepLabels = new Set(agg?.steps?.labels ?? []);
+
 const csv = runDir ? parseCsv(fs.readFileSync(jtlFile, 'utf8')) : [];
 const head = csv.shift() || [];
 const col = (name) => head.indexOf(name);
@@ -323,7 +344,6 @@ for (const need of ['timeStamp', 'elapsed', 'label', 'success']) if (runDir && c
 const num = (r, name) => { const i = col(name); const v = i < 0 ? 0 : Number(r[i]); return Number.isFinite(v) ? v : 0; };
 const rows = [];
 const lastTop = new Map();   // thread -> its latest top-level row: a step's parent
-const groupOf = new Map();   // thread -> the rows of its latest top-level group, in the JTL's order
 for (const r of csv) {
   const label = r[col('label')];
   const ts = num(r, 'timeStamp'); const elapsed = num(r, 'elapsed');
@@ -331,26 +351,18 @@ for (const r of csv) {
   const allT = num(r, 'allThreads'); const grpT = num(r, 'grpThreads');
   const row = { label, ts, elapsed, end: ts + elapsed + num(r, 'IdleTime'), success: r[col('success')] === 'true',
     bytes: num(r, 'bytes'), sent: num(r, 'sentBytes'), latency: num(r, 'Latency'), connect: num(r, 'Connect'),
-    threads: allT > 0 ? allT : grpT, thread: col('threadName') >= 0 ? r[col('threadName')] : '', top: !(child && child.test(label)),
+    threads: allT > 0 ? allT : grpT, thread: col('threadName') >= 0 ? r[col('threadName')] : '', top: !stepLabels.has(label),
     code: col('responseCode') >= 0 ? r[col('responseCode')] : '', message: col('responseMessage') >= 0 ? r[col('responseMessage')] : '',
     url: col('URL') >= 0 ? r[col('URL')] : '', failureMessage: col('failureMessage') >= 0 ? r[col('failureMessage')] : '', i: rows.length };
-  if (row.top) { row.at = row.end; lastTop.set(row.thread, row); groupOf.set(row.thread, [row]); } else {
+  if (row.top) { row.at = row.end; lastTop.set(row.thread, row); } else {
     const parent = lastTop.get(row.thread);
     row.at = parent ? parent.end : row.end;   // a step reaches listeners, and its slot, with its parent
     row.orphan = !parent;
-    row.parentLabel = parent ? parent.label : null;
-    // JMeter writes a sub-result right after its parent, depth first, and renames a request's own sub-results
-    // <request>-<n> (a followed redirect's hops, a page's container and resources); a transaction's steps keep their
-    // names. So a renamed row's parent is the latest row of its group with the name before -<n>, else the group's top.
-    const g = groupOf.get(row.thread) || [];
-    const dash = label.lastIndexOf('-');
-    const base = dash > 0 && dash < label.length - 1 && [...label.slice(dash + 1)].every((ch) => ch >= '0' && ch <= '9') ? label.slice(0, dash) : null;
-    const named = base !== null ? [...g].reverse().find((x) => x.label === base) : null;
-    row.nestParent = named ? named.label : row.parentLabel;
-    g.push(row);
+    row.parentLabel = parent ? parent.label : null;   // the top-level row it reached LID with
   }
   rows.push(row);
 }
+parentsOf(rows).forEach((label, i) => { rows[i].nestParent = label; });   // the row that holds it
 if (runDir && !rows.length) unusable('results.jtl holds no samples');
 // A distributed run: each row's thread count becomes the sum of every engine's latest, in the file's order (--engines).
 if (engines) {
@@ -384,21 +396,11 @@ const interval = liveBuckets.find((e) => e.interval)?.interval || 2000;
 // build time (M-LID-CALCULATIONS-03, run-replay-b). The upper bounds allow that much and a little more.
 const CLOCK_MS = 20;
 
-if (runDir && !fs.existsSync(aggFile) && process.env.JMETER_HOME) {
-  const home = process.env.JMETER_HOME; const sep = process.platform === 'win32' ? ';' : ':';
-  const r = spawnSync('java', ['-cp', `${home}/lib/*${sep}${home}/lib/ext/*`, 'groovy.ui.GroovyMain',
-    path.join(HERE, '..', 'perf', 'jmeter-aggregate.groovy'), jtlFile, ...(childArg ? [childArg] : [])], { encoding: 'utf8', env: { ...process.env, JMETER_HOME: home } });
-  if (r.status === 0 && r.stdout.trim()) fs.writeFileSync(aggFile, r.stdout);
-  else console.error('lid suite: JMeter\'s calculator failed: ' + (r.stderr || r.error || '').toString().split('\n').slice(0, 3).join(' | '));
-}
-let agg = null;
-try { agg = JSON.parse(fs.readFileSync(aggFile, 'utf8')); } catch { agg = null; }
-
 // --- L3: what the page prints ------------------------------------------------------------------
 if (families.has('L3')) {
   const root = path.join(HERE, '..', '..');
   try {
-    await runL3({ root, runDir, aggFile, add, rel, jtl: runDir ? rows : null, child, statesDir, faults: pageFaults, outDir, scope });
+    await runL3({ root, runDir, aggFile, add, rel, jtl: runDir ? rows : null, statesDir, faults: pageFaults, outDir, scope });
   } catch (e) {
     add({ checkId: 'LID-L3-061', where: `${scope}: the browser run`, expected: 'L3 ran to its end', actual: String(e && e.stack || e).split('\n').slice(0, 3).join(' | '),
       status: 'checker-error', oracle: '', note: 'L3 stopped part way: tests/playwright needs npm ci, and Chromium npx playwright install chromium' });
@@ -418,7 +420,7 @@ if (l5) {
 // --- L6: the errors --------------------------------------------------------------------------
 if (l6) {
   try {
-    runL6({ rows, events, agg, add, rel, sseFile, interval, clockMs: CLOCK_MS, limit: errorLimit, child, mutant, require: argv.includes('--l6-require'),
+    runL6({ rows, events, agg, add, rel, sseFile, interval, clockMs: CLOCK_MS, limit: errorLimit, mutant, require: argv.includes('--l6-require'),
       reportDir: opt('--report', path.join(runDir, 'jmeter-report')), dashFinal: path.join(runDir, 'dashboard-final.json') });
   } catch (e) {
     add({ checkId: 'LID-L6-018', where: `${scope}: family L6`, expected: 'L6 ran to its end', actual: String(e && e.stack || e).split('\n').slice(0, 3).join(' | '),
@@ -643,8 +645,7 @@ for (const [src, cum, rowsGot] of l1Sources) {
 }
 // The hierarchy (the rows' indent and Hide Children) comes in the catch-up a tab gets: dashboard-final.json.
 {
-  const want = new Map();   // sub-result label -> the parents the JTL nests it under
-  for (const r of rows) if (!r.top && r.nestParent && r.nestParent !== r.label) { if (!want.has(r.label)) want.set(r.label, new Set()); want.get(r.label).add(r.nestParent); }
+  const want = parentsByLabel(rows);
   // LID leaves the key out when no row has a parent (LiveAggregator: "if (!parentMap.isEmpty())"): an empty hierarchy.
   const got = dashFinal && dashFinal.hierarchy === undefined ? {} : dashFinal?.hierarchy;
   if (!got || typeof got !== 'object') {

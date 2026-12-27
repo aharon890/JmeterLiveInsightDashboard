@@ -63,7 +63,7 @@ The error count appears in two places:
 
 ### Error Sampling
 
-The server retains up to **100 recent error samples** (configurable via `-Jlive.dashboard.error.samples.max=100`). The table shows up to 50 results, newest first by their Time.
+The server retains up to **100 recent error samples** (configurable via `"-Jlive.dashboard.error.samples.max=100"`). The table shows up to 50 results, newest first by their Time.
 
 Failed steps inside a transaction are listed too, beside the transaction itself, while **Total Errors** and the count in the heading and the tab label count the transaction only, as JMeter's Aggregate Report does during a run. So the table can have more rows than the count above it. The **ⓘ** beside the heading says the same: point at it, tap it, or reach it with Tab.
 

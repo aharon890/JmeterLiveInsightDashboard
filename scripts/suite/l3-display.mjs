@@ -25,6 +25,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { parentsByLabel } from './nesting.mjs';
 
 const id = (n) => `LID-L3-${String(n).padStart(3, '0')}`;
 export const L3_DEF = {
@@ -183,8 +184,13 @@ const fromWire = (c) => ({ samples: c.totalSamples ?? c.samples, errors: c.total
 
 function runOracle({ agg, catchup, jtl }) {
   const T = agg.live.total;
+  // A label that is a step of two transactions: LID shows the one it met first, and with two threads the file cannot
+  // say which that was, so either one it names is right (LID-L1-033 holds the hierarchy itself).
   const children = {};
-  for (const r of jtl) if (!r.top && r.parentLabel) children[r.label] = r.parentLabel;
+  for (const [label, parents] of parentsByLabel(jtl)) {
+    const named = catchup.hierarchy?.[label];
+    children[label] = parents.has(named) ? named : [...parents][0];
+  }
   // The documented Apdex: every result, steps included, but an empty transaction; satisfied up to T,
   // tolerating up to F, both inclusive; failed samples frustrated.
   const c = catchup.cumulativeStats || {};
@@ -317,7 +323,7 @@ function readPage() {
 
 // --- the run ------------------------------------------------------------------------------------------
 export async function runL3(ctx) {
-  const { root, runDir, aggFile, add, rel, jtl, child, statesDir, faults, outDir, scope } = ctx;
+  const { root, runDir, aggFile, add, rel, jtl, statesDir, faults, outDir, scope } = ctx;
   const require = createRequire(path.join(root, 'tests', 'playwright', 'package.json'));
   const { chromium } = require('playwright');
   const { startServer } = require(path.join(root, 'tests', 'playwright', 'setup', 'test-server.js'));
@@ -485,11 +491,11 @@ export async function runL3(ctx) {
         const pill = p.pills[r.sampler] ?? null;
         const want2 = pal ? `${pal}, as its pill` : `as its pill (${pill})`;
         chk(46, `${where}: ${label} colour square`, want2, r.dot, r.dot === pill && (!pal || r.dot === pal),
-          pal ? "ECharts' default palette (docs/Tutorial/06-Filter-Bar.md: the standard ECharts palette, a pale colour in a darker shade), at the sampler's place in the known samplers" : "the sampler's filter pill (its place is past ECharts' 9 colours)", { evidence });
+          pal ? "ECharts' default palette (docs/Tutorial/06-Filter-Bar.md: ECharts' own nine colors, then eleven more), at the sampler's place in the known samplers" : "the sampler's filter pill (its place is past ECharts' 9 colours)", { evidence });
         const parent = o.children[r.sampler];
         const wantT = parent ? `${r.sampler} (child of ${parent}), indented 24px` : `${r.sampler}, not indented`;
         const gotT = `${r.title}${r.indent ? `, indented ${r.indent}` : ', not indented'}`;
-        chk(47, `${where}: ${label} indent and title`, wantT, gotT, wantT === gotT, o.failed ? "results.jtl: a step's parent is the top-level row before it in its thread" : src, { evidence });
+        chk(47, `${where}: ${label} indent and title`, wantT, gotT, wantT === gotT, o.failed ? 'results.jtl: the row that holds the sub-result (scripts/suite/nesting.mjs)' : src, { evidence });
       }
     }
   }

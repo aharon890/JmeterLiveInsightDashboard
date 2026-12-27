@@ -31,9 +31,9 @@
 //
 // JMeter comes from JMETER_HOME or the project's apache-jmeter-*; the runs use copies under --out whose lib/ext holds
 // JMeter's own jars and the tested jar only. Ports: 7566 for the README's case and the Docker helper (skipped when it
-// is held), else from 49600 (L90_BASE_PORT), on loopback only; the Docker helper publishes 7566 on every interface, as
-// written. `open`/`xdg-open` is a stub that records the address, so no browser window opens. On Windows that check and
-// the Ctrl-C of the Docker helper are skipped (no stub for rundll32, no signal to send).
+// is held), else from 49600 (L90_BASE_PORT), on loopback only; the Docker helper of 1.7.0 and older publishes 7566 on
+// every interface. `open`/`xdg-open` is a stub that records the address, so no browser window opens. On Windows that
+// check and the Ctrl-C of the Docker helper are skipped (no stub for rundll32, no signal to send).
 //
 // Writes <out>/data.json, <out>/results.jsonl (format F3, suite lid, family L90, the summary last) and a folder a run.
 // Exit 0 when every check passed, was skipped or failed only as a known difference, 1 on any other failure, 2 when it

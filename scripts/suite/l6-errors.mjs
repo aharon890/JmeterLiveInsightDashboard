@@ -99,7 +99,7 @@ const countBy = (rs, f) => { const m = new Map(); for (const r of rs) { const k 
 
 // --- the checks ------------------------------------------------------------------------------
 // ctx: { rows, events, agg, add, rel, sseFile, interval, clockMs, limit, reportDir, dashFinal,
-//        child (the steps' regex or null), mutant, require }
+//        mutant, require }
 export function runL6(ctx) {
   const { rows, add, rel, interval } = ctx;
   const clock = ctx.clockMs || 0;

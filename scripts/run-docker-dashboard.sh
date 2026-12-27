@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  Interactive Docker dev loop — build the plugin, run a plan in a JMeter
-#  container, and browse the live dashboard from the host. No local JMeter
+#  container, and browse the live dashboard from this computer. No local JMeter
 #  install required.
 #
 #  Usage:
@@ -49,11 +49,13 @@ mkdir -p "$DOCKER_RESULTS"
 # docker_run/docker_host_path, never a bare `docker run`: under Git Bash, MSYS
 # rewrote every container path here into C:/Program Files/Git/..., JMeter could
 # not find the plan and the container exited before the dashboard started.
+# Published on 127.0.0.1 only: Docker's default is every address of the computer, and
+# this dashboard has no access link, so anyone on the network could stop the run.
 echo "[DOCKER] Running $PLAN ..."
 docker_run run -d --name "$CONTAINER_NAME" \
-    -p "${DASHBOARD_PORT}:7566" \
-    -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR")" \
-    -v "$(docker_host_path "$TEST_PLANS/$PLAN"):/test/$PLAN" \
+    -p "127.0.0.1:${DASHBOARD_PORT}:7566" \
+    -v "$(docker_host_path "$PLUGIN_JAR"):$CONTAINER_EXT/$(basename "$PLUGIN_JAR"):ro" \
+    -v "$(docker_host_path "$TEST_PLANS/$PLAN"):/test/$PLAN:ro" \
     -v "$(docker_host_path "$DOCKER_RESULTS"):/results" \
     "$IMAGE_NAME" \
     -n -t "/test/$PLAN" \

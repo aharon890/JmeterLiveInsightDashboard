@@ -6,8 +6,8 @@
 // The plugin is a reporter, and JMeter's Aggregate Report is the reference for every
 // number it shows. jmeter-aggregate.json is that reference: JMeter's own
 // SamplingStatCalculator (the class behind the Aggregate and Summary Reports) run over
-// the same run's results.jtl by scripts/perf/jmeter-aggregate.groovy, which gives two
-// views, and each half of the dashboard matches one of them:
+// the same run's results.jtl by scripts/perf/jmeter-aggregate.groovy, which gives three
+// views (its head describes them). Each half of the dashboard matches one of these two:
 //   TOTAL  the "live" view: top-level samples only, as JMeter's live Aggregate Report
 //          counts them. A transaction that generates a parent sample counts once.
 //   rows   the "file" view: one row per label in the JTL, the transaction's steps

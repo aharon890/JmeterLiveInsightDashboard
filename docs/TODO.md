@@ -250,20 +250,21 @@ One pair of 4,200 s runs at the same time, the live window at its default of 1 h
       plain HTTP server.
   - Not verified: the browser half. Chrome's Local Network Access should block a public
     page reaching loopback, or ask first; Firefox and Safari were not checked.
-- Two more items from the same review, recorded as the review states them.
-  Neither was verified.
-  - **Framing.** The page sends neither `X-Frame-Options` nor a
-    `frame-ancestors` policy, so another site could load it in a hidden frame
-    and trick the operator into clicking Stop or Stop Now. The `confirm()`
-    dialog is the only safeguard. Candidate: `frame-ancestors 'none'` plus
-    `X-Frame-Options: DENY` on the page. To research: whether anyone embeds
-    the dashboard in a page of their own, which this would break.
-  - **CSV formulas.** Neither CSV export (samplers, errors) neutralises a cell
-    that starts with `=`, `+`, `-` or `@`. An error message from the system
-    under test can then run as a formula when the file is opened in a
-    spreadsheet. Candidate: prefix such text cells with `'`, as OWASP
-    recommends. To research: the prefix changes the text a developer reads,
-    and numbers must be left alone.
+- **Fixed 2026-12-26: framing.** The page sent neither `X-Frame-Options` nor a
+  `frame-ancestors` policy. Confirmed 2026-12-23 on real runs: a page served from the same
+  computer (in Firefox any page) showed the dashboard in an invisible frame, and one click and an
+  OK stopped the run or ended JMeter. The access link did not help against a page of the same
+  host name, whose frame carries the link's cookie.
+  - Now the page answers with `frame-ancestors 'none'` and `X-Frame-Options: DENY`
+    (`DashboardServer.handleDashboard`). The LID suite's checks LID-L10-022 to -025 hold it in a
+    real browser.
+  - Chosen with it: no page may frame the dashboard, and no setting allows one. perf hub, the
+    test beds and Jenkins open it by a link, which is no frame.
+- One more item from the same review, recorded as the review states it: **CSV formulas.** Neither
+  CSV export (samplers, errors) neutralises a cell that starts with `=`, `+`, `-` or `@`. An
+  error message from the system under test can then run as a formula when the file is opened in a
+  spreadsheet. Candidate: prefix such text cells with `'`, as OWASP recommends. To research: the
+  prefix changes the text a developer reads, and numbers must be left alone.
 
 ### Playwright checks that pass when the page is broken
 

@@ -5,11 +5,26 @@
 //   java -cp "$JMETER_HOME/lib/*:$JMETER_HOME/lib/ext/*" groovy.ui.GroovyMain \
 //        jmeter-aggregate.groovy results.jtl [child-label-regex]
 //
-// Two views, because JMeter itself shows two: loading a CSV JTL into the
-// Aggregate Report (or the HTML report) sees every row, sub-results included,
-// since CSV flattens them; the LIVE Aggregate Report only ever receives
-// top-level results, so transaction children never reach it. The child regex
-// names the sub-result labels so the second view can be rebuilt from the file.
+// Three views, because JMeter itself shows more than one:
+//   file  loading a CSV JTL into the Aggregate Report (or the HTML report) sees
+//         every row, sub-results included, since CSV flattens them;
+//   live  the LIVE Aggregate Report only ever receives top-level results, so
+//         transaction children never reach it. The child regex names the
+//         sub-result labels so this view can be rebuilt from the file;
+//   plan  the live view with each result's end as the plan has it. A
+//         transaction's pauses (its timers, with "Include duration of timer"
+//         off) are its idle time: in the plan it ends at start + elapsed + idle
+//         (SampleResult.getEndTime), a row read back from the file at start +
+//         elapsed. Only throughput and KB/s differ, and by a lot on a short run:
+//         0.17/s in the plan and 0.22/s from the file (F-073).
+// So a number that a listener made in the plan by JMeter's own rule (Web Insight
+// Report's) is held to "plan", and one made from the file to "file". Without a
+// regex, "live" and "plan" hold every row. LID divides by start + elapsed
+// (LiveAggregator.addSample), so its checks (D13, the LID suite's L1) take "live"
+// for TOTAL and "file" for the rows.
+//
+// "steps" says which rows the live and plan views left out: the regex, and the labels it found.
+// The LID suite reads the labels there, so one program alone reads the pattern.
 import groovy.json.JsonOutput
 import org.apache.jmeter.reporters.ResultCollector
 import org.apache.jmeter.samplers.SampleResult
@@ -27,15 +42,22 @@ def jtl = args[0]
 def child = args.length > 1 ? java.util.regex.Pattern.compile(args[1]) : null
 
 def views = [file: [rows: new TreeMap<String, SamplingStatCalculator>(), total: new SamplingStatCalculator('TOTAL')],
-             live: [rows: new TreeMap<String, SamplingStatCalculator>(), total: new SamplingStatCalculator('TOTAL')]]
+             live: [rows: new TreeMap<String, SamplingStatCalculator>(), total: new SamplingStatCalculator('TOTAL')],
+             plan: [rows: new TreeMap<String, SamplingStatCalculator>(), total: new SamplingStatCalculator('TOTAL')]]
 
+def steps = new TreeSet<String>()
 def add = { view, SampleResult r ->
     view.rows.computeIfAbsent(r.sampleLabel) { new SamplingStatCalculator(it) }.addSample(r)
     view.total.addSample(r)
 }
 def vis = [add: { SampleResult r ->
                add(views.file, r)
-               if (child == null || !child.matcher(r.sampleLabel).find()) add(views.live, r)
+               if (child != null && child.matcher(r.sampleLabel).find()) { steps << r.sampleLabel; return }
+               add(views.live, r)
+               // The calculators keep numbers, not the result, so its end can be moved now. Its elapsed time stays:
+               // setEndTime works that out again, without the idle time.
+               r.setEndTime(r.endTime + r.idleTime)
+               add(views.plan, r)
            },
            isStats: { -> true }] as Visualizer
 CSVSaveService.processSamples(jtl, vis, new ResultCollector())
@@ -62,4 +84,5 @@ def result = [:]
 views.each { name, v ->
     result[name] = [total: row(v.total), samplers: v.rows.collectEntries { k, c -> [k, row(c)] }]
 }
+result.steps = [pattern: child == null ? '' : args[1], labels: steps as List]
 println JsonOutput.toJson(result)

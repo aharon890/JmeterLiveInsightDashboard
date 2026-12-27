@@ -45,6 +45,15 @@ class DashboardServerTest {
         }
     }
 
+    /** Holds a port on 127.0.0.1, where the server binds; null when another program holds it already. */
+    private ServerSocket holdPort(int port) throws IOException {
+        try {
+            return new ServerSocket(port, 0, InetAddress.getByName("127.0.0.1"));
+        } catch (BindException heldByAnotherProgram) {
+            return null;
+        }
+    }
+
     private LiveAggregator createAggregator() {
         return new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE);
     }
@@ -451,6 +460,36 @@ class DashboardServerTest {
             assertFalse(head.toLowerCase(Locale.ROOT).contains("access-control-allow-origin"),
                     call[0] + " " + call[1] + " must not carry Access-Control-Allow-Origin, got:\n" + head);
         }
+    }
+
+    /**
+     * No page may show the dashboard inside itself. Hidden in a frame, one click on something that lies over
+     * the Stop button, and an OK, ended the run or JMeter (F-332). The stop token does not help there, because
+     * the framed page is the real one and carries it; nor does the access link, whose cookie the browser sends
+     * to a frame of the same host name. Only these two headers tell the browser to refuse the frame.
+     */
+    @Test
+    void testNoOtherPageMayShowTheDashboardInAFrame() throws Exception {
+        int port = findFreePort();
+        server = startServer(createPopulatedAggregator(), port);
+        for (String path : new String[]{"/", "/index.html"}) {
+            assertRefusesFrames(path, rawRequest(port, "GET", path, "localhost:" + port));
+        }
+    }
+
+    /** The access link opens the page for its holder, not for a page that frames it in the holder's browser. */
+    @Test
+    void testNoOtherPageMayShowADashboardWithAnAccessLinkInAFrame() throws Exception {
+        int port = findFreePort();
+        server = startServerWithAccessToken(createPopulatedAggregator(), port, ACCESS_TOKEN_IN_TESTS);
+        assertRefusesFrames("/", rawRequest(port, "GET", "/", "localhost:" + port,
+                "Cookie: " + server.accessCookieName() + "=" + ACCESS_TOKEN_IN_TESTS));
+    }
+
+    private static void assertRefusesFrames(String path, String head) {
+        assertEquals(200, statusOf(head), "GET " + path);
+        assertEquals("frame-ancestors 'none'", headerOf(head, "Content-Security-Policy"), "GET " + path + ", got:\n" + head);
+        assertEquals("DENY", headerOf(head, "X-Frame-Options"), "GET " + path + ", got:\n" + head);
     }
 
     // --- A reader that stops reading ---
@@ -920,18 +959,36 @@ class DashboardServerTest {
      * overlapping JMeter processes, the second bound 7602 after 7601. Nothing
      * pinned that behaviour, so a regression would only surface as a dashboard
      * mysteriously absent from the port the operator was told to open.
+     *
+     * <p>The rule is the next FREE port. This used to ask for exactly the next one, and
+     * failed whenever another program (Docker, an editor) held that one on 127.0.0.1
+     * (F-114), so the second round holds it here.
      */
     @Test
     void testPortFallbackWhenConfiguredPortIsBusy() throws Exception {
+        for (boolean nextIsBusyToo : new boolean[]{false, true}) {
+            assertFallsBackToTheNextFreePort(nextIsBusyToo);
+            server.stop();
+        }
+    }
+
+    private void assertFallsBackToTheNextFreePort(boolean nextIsBusyToo) throws Exception {
         int busyPort = findFreePort();
+        while (busyPort > 65535 - 10) busyPort = findFreePort(); // the ten ports the server tries must exist
         LiveAggregator agg = createPopulatedAggregator();
 
-        // Occupy the configured port for the lifetime of the assertion.
-        try (ServerSocket squatter = new ServerSocket(busyPort, 0, InetAddress.getByName("127.0.0.1"))) {
+        // Occupy the configured port, and the next one, for the lifetime of the assertion.
+        try (ServerSocket squatter = holdPort(busyPort);
+             ServerSocket next = nextIsBusyToo ? holdPort(busyPort + 1) : null) {
             server = startServer(agg, busyPort);
 
-            assertEquals(busyPort + 1, server.getPort(),
-                    "Server should fall back to the next port when the configured one is busy");
+            assertTrue(server.getPort() > busyPort, "Port " + busyPort + " is busy, but the server says it is on it");
+            for (int passedOver = busyPort + 1; passedOver < server.getPort(); passedOver++) {
+                try (ServerSocket free = holdPort(passedOver)) {
+                    assertNull(free, "Server went from busy port " + busyPort + " to " + server.getPort()
+                            + ", but port " + passedOver + " is free");
+                }
+            }
 
             // And the fallback port must actually be serving, not merely recorded.
             HttpURLConnection conn = openConnection(server.getPort(), "/api/status");
