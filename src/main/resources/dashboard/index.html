@@ -446,12 +446,13 @@ var TOTAL_COLOR='#333333',THREADS_COLOR='#91cc75';
    picker offers them so; a colour picked by hand is drawn as picked. The shades are JMeter Web Insight Report's, so a
    sampler looks alike in both tools, but for the five on the last line: the light grey button needs them a touch darker.
    The five on the line above it, and #0d47a1's, belong to colours only this palette has. All are chosen by the same rules
-   (shades.test.js). */
+   (shades.test.js): among them that Okabe-Ito's stay as far apart as published, for colour-blind readers too, so its sky
+   blue is a slate blue here, away from the blue #0072b2. */
 var LIGHT_SHADES={'#91cc75':'#488f42','#fac858':'#b48a1f','#73c0de':'#439bad','#fc8452':'#d05d28','#ea7ccc':'#b74d9c',
-    '#e69f00':'#8e5a01','#56b4e9':'#30789f','#f0e442':'#9b932d','#999999':'#909090','#00cccc':'#1ba0a0',
+    '#e69f00':'#7a4a00','#56b4e9':'#466e82','#f0e442':'#707044','#999999':'#909090','#00cccc':'#1ba0a0',
     '#61ddaa':'#107a50','#f6bd16':'#7d5f00','#78d3f8':'#1c6f94','#f6903d':'#e8590c','#f08bb4':'#bf1e6e',
     '#ee6666':'#ec6565','#cc79a7':'#c877a4','#6699cc':'#6395c6','#00aa00':'#00a800','#ff8800':'#d17b47'};
-var DARK_SHADES={'#333333':'#e2e8f0','#0072b2':'#2b8fd6','#000000':'#e0e0e0','#0000ff':'#6b7bff','#8800cc':'#b866f2',
+var DARK_SHADES={'#333333':'#e2e8f0','#0072b2':'#0578b9','#000000':'#e0e0e0','#0000ff':'#6b7bff','#8800cc':'#b866f2',
     '#cc0066':'#ff4d94','#666600':'#a6a600','#004400':'#6fcf6f','#880000':'#ff7070','#0d47a1':'#3b82f6'};
 function darkMode(){return document.body.classList.contains('dark-mode')}
 function themeColor(color,dark){return (dark?DARK_SHADES:LIGHT_SHADES)[color.toLowerCase()]||color}

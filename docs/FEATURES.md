@@ -246,7 +246,7 @@ Save and restore sampler visibility configurations:
 ### Palette Selection
 Three built-in palettes available via toggle buttons in the filter bar:
 - **Default** -- 20 colors: ECharts' own nine, then eleven more
-- **Okabe-Ito** -- colorblind-friendly palette optimized for deuteranopia and protanopia (10 colors)
+- **Okabe-Ito** -- colorblind-friendly palette optimized for deuteranopia and protanopia (10 colors). As drawn, its two nearest colors are at least as far apart as in the published palette, for those readers too
 - **High Contrast** -- maximum visual separation using primary colors (10 colors)
 
 A palette color that is too faint for the theme, under 3:1 against the chart card or against its sampler's button in the filter bar (WCAG 2.1, 1.4.11), is drawn in a stronger shade of itself: darker in the light theme, lighter in the dark one. This holds for the lines, their legend marks, the color dots and squares, the error charts and the Active Threads line, on the page and in the exported snapshot. For the colors that JMeter Web Insight Report has too, the shades are the ones it uses, except for five in the light theme that are a touch darker here, for the dot on its button: the red of Default, the light blue and the pink of Okabe-Ito, and the green and the orange of High Contrast. The color picker offers the palettes as they are published, and a color you pick yourself is drawn as you picked it.

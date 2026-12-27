@@ -207,7 +207,7 @@ test.describe('User Interactions', () => {
   // --- Palette Persistence ---
   // Kept after a reload, and applied: Okabe-Ito active and the lines in its colours, in order (orange,
   // sky blue, bluish green: Okabe and Ito's published palette). The orange and the sky blue, 2.3:1 on white, are
-  // drawn in the darker shades JMeter Web Insight Report draws them in (docs/FEATURES.md, "Palette Selection").
+  // drawn in darker shades (docs/FEATURES.md, "Palette Selection").
   test('palette persists across reload', async ({ page }) => {
     await page.click('#paletteToggle .filter-toggle-btn[data-palette="okabe-ito"]');
     await page.reload();
@@ -217,8 +217,8 @@ test.describe('User Interactions', () => {
     await settled(page);
     const lines = (await lineStyles(page)).summaryRTChart;
     const names = await page.evaluate(() => S.knownSamplers.slice());
-    expect(names.map((n) => lines[n] && lines[n].color)).toEqual(['#8e5a01', '#30789f', '#009E73']);
-    await expect(pill(page, names[0]).locator('.sampler-color-dot')).toHaveCSS('background-color', rgb('#8e5a01'));
+    expect(names.map((n) => lines[n] && lines[n].color)).toEqual(['#7a4a00', '#466e82', '#009E73']);
+    await expect(pill(page, names[0]).locator('.sampler-color-dot')).toHaveCSS('background-color', rgb('#7a4a00'));
   });
 
   // The other saved preferences (docs/Tutorial/01-Overview.md "Persistence": dark and colorblind mode, palette,

@@ -47,18 +47,41 @@ function lab(c) {
     f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883)];
   return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)];
 }
-/* Machado, Oliveira & Fernandes 2009, severity 1.0, in linear RGB; the distance is CIE76's in Lab (D65). */
+/* Machado, Oliveira & Fernandes 2009, severity 1.0, in linear RGB. */
 const EYES = {
   normal: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
   deuteranopia: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]],
   protanopia: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
 };
 const seen = (c, m) => { const l = rgb(c).map(lin); return lab(m.map((r) => out(r[0] * l[0] + r[1] * l[1] + r[2] * l[2]))); };
-const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/**
+ * How far apart two colours look: CIEDE2000 in Lab (D65), as Sharma, Wu and Dalal write it (2005). The plain distance in
+ * Lab, CIE76, overrates what lies between two strong blues: it gave #30789f and #0072b2 15.5, and side by side they are
+ * hard to tell apart (5.1 here).
+ */
+function apart([L1, a1, b1], [L2, a2, b2]) {
+  const rad = Math.PI / 180, pow7 = (c) => Math.sqrt(Math.pow(c, 7) / (Math.pow(c, 7) + Math.pow(25, 7)));
+  const g = 1.5 - 0.5 * pow7((Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2);
+  const [C1, C2] = [Math.hypot(a1 * g, b1), Math.hypot(a2 * g, b2)];
+  const [h1, h2] = [[a1, b1], [a2, b2]].map(([a, b]) => (Math.atan2(b, a * g) / rad + 360) % 360);
+  let dh = C1 * C2 === 0 ? 0 : h2 - h1, h = C1 * C2 === 0 ? h1 + h2 : (h1 + h2) / 2;
+  if (Math.abs(dh) > 180) { dh -= 360 * Math.sign(dh); h += h < 180 ? 180 : -180; }
+  const L = (L1 + L2) / 2, C = (C1 + C2) / 2;
+  const t = 1 - 0.17 * Math.cos((h - 30) * rad) + 0.24 * Math.cos(2 * h * rad) + 0.32 * Math.cos((3 * h + 6) * rad) - 0.2 * Math.cos((4 * h - 63) * rad);
+  const l = (L2 - L1) / (1 + 0.015 * Math.pow(L - 50, 2) / Math.sqrt(20 + Math.pow(L - 50, 2))), c = (C2 - C1) / (1 + 0.045 * C);
+  const H = 2 * Math.sqrt(C1 * C2) * Math.sin(dh / 2 * rad) / (1 + 0.015 * C * t);
+  return Math.sqrt(l * l + c * c + H * H - 2 * pow7(C) * Math.sin(60 * Math.exp(-Math.pow((h - 275) / 25, 2)) * rad) * c * H);
+}
 
-test('the formula gives WCAG\'s own figures', () => {
+test('the formulas give WCAG\'s own figures, and those that Sharma published for CIEDE2000', () => {
   assert.strictEqual(ratio('#000000', '#ffffff'), 21);
   assert.strictEqual(ratio('#767676', '#ffffff').toFixed(2), '4.54'); // the lightest grey WCAG lets pass at 4.5:1
+  for (const [a, b, d] of [   // blues, a grey, hues across 0 degrees, far apart, near black
+    [[50, 2.6772, -79.7751], [50, 0, -82.7485], 2.0425], [[50, 0, 0], [50, -1, 2], 2.3669], [[50, 2.49, -0.001], [50, -2.49, 0.0009], 7.1792],
+    [[50, 2.49, -0.001], [50, -2.49, 0.0011], 7.2195], [[50, 2.5, 0], [50, 0, -2.5], 4.3065], [[50, 2.5, 0], [73, 25, -18], 27.1492],
+    [[60.2574, -34.0099, 36.2677], [60.4626, -34.1751, 39.4387], 1.2644], [[36.4612, 47.858, 18.3852], [36.2715, 50.5065, 21.2231], 1.4146],
+    [[22.7233, 20.0904, -46.694], [23.0331, 14.973, -42.5619], 2.0373], [[2.0776, 0.0795, -1.135], [0.9033, -0.0636, -0.5514], 0.9082]
+  ]) assert.strictEqual(apart(a, b).toFixed(4), d.toFixed(4), `${a} and ${b}`);
   assert.deepStrictEqual(CARD, { light: '#ffffff', dark: '#1e293b' });
   assert.deepStrictEqual(BUTTON, { light: { on: '#f8fafc', off: '#f8fafc' }, dark: { on: '#111827', off: '#111827' } });
 });
@@ -103,19 +126,21 @@ for (const [theme, isDark] of THEMES) {
     }
   });
 
-  // The bar is the palette's nearest pair as published, and no more than a distance of 5: about twice the 2.3 an eye can
-  // just tell apart. Published pairs are nearer than that already (#9a60b4 and #9661bc are 4.4 apart). Two of the dark
-  // shades of High Contrast, 5.5 apart under deuteranopia, are nearer than any published pair of it (9.0) and well apart.
+  // The bar is the palette's nearest pair as published. Okabe-Ito's, the palette the docs call safe for colour-blind
+  // readers, is held to it with the line Active Threads beside it, which the Throughput chart draws among them.
   test(`${theme}: no two colours of a palette become hard to tell apart, for colour-blind eyes either`, () => {
     const nearest = (set, m) => {
       let best = { d: Infinity };
       set.forEach((a, i) => set.slice(i + 1).forEach((b) => { const d = apart(seen(a, m), seen(b, m)); if (d < best.d) best = { d, pair: `${a} and ${b}` }; }));
       return best;
     };
+    const nearer = [];
     for (const [name, set] of Object.entries(PALETTES)) for (const [eyes, m] of Object.entries(EYES)) {
-      const before = nearest(set, m), after = nearest(set.map((c) => page.themeColor(c, isDark)), m);
-      assert.ok(after.d >= Math.min(before.d, 5) - 0.05, `${name}, ${eyes}: ${after.pair} are ${after.d.toFixed(1)} apart, the nearest as published, ${before.pair}, ${before.d.toFixed(1)}`);
+      const lines = name === 'okabe-ito' ? [...set, FIXED['Active Threads']] : set;
+      const before = nearest(set, m), after = nearest(lines.map((c) => page.themeColor(c, isDark)), m);
+      if (after.d < before.d - 0.05) nearer.push(`${name}, ${eyes}: ${after.pair} are ${after.d.toFixed(1)} apart, the nearest as published, ${before.pair}, ${before.d.toFixed(1)}`);
     }
+    assert.deepStrictEqual(nearer, []);
   });
 }
 

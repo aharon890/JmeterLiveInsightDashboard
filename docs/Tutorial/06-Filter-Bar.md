@@ -29,7 +29,7 @@ Three built-in color palettes for chart lines:
 
 Click a palette button to update all chart line colors immediately. Sampler color dots in the filter bar also update.
 
-A palette color that is too faint for the theme (under 3:1 against the chart card, or against its sampler's button here) is drawn in a stronger shade of itself: darker in the light theme, lighter in the dark one. A sampler's line, legend mark, dot and table square always have the same color.
+A palette color that is too faint for the theme (under 3:1 against the chart card, or against its sampler's button here) is drawn in a stronger shade of itself: darker in the light theme, lighter in the dark one. In Okabe-Ito's light theme the 2nd color, a sky blue, becomes a slate blue and the 4th, a yellow, an olive, so that all ten stay easy to tell apart. A sampler's line, legend mark, dot and table square always have the same color.
 
 ### Line Thickness
 
