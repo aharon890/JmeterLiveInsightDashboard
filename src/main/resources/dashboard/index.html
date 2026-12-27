@@ -462,7 +462,7 @@ var LD_TOKEN='__LD_STOP_TOKEN__'; // injected per server instance; guards the st
 /* ===== State ===== */
 var S={overview:[],ovHead:0,overviewInterval:60000,
     connected:false,heardAt:0,heardTick:0,hearing:false,lost:false,lostAt:0,connectAt:0,renewed:false, // the line to JMeter: see checkLine
-    paused:false,pauseBuffer:[],heldCatchup:null,testRunning:false,stopRequested:false,shutdownRequested:false,testEndedEvent:false,testStartTime:0,testName:'',
+    paused:false,pausedAt:0,pausedAfterEnd:false,pauseBuffer:[],heldCatchup:null,testRunning:false,stopRequested:false,shutdownRequested:false,testEndedEvent:false,testStartTime:0,testName:'',
     currentPalette:'default',lineThickness:2,selectedMetric:'p95',windowSeconds:0,timeDisplay:'clock',granularity:0,
     samplerVisibility:{},knownSamplers:[],hiddenSamplers:[],customColors:{},
     timestamps:[],overall:{},samplers:{},samplerStats:{},recentErrors:[],slaStatus:{},slaConfig:{},
@@ -817,6 +817,7 @@ function handleCatchup(d){
         else if(wasRunning||S.timestamps[S.timestamps.length-1]!==lastSlot)refreshAfterBucket(); // an ended run brings nothing new, and a redraw would end a zoom
     }catch(e){console.error('refreshCharts:',e)}
     updateConnectionUI();updateTestStatusUI();startElapsedTimer();updateSlaBadge();
+    if(S.paused)numbersStandStill(); // the connection was cut and is back: from now on, with these numbers
     if(!S.testRunning)document.getElementById('idleInfo').style.display='';
 }
 function handleBucket(d){
@@ -1413,9 +1414,11 @@ function notifySLA(){
 function toggleDarkMode(){var dk=document.body.classList.toggle('dark-mode');localStorage.setItem('ld_darkMode',dk);document.getElementById('darkModeIcon').textContent=dk?'\u2600':'\u263E';buildFilterBar();renderSamplerTable();initCharts();refreshChartsForce();refreshErrorCharts();reinitDetailCharts()}
 function toggleColorblind(){var cb=document.body.classList.toggle('cb-mode');localStorage.setItem('ld_cbMode',cb);initCharts();refreshChartsForce();refreshErrorCharts();reinitDetailCharts()}
 function toggleTimeDisplay(){S.timeDisplay=S.timeDisplay==='clock'?'elapsed':'clock';localStorage.setItem('ld_timeDisplay',S.timeDisplay);document.getElementById('timeDisplayBtn').innerHTML=S.timeDisplay==='clock'?'&#128339; Clock':'&#9201; Elapsed';refreshChartsForce()}
+function numbersStandStill(){S.pausedAt=Date.now();S.pausedAfterEnd=!S.testRunning}
 function togglePause(){
     S.paused=!S.paused;var btn=document.getElementById('btnPause');
     if(S.paused){
+        numbersStandStill();
         btn.textContent='Resume Updates';btn.classList.add('paused-active');
     }else{
         // Replay what came meanwhile: a catch-up of the same run, then the buffered buckets
@@ -1443,9 +1446,17 @@ function updateConnectionUI(){
     if(S.connected&&!S.lost){ind.classList.remove('disconnected','ended','exploring');if(S.testRunning){lbl.textContent='LIVE'}else{ind.classList.add('ended');lbl.textContent='ENDED'}}
     else{ind.classList.add('disconnected');ind.classList.remove('ended','exploring');lbl.textContent=S.serverClosed?'CLOSED':'DISCONNECTED'}
 }
-/* The state of the run as far as this page knows it, in one word for the header, the exported
-   snapshot and the copied summary. An ended run stays Ended when JMeter goes. */
+/* The state of the run as far as this page knows it, in one word for the header. An ended run stays
+   Ended when JMeter goes. */
 function runState(){return !S.heardAt?'Connecting...':!S.testRunning?'Ended':S.lost?'Connection lost':S.stopRequested?'Stopping':'Running'}
+/* The same for the exported snapshot and the copied summary. The numbers of a paused page are those of
+   the moment it was paused, while the run goes on or ends: with "Ended" alone, whoever gets them reads
+   them, and their SLA badge, as final. A page paused after the end is whole, unless the run's last
+   update came after the press. */
+function savedState(){
+    var missing=S.paused&&(!S.pausedAfterEnd||S.pauseBuffer.length>0);
+    return runState()+(missing?', updates paused since '+fmtClock(S.pausedAt)+', not the final numbers':'');
+}
 var STATE_COLOR={'Running':'--color-success','Connection lost':'--badge-fail-text'};
 function fmtAgo(ms){var s=Math.max(0,Math.floor(ms/1e3)),n=s<60?s:s<3600?Math.floor(s/60):Math.floor(s/3600);return n+' '+(s<60?'second':s<3600?'minute':'hour')+(n===1?'':'s')+' ago'}
 function renderTestStatus(){
@@ -1559,7 +1570,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 /* The button is passed in: window.event is gone by the time the write resolves. Reading
    it threw into .catch, whose plain-text fallback overwrote the table just written. */
 function copySummary(b){
-    var vals=[['Status when saved',runState()],['Total Samples',document.getElementById('valSamples').textContent],['Error Rate',document.getElementById('valErrorRate').textContent],['Duration',document.getElementById('valDuration').textContent],['Max Threads',document.getElementById('valThreads').textContent],['Average Response Time',document.getElementById('valAvgRT').textContent],['P95',document.getElementById('valP95').textContent],['Throughput',document.getElementById('valThroughput').textContent],['Total Errors',document.getElementById('valTotalErrors').textContent]];
+    var vals=[['Status when saved',savedState()],['Total Samples',document.getElementById('valSamples').textContent],['Error Rate',document.getElementById('valErrorRate').textContent],['Duration',document.getElementById('valDuration').textContent],['Max Threads',document.getElementById('valThreads').textContent],['Average Response Time',document.getElementById('valAvgRT').textContent],['P95',document.getElementById('valP95').textContent],['Throughput',document.getElementById('valThroughput').textContent],['Total Errors',document.getElementById('valTotalErrors').textContent]];
     var html='<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-family:sans-serif;font-size:13px"><caption style="font-weight:bold;font-size:15px;margin-bottom:8px">'+escH(S.testName)+' \u2014 Live Dashboard Summary</caption><tbody>';
     vals.forEach(r=>{html+='<tr><td style="font-weight:600;background:#f0f4ff">'+r[0]+'</td><td>'+escH(r[1])+'</td></tr>'});
     html+='</tbody></table>';
@@ -1615,7 +1626,7 @@ async function exportSnapshot(){
 
     // Gather current state — include all data for full offline report
     var snap={
-        testName:S.testName,testStartTime:S.testStartTime,status:runState(),
+        testName:S.testName,testStartTime:S.testStartTime,status:savedState(),
         elapsed:S.lastElapsed||knownUntil()-S.testStartTime,
         palette:S.currentPalette,lineThickness:S.lineThickness,metric:S.selectedMetric,
         knownSamplers:S.knownSamplers,samplerVisibility:{...S.samplerVisibility},

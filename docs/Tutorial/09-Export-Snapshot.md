@@ -14,7 +14,7 @@ The **"Export Snapshot"** button in the footer downloads a self-contained HTML f
 - Current dark mode setting preserved
 - Filter state (palette, line thickness, metric selection)
 - All cumulative data at the time of export
-- The state of the run, under the test's name: "Status when saved: Running", Stopping, Ended or Connection lost. Only the numbers and the SLA badge of an Ended run are final
+- The state of the run, under the test's name: "Status when saved: Running", Stopping, Ended or Connection lost. Only the numbers and the SLA badge of an Ended run are final. From a page whose updates are paused it adds since when: "Status when saved: Ended, updates paused since 10:11:12, not the final numbers". The numbers are then those on the screen, so the finished test can have more samples and another SLA badge. A page paused only after the end holds every number and says "Ended"
 
 ### What's Not Included
 
@@ -116,4 +116,5 @@ Available on all Timeline charts and the Summary response time chart, in the liv
 - Export the snapshot **after** the test has ended (the status reads Ended), with updates not paused, and before you close or reload the tab: it then holds every request the dashboard received. After Shutdown the status can read Connection lost instead of Ended, as JMeter is gone; the open tab still exports. A snapshot saved while the test runs leaves out the last requests, often the slowest ones, so it can say SLA PASS where the finished test says SLA FAIL.
 - The snapshot HTML works on any machine with a modern browser — no JMeter or server required.
 - Use Copy Summary for quick status updates in team communication channels.
+- A CSV file says nothing about the state of the run: export it after the end, with updates not paused.
 - CSV exports include hidden data, so you can hide columns in the UI for presentation while still exporting complete data.

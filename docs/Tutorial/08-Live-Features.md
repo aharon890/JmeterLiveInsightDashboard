@@ -127,6 +127,7 @@ When paused:
 - Button text changes to "Resume Updates"
 - Button displays an amber pulsing animation
 - The server continues sending events; they are buffered client-side
+- Export Snapshot and Copy Summary take the numbers on the screen, those of the pause, and say so: "Status when saved: Ended, updates paused since 10:11:12, not the final numbers". Press Resume Updates first for the numbers up to now
 
 ## Idle Timeout
 

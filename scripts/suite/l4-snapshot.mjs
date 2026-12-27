@@ -115,7 +115,7 @@ const id = (n) => `LID-L4-${String(n).padStart(3, '0')}`;
 export const L4_DEF = {
   [id(1)]: 'the file is named live-dashboard-snapshot_<UTC time of the export>.html (docs/Tutorial/09-Export-Snapshot.md)',
   [id(2)]: "the file's title and heading are the page's test name",
-  [id(3)]: "the subtitle: the export's date and time in the browser's language and zone, the state of the run as the page's header names it, the page's Duration and Total Samples",
+  [id(3)]: "the subtitle: the export's date and time in the browser's language and zone, the state of the run as the page's header names it (from a paused page also since when it was paused), the page's Duration and Total Samples",
   [id(4)]: "the eight cards: each label, value and error mark = the page's",
   [id(5)]: "the SLA and Apdex badges: text and colour = the page's",
   [id(6)]: "the Apdex badge's tooltip (its thresholds) = the page's",
@@ -529,9 +529,9 @@ async function runSet(env, ds, dir) {
     // Mid-run: Pause Updates holds the page still; read, export, read again, then resume.
     await page.waitForFunction(() => S.timestamps.length > 0, null, { timeout: 60000 });
     const t0 = Date.now(); while (Date.now() - t0 < ds.midAt) await sleep(500);
-    await click(page, '#btnPause');
+    const beforePause = Date.now(); await click(page, '#btnPause'); const pausedBetween = [beforePause, Date.now()];
     await page.waitForTimeout(300);
-    const mv = { name: 'mid-run-paused', metric: 'p95', tab: 'summary' };
+    const mv = { name: 'mid-run-paused', metric: 'p95', tab: 'summary', pausedBetween };
     const mid = await exportView(page, mv, dir, ds, pageErrors);
     mid.view.pageFinal = await page.evaluate(readStaticIn);
     fs.writeFileSync(path.join(dir, `view-${mv.name}.json`), JSON.stringify(mid.view)); run.views.push(mv.name);
@@ -712,7 +712,11 @@ function judgeView(view, ctxBase) {
   chk(2, W("the file's title and heading"), `${ps.h1} — Dashboard Snapshot | ${ps.h1}`, `${ss.title} | ${ss.h1}`, ss.title === `${ps.h1} — Dashboard Snapshot` && ss.h1 === ps.h1, { evidence: ev });
   // 3 the subtitle
   const sm = /^Snapshot: (.*) \| Status when saved: ([^|]+) \| Duration: (\S+) \| Samples: (\S+)$/.exec(ss.sub || '');
-  const state = (ps.state.status || '').split(',')[0]; // the header adds the time to "Connection lost"
+  const header = (ps.state.status || '').split(',')[0]; // the header adds the time to "Connection lost"
+  // A paused page's file says since when: the time of the click, which lies between the moments before and after it.
+  const states = v.pausedBetween ? [] : [header];
+  if (v.pausedBetween) for (let t = v.pausedBetween[0]; t < v.pausedBetween[1] + 1000; t += 1000) states.push(`${header}, updates paused since ${localDateTime(Math.min(t, v.pausedBetween[1]), ctxBase.zone).slice(11)}, not the final numbers`);
+  const state = sm && states.includes(sm[2]) ? sm[2] : states[0];
   const card = (r, label) => { const c = r.cards.find((x) => x.label === label); return c ? c.value : null; };
   chk(3, W('the subtitle'), `Snapshot: <${s.localeTexts[0]}, as the browser writes the export's moment> | Status when saved: ${state} | Duration: ${card(ps, 'Duration')} | Samples: ${card(ps, 'Total Samples')}`, ss.sub,
     !!sm && s.localeTexts.includes(sm[1]) && sm[2] === state && sm[3] === card(ps, 'Duration') && sm[4] === card(ps, 'Total Samples'), { evidence: ev });

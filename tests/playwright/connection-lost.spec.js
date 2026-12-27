@@ -393,15 +393,27 @@ test.describe('The connection to JMeter is lost', () => {
 });
 
 // docs/Tutorial/09-Export-Snapshot.md: the exported file and the copied summary always say what state the run
-// was in, so whoever gets them knows whether "SLA PASS" is final.
+// was in, and since when updates were paused, so whoever gets them knows whether "SLA PASS" is final.
 test.describe('Status when saved', () => {
   test.afterEach(async ({ page }) => { await post(page, '/test/freeze', { on: false }); });
 
+  const PAUSED = ', updates paused since 13:44:54, not the final numbers';
+  /** Pause Updates at 13:44:54; ten seconds later the page still shows the numbers of then. */
+  const pause = async (page) => { await page.click('#btnPause'); await page.clock.runFor(10_000); };
+  /** The end of the run, and after it, as the server sends them, the last numbers. */
+  const endOfRun = async (page) => {
+    await hear(page, 'event', { type: 'event', event: 'testEnded', data: { endTime: AT + 9_000 } });
+    await hear(page, 'bucket', { timestamp: AT + 8_000, testRunning: false, overall: { samples: 1 }, samplers: {}, cumulative: { ...run().cumulativeStats, totalSamples: 4000 } });
+    await expect(status(page)).toHaveText('Ended');
+  };
   const STATES = [
     ['Running', run(), async () => {}],
     ['Stopping', run(), async (page) => { page.on('dialog', (d) => d.accept()); await stopTest(page).click(); await expect(status(page)).toHaveText('Stopping'); }],
     ['Ended', run({ running: false }), async () => {}],
     ['Connection lost', run(), async (page) => { await kill(page); await expect(badge(page)).toHaveText('DISCONNECTED'); }],
+    [`Running${PAUSED}`, run(), pause],
+    [`Ended${PAUSED}`, run(), async (page) => { await pause(page); await endOfRun(page); }],
+    [`Connection lost${PAUSED}`, run(), async (page) => { await pause(page); await kill(page); await expect(badge(page)).toHaveText('DISCONNECTED'); }],
   ];
   /** The clipboard's text and its table's rows. */
   const copied = (page) => page.evaluate(async () => {
@@ -439,4 +451,38 @@ test.describe('Status when saved', () => {
       fs.unlinkSync(file);
     });
   }
+
+  /** What Copy Summary writes beside "Status when saved", and beside "Total Samples". */
+  const summary = async (page) => {
+    await page.click('button:has-text("Copy Summary")');
+    await expect(page.locator('button:has-text("Copied!")')).toBeVisible();
+    await page.clock.runFor(2_000); // until the button reads "Copy Summary" again
+    return (await copied(page)).rows.slice(0, 2).map((r) => r[1]);
+  };
+  test('Resume Updates brings the last numbers, and the state alone', async ({ page, context }) => {
+    await allowClipboard(context);
+    await openRun(page);
+    await pause(page);
+    await endOfRun(page);
+    expect(await summary(page)).toEqual([`Ended${PAUSED}`, '3,276']);
+    await page.click('#btnPause');
+    expect(await summary(page)).toEqual(['Ended', '4,000']);
+    await page.click('#btnPause');
+    expect(await summary(page), 'paused again, after the end: nothing is held back').toEqual(['Ended', '4,000']);
+  });
+
+  test('a connection cut and back during the pause: paused since the numbers it brought', async ({ page, context }) => {
+    await allowClipboard(context);
+    await openRun(page);
+    await pause(page);
+    await kill(page);
+    await expect(badge(page)).toHaveText('DISCONNECTED');
+    await page.unroute('**/api/events');
+    const back = run();
+    await post(page, '/test/next-connect-catchup', { ...back, cumulativeStats: { ...back.cumulativeStats, totalSamples: 3500 } });
+    await post(page, '/test/freeze', { on: false });
+    await page.clock.runFor(3_000);
+    await expectRunning(page);
+    expect(await summary(page)).toEqual(['Running, updates paused since 13:45:07, not the final numbers', '3,500']);
+  });
 });

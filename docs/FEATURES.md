@@ -463,6 +463,7 @@ Pauses chart and table updates. When paused:
 - Lifecycle changes are not deferred: test end still updates the status header,
   and a reconnect's catch-up repaints from the server's full history (which
   already contains everything the buffer held)
+- Export Snapshot and Copy Summary take the numbers on the screen, those of the pause, and say so
 
 ---
 
@@ -476,7 +477,7 @@ Downloads a self-contained HTML file with all current dashboard data embedded as
 - Works offline with no server and no network connection: the charting library is embedded, not linked. There is one exception, see [Tutorial 09](Tutorial/09-Export-Snapshot.md#file-details)
 - Filename includes the time of the export, in UTC: `live-dashboard-snapshot_2026-03-31T12-30-50.html`
 - Preserves the current dark mode setting
-- Says under the test's name what state the run was in: "Status when saved: Running", Stopping, Ended or Connection lost. Only the numbers of an Ended run are final
+- Says under the test's name what state the run was in: "Status when saved: Running", Stopping, Ended or Connection lost. Only the numbers of an Ended run are final. While updates are paused it adds since when, as in "Ended, updates paused since 10:11:12, not the final numbers"; a page paused after the end holds nothing back and says only "Ended"
 
 ### CSV Export
 Two CSV export buttons:
