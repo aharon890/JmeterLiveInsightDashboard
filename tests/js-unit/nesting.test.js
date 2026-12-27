@@ -12,8 +12,8 @@ const run = require('./data/nested-transactions-run.json');
 
 const nesting = import('../../scripts/suite/nesting.mjs');
 
-/** Rows from [thread, label, message]; a label in `top` is a top-level row. */
-const rowsOf = (list, top) => list.map(([thread, label, message]) => ({ thread, label, message: message || '', top: top.includes(label) }));
+/** Rows from [thread, label, message, bytes]; a label in `top` is a top-level row. */
+const rowsOf = (list, top) => list.map(([thread, label, message, bytes]) => ({ thread, label, message: message || '', bytes, top: top.includes(label) }));
 const holds = (n) => `Number of samples in transaction : ${n}, number of failing samples : 0`;
 
 test("a real run: every sub-result's parent is the one JMeter's results tree shows", async () => {
@@ -53,9 +53,39 @@ test("a step whose own name ends in a number is no sub-result of a step or a tra
   assert.deepStrictEqual(parentsOf(rows), [null, 'T', 'T', 'T']);
   rows = rowsOf([['a', 'Order', holds(2)], ['a', 'Pay', holds(3)], ['a', 'Order-0'], ['a', 'Pay-0'], ['a', 'Card'], ['a', 'Bye']], ['Order']);
   assert.deepStrictEqual(parentsOf(rows), [null, 'Order', 'Pay', 'Pay', 'Pay', 'Order']);
+  // A step named as a hop of a redirected part of the request before it would be, but JMeter gives that hop no thread.
+  rows = rowsOf([['a', 'V', holds(2), 4], ['a', 'W', holds(2), 4], ['a', 'Load', 'OK', 4], ['a', 'Load-0', 'OK', 0], ['a', 'Load-1', 'OK', 0], ['a', 'Load-0', 'OK', 0], ['a', 'X', 'OK', 0]], ['V']);
+  assert.deepStrictEqual(parentsOf(rows), [null, 'V', 'W', 'Load', 'Load', 'W', 'V']);
   // The same name with sub-results of its own: 0 and 1 are JMeter's, 5 is the tester's.
   rows = rowsOf([['a', 'T', holds(3)], ['a', 'Inner', holds(2)], ['a', 'Page'], ['a', 'Page-0'], ['a', 'Page-1'], ['a', 'Page-1-0'], ['a', 'Page-5'], ['a', 'Step'], ['a', 'next']], ['T', 'next']);
   assert.deepStrictEqual(parentsOf(rows), [null, 'T', 'Inner', 'Page', 'Page', 'Page-1', 'Inner', 'T', null]);
+});
+
+test('a page with a picture that is itself redirected and another picture after it, alone and in a transaction', async () => {
+  const { parentsOf, parentsByLabel } = await nesting;
+  // One thread's first pass of a real run, JMeter 5.6.3, with the parents of its XML results file. The picture's own hops
+  // have the page's name and numbers from 0 again, and JMeter gives the first of them no thread.
+  const page = (name) => [['Users 1-1', name, 'OK', 754], ['Users 1-1', `${name}-0`, 'OK', 233], ['Users 1-1', `${name}-1`, 'OK', 352],
+    ['', `${name}-0`, 'Found', 183], ['Users 1-1', `${name}-1`, 'OK', 169], ['Users 1-1', `${name}-2`, 'OK', 169]];
+  const parts = (name) => [name, name, `${name}-1`, `${name}-1`, name];
+  const rows = rowsOf([...page('Shop page'), ['Users 1-1', 'Buy', holds(3), 754], ['Users 1-1', 'Choose', 'OK', 0], ...page('Cart page'), ['Users 1-1', 'Pay', 'OK', 0]], ['Shop page', 'Buy']);
+  const got = parentsOf(rows);
+  assert.deepStrictEqual(got, [null, ...parts('Shop page'), null, 'Buy', 'Buy', ...parts('Cart page'), 'Buy']);
+  got.forEach((p, i) => { rows[i].nestParent = p; });
+  assert.deepStrictEqual([...parentsByLabel(rows).get('Cart page-2')], ['Cart page']);
+});
+
+test('a request whose sub-results have all its bytes takes no more of them', async () => {
+  const { parentsOf } = await nesting;
+  // The picture is redirected twice, and before the hop without a thread stands another thread's row for the same page.
+  let rows = rowsOf([['a', 'Page', 'OK', 60], ['a', 'Page-0', 'OK', 10], ['a', 'Page-1', 'OK', 30], ['b', 'Page', 'OK', 5], ['', 'Page-0', 'Found', 10], ['a', 'Page-1', 'Found', 10],
+    ['b', 'Page-0', 'OK', 5], ['a', 'Page-2', 'OK', 10], ['a', 'Page-2', 'OK', 20]], ['Page']);
+  assert.deepStrictEqual(parentsOf(rows), [null, 'Page', 'Page', null, 'Page-1', 'Page-1', 'Page', 'Page-1', 'Page']);
+  // A followed redirect, then a step the tester named as its next hop would be; and a sub-result without bytes.
+  rows = rowsOf([['a', 'T', holds(3), 60], ['a', 'Load', 'OK', 30], ['a', 'Load-0', 'Found', 10], ['a', 'Load-1', 'OK', 20], ['a', 'Load-2', 'OK', 30], ['a', 'End', 'OK', 0]], ['T']);
+  assert.deepStrictEqual(parentsOf(rows), [null, 'T', 'Load', 'Load', 'T', 'T']);
+  rows = rowsOf([['a', 'T', holds(2), 30], ['a', 'Page', 'OK', 30], ['a', 'Page-0', 'OK', 30], ['a', 'Page-1', 'from the cache', 0], ['a', 'End', 'OK', 0]], ['T']);
+  assert.deepStrictEqual(parentsOf(rows), [null, 'T', 'Page', 'Page', 'T']);
 });
 
 test("a row the file does not place goes to its group's top-level row, or to none", async () => {
