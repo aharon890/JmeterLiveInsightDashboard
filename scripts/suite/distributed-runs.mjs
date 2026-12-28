@@ -43,6 +43,7 @@
 //   late-zero         lateSamples read as 0 (the late-samples relation must fail where samples moved)
 //   threads-one       maxThreads read as one engine's (the thread sum must fail)
 //   log-one-engine    the controller's log read without engine b's "joined" line (the log check must fail)
+//   closed-early      the controller's log read without its last lines, as when JMeter closes 5 s after the test (the idle check must fail)
 //   known-gone        every known difference judged as gone: each must fail
 //
 // Ports: engines and the controller in 47201-47299 (DR_BASE_PORT, 15 a mode), the dashboard from 46201
@@ -84,7 +85,7 @@ const outDir = path.resolve(opt('--out', judgeDir || path.join(PROJECT, 'test-re
 const srcDir = judgeDir ? path.resolve(judgeDir) : outDir;   // the run folders: those of --judge, else the ones made now
 const modes = (opt('--modes', MODES.join(','))).split(',').map((x) => x.trim()).filter(Boolean);
 const plants = opt('--plant', null) ? opt('--plant').split(',').map((x) => x.trim()).filter(Boolean) : [];
-const PLANTS = ['lose-engine-row', 'double-slot', 'move-earlier', 'late-zero', 'threads-one', 'log-one-engine', 'known-gone'];
+const PLANTS = ['lose-engine-row', 'double-slot', 'move-earlier', 'late-zero', 'threads-one', 'log-one-engine', 'closed-early', 'known-gone'];
 const mission = opt('--mission', null);
 const version = opt('--version', null);
 const scope = opt('--scope', 'distributed runs, two engines and a controller') + (plants.length ? ` (planted: ${plants.join(', ')})` : '');
@@ -219,6 +220,7 @@ const DEF = {
   'LID-L2-056': 'every live slot holds the samples both engines ended in it (the true timeline)',
   'LID-L3-091': "the Timeline's grouped points (6 s, 10 s, 30 s, 1 min) on a distributed run are JMeter's for each clock period",
   'LID-L7-053': "the controller's log names the second engine joining and the first one finishing, and the run reads as running until the last engine has finished",
+  'LID-L7-055': 'the dashboard stays for review after a distributed run, and closes on the idle timeout, not with JMeter',
 };
 const ENGINES = "both engines' own samples (engine-a.csv, engine-b.csv: the plan's JSR223 Listener writes each sample on its engine, before it crosses RMI)";
 // The documented differences a mode shows. Each still fails; the exit code leaves it out; one that is gone fails.
@@ -317,6 +319,7 @@ function judgeMode(mode, dir) {
   if (plants.includes('late-zero')) { c.lateSamples = 0; planted['late-zero'] = true; }
   if (plants.includes('threads-one')) { c.maxThreads = Math.floor((c.maxThreads || 0) / 2); planted['threads-one'] = true; }
   if (plants.includes('log-one-engine')) { log = log.filter((l) => !/engine '.*' joined/.test(l)); planted['log-one-engine'] = true; }
+  if (plants.includes('closed-early')) { log = log.filter((l) => !/Idle timeout reached/.test(l)); planted['closed-early'] = true; }
   const all = [...eng.a, ...eng.b];
   const N = all.length; const E = all.filter((r) => !r.success).length;
   const labels = [...new Set(all.map((r) => r.label))].sort();
@@ -444,6 +447,14 @@ function judgeMode(mode, dir) {
     add(mode, { checkId: 'LID-L7-053', where: '/api/status every 500 ms and the final catch-up', expected: 'testRunning true after the first engine finished, false at the end', actual, status: st,
       oracle: "the engines' own last samples and the log's \"finished\" line", evidence: ev('status.ndjson') });
   }
+  // L7-055: the dashboard outlives the run. The probe leaves some 3 s after the end, so the timeout comes after JMeter's own 5 s
+  {
+    const at = (re) => log.map((l, i) => (re.test(l) ? i : -1)).filter((i) => i >= 0);
+    const ended = at(/Test ended\. Dashboard remains at /); const idle = at(/Idle timeout reached \(5s with no clients\)/);
+    add(mode, { checkId: 'LID-L7-055', where: "the controller's jmeter.log", expected: 'one "Test ended. Dashboard remains", then one "Idle timeout reached (5s with no clients)"',
+      actual: `${ended.length} "Test ended", ${idle.length} "Idle timeout reached"`, status: ended.length === 1 && idle.length === 1 && idle[0] > ended[0] ? 'pass' : 'fail',
+      oracle: 'docs/FEATURES.md "The dashboard outlives the test"', evidence: ev('jmeter.log') });
+  }
   return { engines, planted, N, displaced, late, slots: { want: pattern(slotWant), got: pattern(slotGot) }, statistical };
 }
 
@@ -521,7 +532,7 @@ async function main() {
   if (unusable) process.exit(2);
   if (plants.length) {
     const CAUGHT_BY = { 'lose-engine-row': ['LID-L1-034', 'LID-L1-035', 'LID-L2-053'], 'double-slot': ['LID-L2-053'], 'move-earlier': ['LID-L2-054'], 'late-zero': ['LID-L2-055'],
-      'threads-one': ['LID-L1-036'], 'log-one-engine': ['LID-L7-053'], 'known-gone': KNOWN.flatMap((k) => k.checks) };
+      'threads-one': ['LID-L1-036'], 'log-one-engine': ['LID-L7-053'], 'closed-early': ['LID-L7-055'], 'known-gone': KNOWN.flatMap((k) => k.checks) };
     const v = plants.map((p) => {
       const by = [...new Set(lines.filter((l) => l.status === 'fail' && !l.known && CAUGHT_BY[p].includes(l.checkId)).map((l) => l.checkId))];
       const ok = p === 'known-gone'

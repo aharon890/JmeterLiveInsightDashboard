@@ -144,6 +144,8 @@ Set to `0` to disable idle timeout (server stays alive indefinitely).
 
 The timeout resets whenever a browser connects. If the last browser tab closes and no new connection arrives within the timeout, the server shuts down and releases the port.
 
+A JMeter without a window (`-n`) waits for this before it exits, on a distributed run (`-R`) too: a script that starts the next step after JMeter needs a short timeout, for example `"-Jlive.dashboard.idle.timeout=5"`.
+
 ## Multi-Run Isolation
 
 Each test run gets its own server instance with fresh state:

@@ -953,6 +953,32 @@ class DashboardServerTest {
         conn2.disconnect();
     }
 
+    /** The dashboard of a distributed run is started by a daemon thread of RMI, and closed with JMeter 5 s after the test (F-298). */
+    @Test
+    void testTheServerKeepsJMeterOpenWhicheverThreadStartedIt() throws Exception {
+        int port = findFreePort();
+        Set<Thread> others = dispatchers();
+        FutureTask<DashboardServer> start = new FutureTask<>(() -> startServer(createAggregator(), port));
+        Thread rmi = new Thread(start, "a daemon, as RMI's");
+        rmi.setDaemon(true);
+        rmi.start();
+        server = start.get(10, TimeUnit.SECONDS);
+
+        Set<Thread> own = dispatchers();
+        own.removeAll(others);
+        assertEquals(1, own.size(), "the server's dispatcher: " + own);
+        assertFalse(own.iterator().next().isDaemon(), "a daemon dispatcher lets JMeter exit before the idle timeout");
+        assertEquals(200, openConnection(port, "/api/status").getResponseCode());
+    }
+
+    private static Set<Thread> dispatchers() {
+        Set<Thread> found = new HashSet<>();
+        for (Thread t : Thread.getAllStackTraces().keySet()) {
+            if ("HTTP-Dispatcher".equals(t.getName())) found.add(t);
+        }
+        return found;
+    }
+
     /**
      * When the configured port is taken the server auto-increments (up to
      * MAX_PORT_ATTEMPTS) rather than failing. Observed in a real run: two

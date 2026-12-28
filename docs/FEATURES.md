@@ -577,7 +577,8 @@ Three behaviours that surprise people because nothing on screen announces them.
 **The dashboard outlives the test.** After the run finishes the server keeps serving so you
 can still read the results, and stops only on the idle timeout above — by default ten
 minutes after the last browser disconnects. A JMeter process that will not exit for ten
-minutes after `... end of run` is doing this, not hanging. An open dashboard tab holds the
+minutes after `... end of run` is doing this, not hanging. A distributed run (`-R`) does the same, on the
+controller. An open dashboard tab holds the
 connection, so the countdown does not start until you close it; `"-Jlive.dashboard.idle.timeout=0"`
 keeps the server up until JMeter exits.
 

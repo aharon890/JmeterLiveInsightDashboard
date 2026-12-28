@@ -174,7 +174,7 @@ public class DashboardServer {
                 t.setDaemon(true);
                 return t;
             }));
-            httpServer.start();
+            startDispatcher();
 
             // Start periodic data broadcast to SSE clients
             scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -204,6 +204,20 @@ public class DashboardServer {
         }
 
         log.info("Dashboard HTTP server started on {}:{}", bind, port);
+    }
+
+    /**
+     * Starts the JDK's server from a thread that is no daemon. Its dispatcher takes that flag over from whoever
+     * starts it, and it is the one thread that keeps JMeter open for the review after the test: all of ours are
+     * daemons. JMeter calls the listener of a distributed run from a daemon thread of RMI, so there the
+     * dashboard was gone 5 seconds after the test, whatever its idle timeout (F-298).
+     */
+    private void startDispatcher() {
+        CompletableFuture.runAsync(httpServer::start, task -> {
+            Thread starter = new Thread(task, "LiveDashboard-Starter");
+            starter.setDaemon(false);
+            starter.start();
+        }).join();
     }
 
     /**
