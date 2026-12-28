@@ -227,8 +227,8 @@ public class LiveDashboardListener extends ResultCollector {
 
     static final String BROKEN_OFF = "Live Dashboard: JMeter broke this test off and did not tell the dashboard that it "
             + "ended. The usual causes are an Open Model schedule JMeter cannot read (a mistyped unit, a variable that was "
-            + "not filled) and a listener that failed; jmeter.log can name the second only. The dashboard shows what ran "
-            + "before it, and stops as after any other test.";
+            + "not filled) and a listener that failed. For the first, jmeter.log gives no reason. The dashboard shows what "
+            + "ran before it, and stops as after any other test.";
 
     /**
      * Notices a run that JMeter breaks off without telling its listeners (F-713). JMeter's engine then ends on an error
