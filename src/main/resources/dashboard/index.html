@@ -1808,7 +1808,7 @@ function loadLS(){try{var p=localStorage.getItem('ld_palette');if(p&&PALETTES[p]
    window made narrower too. 14 px: what the shortest number of the value axis takes, with its gap. */
 function slantedNames(chart,names){
     var slant=Math.cos(35*Math.PI/180),bar=(left,i)=>left+14+(i+.5)*(chart.getWidth()-left-34)/names.length;
-    var left=Math.max(10,Math.min(chart.getWidth()/5,...names.length?[Math.max(...names.map((n,i)=>10+Math.min(25,n.length)*5*slant+8-bar(10,i)))]:[]));
+    var left=Math.max(10,Math.min(chart.getWidth()/5,Math.max(...names.map((n,i)=>10+Math.min(25,n.length)*5*slant+8-bar(10,i)))));
     return{left:left,cut:(name,i)=>{
         var letters=[...name],most=letters.length>25?22:letters.length,label=chart.getModel().getComponent('xAxis',0).getModel('axisLabel');
         var text=k=>k<letters.length?letters.slice(0,k).join('')+'...':name;

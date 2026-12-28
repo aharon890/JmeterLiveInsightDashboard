@@ -78,4 +78,14 @@ for (const where of ['the page', 'a snapshot']) {
     });
 }
 
+test('F-282: with no error yet the plot of "Errors by Sampler" begins at the left edge, on the page and in a snapshot', async () => {
+    for (const width of [290, 600]) {
+        const live = openPage(runCatchup(), { width });
+        for (const page of [live, await openSnapshot(live, { width })]) {
+            await openTab(page, 'errors');
+            assert.strictEqual(page.chart('errorBarChart').getModel().getComponent('grid', 0).get('left'), 10, width + ' px, ' + (page === live ? 'the page' : 'a snapshot'));
+        }
+    }
+});
+
 // made with love for performance testing
