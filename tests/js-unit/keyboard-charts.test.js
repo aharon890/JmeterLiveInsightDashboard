@@ -118,6 +118,17 @@ for (const where of ['the page', 'a snapshot']) {
         assert.deepStrictEqual(asked, [1, 2, 2, 1, 2], 'the box was asked for these slices of the three');
     });
 
+    test('F-261: on ' + where + ' what is in the box is read out while it still fades in', async () => {
+        const page = await open('summary'), { el, press } = on(page, 'summaryRTChart'), box = page.document.createElement('div');
+        // As ECharts writes it. A browser's innerText is empty while a box is hidden, and one that was closed is hidden for the first moments
+        box.innerHTML = '<div><div>10:00:04</div><div><div><span style="background-color:#333"></span><span>GET /search</span><span>12 ms</span><div style="clear:both"></div></div></div></div>';
+        box.className = 'chart-tip';
+        box.innerText = '';
+        el.appendChild(box);
+        press('ArrowRight');
+        assert.strictEqual(page.document.getElementById('chartSays').textContent, '10:00:04, GET /search, 12 ms');
+    });
+
     test('F-261: on ' + where + ' the keys of a chart that was clicked, and those with Ctrl, stay the browser\'s', async () => {
         const page = await open('summary'), el = page.document.getElementById('summaryRTChart');
         el.dispatchEvent({ type: 'pointerdown' });

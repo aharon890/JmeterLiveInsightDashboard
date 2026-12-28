@@ -476,15 +476,15 @@ for (const where of ['the page', 'an exported snapshot']) {
     expect(await focusPixels(v, decoder, f), 'the focus on the chart is seen').toBeGreaterThanOrEqual(visibleEnough(f.rect));
     await expect(chart).toHaveAccessibleDescription(/^Left and right: the values\..*Escape: close\.$/);
     // Every value: the box opens, and what it says is said.
-    const read = [];
-    for (const key of ['ArrowRight', 'ArrowRight', 'End']) {
+    const read = [], readOut = async (key) => {
       await v.keyboard.press(key);
       await expect(box).toBeVisible();
       await expect(box).toContainText('POST /api/cart');
       const text = (await box.innerText()).split(/\s*\n\s*/).join(', ').trim();
-      await expect(says).toHaveText(text);
+      await expect(says, `what ${key} opens is read out`).toHaveText(text);
       read.push(text);
-    }
+    };
+    for (const key of ['ArrowRight', 'ArrowRight', 'End']) await readOut(key);
     expect(new Set(read).size, 'three moments: ' + read.join(' | ')).toBe(3);
     const before = (await box.textContent()) || '';
     for (let i = 0; i < 2; i++) await v.keyboard.press('+');
@@ -500,8 +500,12 @@ for (const where of ['the page', 'an exported snapshot']) {
     expect(await model('hidden')).toEqual([name]);
     await v.keyboard.press('Enter');
     expect(await model('hidden')).toEqual([]);
-    await v.keyboard.press('ArrowRight');
-    await expect(box).toBeVisible();
+    // A box that was closed fades in when it opens again, and is read out all the same: after the legend, and after Escape.
+    await readOut('ArrowRight');
+    await v.keyboard.press('Escape');
+    await expect(box).toBeHidden();
+    await v.waitForTimeout(200); // the fade out is over
+    await readOut('ArrowRight');
     await v.keyboard.press('Escape');
     await expect(box).toBeHidden();
     // Its Save PNG is a button of the card, before the chart.

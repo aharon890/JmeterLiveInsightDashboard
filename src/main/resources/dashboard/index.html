@@ -1143,8 +1143,9 @@ function pointAtValue(chart){
         var plot=chart.getModel().getComponent('grid',0).coordinateSystem.getRect();
         chart.dispatchAction({type:'showTip',x:chart.convertToPixel({xAxisIndex:0},el.at),y:plot.y+plot.height/2});
     }
-    var box=el.querySelector('.chart-tip');
-    return box?box.innerText.replace(/\s*\n\s*/g,', ').trim():'';
+    // Its texts one by one, not innerText: that leaves out what is hidden, and a box that was closed fades in
+    var box=el.querySelector('.chart-tip'),texts=n=>n.childNodes.length?[...n.childNodes].flatMap(texts):[n.textContent.replace(/\s+/g,' ').trim()];
+    return box?texts(box).filter(Boolean).join(', '):'';
 }
 function leaveChart(el){
     var chart=echarts.getInstanceByDom(el);if(underKeys===el)underKeys=null;
