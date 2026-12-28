@@ -310,6 +310,20 @@ async function unreachable(page) {
   }, BY_ARROWS);
 }
 
+test('a header that keeps the focus does not pull the page back when the window comes to the front again', async ({ page }) => {
+  await openDashboard(page);
+  await loadRun(page, manySamplersCatchup());
+  await page.click('.tab-btn[data-tab="samplers"]');
+  await settled(page);
+  await page.locator('#samplerTable thead th').nth(1).click();
+  await settled(page);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const at = await page.evaluate(() => window.scrollY);
+  expect(at, 'the page is long enough to scroll').toBeGreaterThan(1000);
+  await page.evaluate(() => document.querySelector('#samplerTable thead .cell-btn').dispatchEvent(new FocusEvent('focusin', { bubbles: true })));
+  expect(await page.evaluate(() => window.scrollY)).toBe(at);
+});
+
 /** Which candidate explains an unreachable mouse target. Filled from the first run. */
 const KNOWN_MOUSE_ONLY = [
   { candidate: 'C-0202', what: "the Timeline cards' drag grips (dragging is the only way to reorder)", match: (k) => /^span\.drag-grip in /.test(k) },
