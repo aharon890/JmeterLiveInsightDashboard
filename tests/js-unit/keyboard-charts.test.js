@@ -46,6 +46,20 @@ for (const where of ['the page', 'a snapshot']) {
         }
     });
 
+    test('F-261: on ' + where + ' a card\'s buttons say which chart they are for, and Exit Fullscreen too', async () => {
+        for (const [tab, ids] of [['summary', SUMMARY], ['timeline', TIMELINE]]) {
+            const page = await open(tab);
+            for (const id of ids) {
+                const [save, full] = page.document.getElementById(id).closest('.chart-section').querySelectorAll('.chart-header-btn'), name = (b) => b.getAttribute('aria-label');
+                assert.deepStrictEqual([name(save), name(full)], ['Save PNG: ' + HEADINGS[id], 'Fullscreen: ' + HEADINGS[id]]);
+                full.click();
+                assert.deepStrictEqual([full.textContent, name(full)], ['Exit Fullscreen', 'Exit Fullscreen: ' + HEADINGS[id]]);
+                full.click();
+                assert.strictEqual(name(full), 'Fullscreen: ' + HEADINGS[id]);
+            }
+        }
+    });
+
     test('F-261: on ' + where + ' Left, Right, Home and End go over every value of a line, a bar and a slice', async () => {
         for (const [tab, id] of [['summary', 'summaryRTChart'], ['timeline', 'connectLatencyChart'], ['errors', 'errorBarChart'], ['errors', 'errorPieChart']]) {
             const page = await open(tab), { chart, asked, press } = on(page, id);

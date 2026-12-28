@@ -87,7 +87,7 @@ Tab goes from control to control, in the dashboard and in an exported snapshot. 
 | **A chart, its zoom** | + and -: zoom in and out around that value. Shift with Left or Right: move the part shown. 0: the whole run |
 | **A chart, its legend** | Up and Down: the lines. Enter or Space: hide or show that line |
 
-A chart shows its keys when Tab reaches it. A screen reader reads the chart's name and its keys, then each value as the hover box shows it, the time a zoom shows, and whether a line is shown or hidden. After a click on a chart its keys are off, so that the arrow keys go on scrolling the page.
+A chart shows its keys when Tab reaches it. A screen reader reads the chart's name and its keys, then each value as the hover box shows it, the time a zoom shows, and whether a line is shown or hidden. Save PNG and Fullscreen are read with their chart's name. After a click on a chart its keys are off, so that the arrow keys go on scrolling the page.
 
 ## Narrow Windows
 
