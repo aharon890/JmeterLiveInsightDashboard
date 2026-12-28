@@ -27,6 +27,8 @@ Detailed per-sampler statistics table with sorting, filtering, column control, a
 
 **Cumulative statistics:** The table always shows full-test cumulative values, not windowed data. This ensures consistent reporting regardless of the selected time window.
 
+**While the test runs,** a row, or the Σ Total row, can now and then hold one request more in one number than in another, for example in Throughput and KB/sec but not yet in # Samples: the request that ended while the row was being read. The next update is right again, and so are the final numbers. The live numbers of JMeter's own Aggregate Report can do the same.
+
 ### Sigma Total Row
 
 A synthetic aggregate row pinned at the top of the table with bold styling. Its values are not computed from the rows below. They are the server's statistics over all top-level samples, as JMeter's Aggregate Report computes its TOTAL row. Transaction children are not counted twice.
@@ -66,6 +68,7 @@ Each sampler row includes a colored square matching its chart series color, prov
 - Click the **same header again** to sort descending
 - Visual indicator (triangle) appears on the sorted column
 - Throughput sorts by the rate itself, not by the text: 46.3/min stands below 1.2/sec
+- With the keyboard: Tab to a header, Enter sorts by it
 
 ### Search / Filter
 
@@ -101,6 +104,7 @@ Click any sampler row to expand an inline detail panel with **3 mini-charts**.
 
 - **Click row** — detail panel appears below the row
 - **Click row again** — panel collapses
+- **Keyboard** — Tab to the rows (one stop for all of them), the arrow keys, Home and End to the sampler, Enter to open or close it
 
 ### Chart Slots
 
@@ -114,7 +118,7 @@ The detail panel has 3 chart slots:
 
 ### Behavior
 
-- Charts update in real-time alongside the main charts
+- Charts update in real-time alongside the main charts, and follow the filter bar (Metric, Granularity, Palette, a sampler's own color) at once, after the run and while zoomed too
 - Any number of samplers can be expanded at once
 - Charts are arranged in a 3-column grid below the sampler row
 - Mini-chart time labels count from the start of the test (30s, 2:15); after two hours they switch to the main charts' Clock/Elapsed format

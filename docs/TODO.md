@@ -19,21 +19,6 @@ every call (each catch-up, reconnect and theme toggle) and never removes the old
 a long-lived tab resizes its charts several times per window resize. Harmless until a tab
 has reconnected many times.
 
-### Open mini-charts ignore Palette, Metric and Granularity changes
-
-Found 2026-10-19 in 1.6.2, reproduced, not fixed. The filter controls redraw the main
-charts and the Samplers table (`debouncedRefresh`), not an expanded sampler's mini-charts,
-and switching tabs doesn't redraw them either:
-- Metric and Granularity: while the test runs they reach the mini-charts at the next
-  update; after it ends, never (`refreshDetailCharts` skips an ended run), until the row
-  is collapsed and re-expanded.
-- Palette and custom colours: applied only when a mini-chart is built, so an open one
-  keeps its old colour.
-
-FEATURES.md and the Timeline tutorial describe the intended behaviour. Candidate: redraw
-the expanded rows from `debouncedRefresh`, forced past the ended-run guard as
-`refreshAfterBucket` does, and set the series colour on each redraw.
-
 ### The Clock/Elapsed toggle doesn't redraw the Errors table
 
 Found 2026-10-19 in 1.6.2, reproduced, not fixed. `toggleTimeDisplay` redraws the charts
@@ -49,14 +34,6 @@ live page, which leaves it out. The snapshot's Response Time chart follows the s
 Candidate: give the snapshot's Throughput builder the same `samplerVisibility` check its
 Response Time builder has.
 
-### Dragging inside a Timeline chart moves the card instead of panning
-
-Found 2026-10-19 in 1.6.2, reproduced in Chromium and Firefox, not fixed. The whole
-Timeline card is `draggable` so cards can be reordered, and the browser starts that drag
-as soon as the mouse moves inside the chart, so a zoomed chart never pans. The same drag
-pans the Summary chart, whose card is not draggable. The Timeline tutorial describes
-drag-to-pan. Candidate: let only the drag grip (left of the title) start the reorder.
-
 ### Distributed runs: the timeline is distorted under JMeter's default sample sender
 - Totals, percentiles, errors and thread counts are correct across engines
   (Docker D9–D11). The *per-interval* charts are not, by default: remote engines
@@ -69,6 +46,9 @@ drag-to-pan. Candidate: let only the drag grip (left of the title) start the reo
   re-measured on a distributed run.
 - `-Jmode=StrippedAsynch` on the controller sends samples as they happen and
   gives a true timeline (`4 18 34 45 40 44 50 41 …`), same totals.
+- Under `-Jmode=DiskStore` an engine sends nothing until its test ends. The dashboard shows
+  no samples and no threads until then; the totals and Max Threads are right once the
+  samples are in.
 - Under `-Jmode=Statistical` an engine sends one summary for up to 100 samples of a
   sampler. Samples, errors, error rate, average and throughput are right, as in JMeter's
   Aggregate Report. The rest is only as good as the summary, in JMeter too: min, max,
@@ -136,7 +116,10 @@ One pair of 4,200 s runs at the same time, the live window at its default of 1 h
 
 ### Not measured yet
 - Runs longer than 3 h (12, 24 h). Memory is bounded by design (fixed 1 h live
-  window, 1-minute whole-run tier); 3 h runs at 30 and 100 samplers met every
+  window, 1-minute whole-run tier), with one exception on a distributed run: for Max
+  Threads each engine keeps an entry for every second in which a sample of its ended,
+  until the test ends (worked out, not measured: about 300 KB an hour an engine, so
+  about 70 MB for 10 engines in 24 h). 3 h runs at 30 and 100 samplers met every
   criterion (2026-10-03, 1.4.0), but nothing longer has completed.
 - Update size at 1,000 samplers is ~10.5% of the old size at p50 (84 KB on the
   wire), just above the 10% target; max 130 KB (1.4.0).
@@ -156,6 +139,18 @@ One pair of 4,200 s runs at the same time, the live window at its default of 1 h
 - No setting: nobody would know to change it. The 0.1% shows in one place: a P95
   above 10 s that is over an SLA limit, or over 80% of it, by no more than that
   gets the verdict below it. The docs say so (FEATURES, "SLA Evaluation").
+
+### A live row can hold one sample more in one number than in another — not fixed, by decision
+- Every sample is counted without a lock, so that the threads of the test never wait for one another and the
+  measured times stay true. A row is read the same way: its count first, then the percentiles, then the sums
+  behind Throughput, KB/sec and the mean latency. A request that ends in between is in the later numbers only.
+- Measured on 2026-12-27 (8 users, an update every second): 4 of 1,460 rows in 2 of 5 runs of 30 s, and the
+  Σ Total row in 2 of 5. It was always one sample, 0.15 to 1.15 % too much, for one update, and the last
+  update was right in 5 of 5. JMeter's own class behind the Aggregate Report does the same when it is read
+  during a run.
+- Reading the sums before the percentiles would only make it rarer, and a lock would be waited for by every
+  request of every user. The LID suite allows a row's mean latency and connect time that one sample
+  (LID-L2-051 and LID-L2-052).
 
 ### Stop and Shutdown do not work on distributed runs — not fixed, by decision
 - Verified with a real two-engine run (Docker): `/api/stop` returns
@@ -279,7 +274,6 @@ needs a check of the actual effect instead.
   shows in error table" looks for a 500 the opening data already has.
 - `samplers`: "search filters rows" checks text that is there before searching. The
   snapshot's sort test only counts rows.
-- `timeline`: "charts have PNG export toolbox" only checks the chart is visible.
 - `sla` / `samplers`: the per-row SLA badge tests run on data with no SLA results, so
   every row says OK (the "fixture has WARN" comment is wrong).
 - `filters`: "sampler filter pills rendered" expects 3 or more where there are 4.

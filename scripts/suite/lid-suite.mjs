@@ -28,8 +28,8 @@
 // jmeter-aggregate.json made with another pattern, or with none, is refused: the two would not mean the same steps.
 //
 // L1, final numbers: the final update (testRunning false) and the catch-up a tab opened after the
-// run gets, TOTAL and every sampler row, against JMeter's calculator: TOTAL against its live view,
-// rows against its file view, exactly as the Docker gate's D13 holds them. What JMeter's calculator
+// run gets, TOTAL and every sampler row, against JMeter's calculator (its plan view, where a transaction
+// ends after its pauses), exactly as the Docker gate's D13 holds them. What JMeter's calculator
 // does not give is held to the JTL itself: the byte totals to the top-level rows' bytes and
 // sentBytes (a parent holds its sub-results' bytes), every row's connect time and latency to the
 // means of its rows' Connect and Latency, and the final catch-up's hierarchy to the row that holds
@@ -51,7 +51,8 @@
 //     held exactly;
 //   - each update's byte totals, and each row's mean connect time and latency, within what the
 //     update's own sample count allows: the closed slots' samples and that many more of those that
-//     may have arrived, the smallest and the largest (countBounds);
+//     may have arrived, the smallest and the largest (countBounds). A row's two means may hold one sample more than its
+//     count, the one that ended while LID read the row (rowBounds);
 //   - the late-samples counter, reported.
 // The percent points are the Aggregate Report's (its 90/95/99 are float-widened: 0.9f, ...); the
 // suite checks its own arithmetic against JMeter's calculator over the whole run first.
@@ -71,8 +72,9 @@
 // "<engine>-<thread group> <n>-<m>", and a row's allThreads counts that engine's threads only. LID sums each engine's
 // latest count, and drops an engine's once it has finished (CLAUDE.md "Thread counts are per engine too";
 // LiveAggregator's threadsByEngine, engineFinished). So with --engines the thread oracle (L2's mean threads of a
-// slot, L3's Max Threads and header) sums, at each row in the results file's order, every engine's latest count,
-// an engine's left out after its last row. scripts/suite/distributed-runs.mjs passes it.
+// slot) sums, at each row in the results file's order, every engine's latest count, an engine's left out after its
+// last row. Max Threads (L3's card and header) is the highest such sum with the rows in the order they ended, since
+// an engine's rows can all come at its end (EngineThreads). scripts/suite/distributed-runs.mjs passes it.
 //
 // --aggregate names another file of the run folder to read JMeter's numbers from, in place of jmeter-aggregate.json
 // (distributed-runs.mjs: the rates of a Statistical run).
@@ -104,6 +106,7 @@ import { L3_DEF, knownOf, runL3, PAGE_FAULTS, GATE_FAULTS, faultCaughtBy } from 
 import { L5_DEF, runL5 } from './l5-verdicts.mjs';
 import { L6_DEF, runL6 } from './l6-errors.mjs';
 import { placesOf, parentsByLabel } from './nesting.mjs';
+import { countBounds, rowBounds } from './count-bounds.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -189,8 +192,8 @@ DEF['LID-L2-047'] = 'the late-samples counter is reported';
 DEF['LID-L2-048'] = "the suite's own arithmetic equals JMeter's calculator over the whole run";
 DEF['LID-L2-049'] = "an update's TOTAL totalBytes lies within what its own totalSamples allows";
 DEF['LID-L2-050'] = "an update's TOTAL totalSentBytes lies within what its own totalSamples allows";
-DEF['LID-L2-051'] = "an update's sampler avgConnectTime lies within what its own samples allow";
-DEF['LID-L2-052'] = "an update's sampler avgLatency lies within what its own samples allow";
+DEF['LID-L2-051'] = "an update's sampler avgConnectTime lies within what its own samples, and one that ended while the row was read, allow";
+DEF['LID-L2-052'] = "an update's sampler avgLatency lies within what its own samples, and one that ended while the row was read, allow";
 Object.assign(DEF, L3_DEF, L5_DEF, L6_DEF);
 
 const ORACLE = {
@@ -365,20 +368,26 @@ placesOf(rows).forEach(({ holder, top }, i) => {
   if (parent) row.thread = parent.thread;   // the first hop of a redirect inside a page has none of its own
 });
 if (runDir && !rows.length) unusable('results.jtl holds no samples');
-// A distributed run: each row's thread count becomes the sum of every engine's latest, in the file's order (--engines).
+// A distributed run: each row's thread count becomes the sum of every engine's latest, in the file's order, and
+// threadsAtEnd the same in the order the rows ended (--engines).
 if (engines) {
   const engineOf = (r) => engines.find((e) => r.thread.startsWith(e + '-')) ?? null;
-  const last = new Map();
-  rows.forEach((r, i) => { r.engine = engineOf(r); if (r.engine) last.set(r.engine, i); });
+  rows.forEach((r) => { r.engine = engineOf(r); });
   const strays = rows.filter((r) => !r.engine).length;
   if (strays) unusable(`--engines: ${strays} rows of results.jtl name none of the engines ${engines.join(', ')} in their thread names`);
-  const latest = new Map();
-  rows.forEach((r, i) => {
-    if (r.threads > 0) latest.set(r.engine, r.threads);
-    r.ownThreads = r.threads;
-    r.threads = [...latest.values()].reduce((n, t) => n + t, 0);
-    if (last.get(r.engine) === i) latest.delete(r.engine);
-  });
+  const summed = (inOrder) => {
+    const last = new Map(inOrder.map((r) => [r.engine, r]));
+    const latest = new Map();
+    return inOrder.map((r) => {
+      if (r.threads > 0) latest.set(r.engine, r.threads);
+      const sum = [...latest.values()].reduce((n, t) => n + t, 0);
+      if (last.get(r.engine) === r) latest.delete(r.engine);
+      return sum;
+    });
+  };
+  const byEnd = [...rows].sort((a, b) => a.end - b.end);
+  summed(byEnd).forEach((sum, i) => { byEnd[i].threadsAtEnd = sum; });
+  summed(rows).forEach((sum, i) => { rows[i].ownThreads = rows[i].threads; rows[i].threads = sum; });
 }
 const top = rows.filter((r) => r.top);
 const orphans = rows.filter((r) => r.orphan).length;
@@ -466,18 +475,6 @@ function momentOf(e) {
   return { kClosed, now };
 }
 const isLive = (e) => e.testRunning !== false && e.cumulative && e.ts != null && isNum(e.cumulative.elapsedTime) && e.cumulative.totalSamples > 0;
-// An update that says it holds n samples holds every sample of A (their slot had closed) and n - |A| more of those in
-// B but not in A (ended by the moment it was built). So a sum over its samples lies between the sum over A plus the
-// n - |A| smallest of the rest and the sum over A plus the n - |A| largest: much tighter than [sum A, sum B] when
-// samples are in flight, and exact when n says which. null when n lies outside the two bounds (LID-L2-034, -040 say so).
-function countBounds(A, B, n, key) {
-  const inA = new Set(A.map((r) => r.i));
-  const rest = B.filter((r) => !inA.has(r.i)).map((r) => r[key]).sort((x, y) => x - y);
-  const k = n - A.length;
-  if (!Number.isInteger(n) || k < 0 || k > rest.length) return null;
-  const base = A.reduce((t, r) => t + r[key], 0);
-  return { lo: base + rest.slice(0, k).reduce((t, v) => t + v, 0), hi: base + rest.slice(rest.length - k).reduce((t, v) => t + v, 0), k, free: rest.length };
-}
 const sumOf = (rs, key) => rs.reduce((t, r) => t + r[key], 0);
 const byLabel = new Map();
 for (const r of rows) { if (!byLabel.has(r.label)) byLabel.set(r.label, []); byLabel.get(r.label).push(r); }
@@ -521,7 +518,7 @@ if (recordingFaultArg) {
       const A = pool.filter((r) => Math.floor(r.at / interval) <= kClosed); const B = pool.filter((r) => r.at <= now);
       const n = rowLabel ? e.samplerStats?.[rowLabel]?.samples : e.cumulative.totalSamples;
       if (!(n > 0)) continue;
-      const bd = countBounds(A, B, n, key);
+      const bd = (rowLabel ? rowBounds : countBounds)(A, B, n, key);
       if (!bd) continue;
       const cand = { e, bd, n, roomy: bd.k > 0 && bd.k < bd.free };
       if (!best || (cand.roomy && !best.roomy)) best = cand;
@@ -580,8 +577,8 @@ if (recordingFaultArg) {
 }
 
 // --- L2-048: the suite's own arithmetic against JMeter's calculator --------------------------
-if (agg?.live?.total) {
-  const mine = stats(top, 1, false); const t = agg.live.total;
+if (agg?.plan?.total) {
+  const mine = stats(top, 1, false); const t = agg.plan.total;
   const pairs = [['samples', 'samples'], ['errors', 'errors'], ['minResponseTime', 'min'], ['maxResponseTime', 'max'],
     ['p50', 'median'], ['p90', 'p90'], ['p95', 'p95'], ['p99', 'p99'], ['avgResponseTime', 'mean']];
   const off = pairs.filter(([m, j]) => !same(mine[m], t[j], m !== 'avgResponseTime', m)).map(([m, j]) => `${m} ${mine[m]} against ${t[j]}`);
@@ -600,23 +597,23 @@ add({ checkId: 'LID-L1-028', where: 'the live stream', expected: 'an update with
 const l1Sources = [];
 if (finalUpdate?.cumulative && finalUpdate.samplerStats) l1Sources.push(['final update', finalUpdate.cumulative, finalUpdate.samplerStats]);
 if (lateCatchup?.cumulative && lateCatchup.samplerStats) l1Sources.push(['catch-up after the end', lateCatchup.cumulative, lateCatchup.samplerStats]);
-if (!agg?.live?.total || !agg?.file?.samplers) {
+if (!agg?.plan?.total || !agg?.plan?.samplers) {
   for (const [n] of TOTAL_FIELDS.entries()) add({ checkId: id('L1', 1 + n), where: 'final TOTAL', expected: "JMeter's calculator", actual: null, status: 'skip', oracle: ORACLE.L1, note: 'no jmeter-aggregate.json' });
 } else {
   for (const [src, cum, rowsGot] of l1Sources) {
     TOTAL_FIELDS.forEach(([f, j, exact], i) => {
-      const want = agg.live.total[j]; const got = cum[f];
+      const want = agg.plan.total[j]; const got = cum[f];
       add({ checkId: id('L1', 1 + i), where: `${src}: TOTAL ${f}`, expected: want, actual: got, status: same(got, want, exact, f) ? 'pass' : 'fail', oracle: ORACLE.L1, evidence: evSse });
     });
-    const names = [...new Set([...Object.keys(rowsGot), ...Object.keys(agg.file.samplers)])].sort();
-    const missing = names.filter((x) => !rowsGot[x]); const extra = names.filter((x) => !agg.file.samplers[x]);
-    add({ checkId: 'LID-L1-027', where: `${src}: sampler rows`, expected: `${Object.keys(agg.file.samplers).length} labels of the JTL`,
+    const names = [...new Set([...Object.keys(rowsGot), ...Object.keys(agg.plan.samplers)])].sort();
+    const missing = names.filter((x) => !rowsGot[x]); const extra = names.filter((x) => !agg.plan.samplers[x]);
+    add({ checkId: 'LID-L1-027', where: `${src}: sampler rows`, expected: `${Object.keys(agg.plan.samplers).length} labels of the JTL`,
       actual: missing.length || extra.length ? `missing: ${missing.join(', ') || 'none'}; extra: ${extra.join(', ') || 'none'}` : `the same ${Object.keys(rowsGot).length}`,
       status: missing.length || extra.length ? 'fail' : 'pass', oracle: ORACLE.L1, evidence: evSse });
     for (const name of names) {
-      if (!rowsGot[name] || !agg.file.samplers[name]) continue;
+      if (!rowsGot[name] || !agg.plan.samplers[name]) continue;
       ROW_FIELDS.forEach(([f, j, exact], i) => {
-        const want = agg.file.samplers[name][j]; const got = rowsGot[name][f];
+        const want = agg.plan.samplers[name][j]; const got = rowsGot[name][f];
         add({ checkId: id('L1', 14 + i), where: `${src}: row '${name}' ${f}`, expected: want, actual: got, status: same(got, want, exact, f) ? 'pass' : 'fail', oracle: ORACLE.L1, evidence: evSse });
       });
     }
@@ -782,10 +779,10 @@ for (const e of liveBuckets) {
       add({ checkId: id('L2', n), where: `${where}: '${label}' ${f}`, expected: `between ${lo} and ${br[k]}`, actual: s[f],
         status: isNum(s[f]) && s[f] >= lo && s[f] <= br[k] ? 'pass' : 'fail', oracle: ORACLE.bounds, evidence: evSse });
     }
-    // The row's mean connect time and latency over the samples it says it holds (countBounds), to the wire's 7 digits.
+    // The row's mean connect time and latency over the samples it says it holds (rowBounds), to the wire's 7 digits.
     for (const [cid, fld, key] of [['LID-L2-051', 'avgConnectTime', 'connect'], ['LID-L2-052', 'avgLatency', 'latency']]) {
       if (slack || !(s.samples > 0)) continue;
-      const bd = countBounds(Ar, Br, s.samples, key);
+      const bd = rowBounds(Ar, Br, s.samples, key);
       if (!bd) continue;   // the count lies outside its two bounds: LID-L2-040 fails
       countLines.rows++;
       const lo = bd.lo / s.samples; const hi = bd.hi / s.samples; const tol = (v) => Math.max(1e-6 * Math.abs(v), 1e-9);

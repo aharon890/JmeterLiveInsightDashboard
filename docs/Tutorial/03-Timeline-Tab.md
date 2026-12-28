@@ -36,9 +36,9 @@ Every chart has these controls:
 |---------|----------|----------|
 | **Drag handle** | Left of title | Drag to reorder charts; order saved to localStorage |
 | **Fullscreen** | Chart header | Expands chart to full viewport; header with Exit stays visible |
-| **PNG export** | Chart toolbox (top-right) | Downloads chart as PNG at 2x pixel ratio |
+| **Save PNG** | Chart header | Downloads that chart as PNG at 2x pixel ratio |
 
-![A chart card: drag grip and title at the left, Fullscreen at the right, the PNG download icon below it](../images/chart-card.png)
+![A chart card: drag grip and title at the left, Save PNG and Fullscreen at the right](../images/chart-card.png)
 
 ## Drag-and-Drop Reorder
 
@@ -52,16 +52,17 @@ All charts support these interactions via ECharts:
 
 | Interaction | How | Effect |
 |-------------|-----|--------|
-| **Hover tooltip** | Mouse over data point | Shows exact values with sampler name and color dots |
+| **Hover tooltip** | Mouse over data point | Shows exact values with sampler name and color dots; the other Timeline charts show theirs of the same moment |
 | **Zoom and pan** | Mouse wheel to zoom, drag inside the chart to pan | Changes the visible time range |
 | **Time range slider** | Drag handles at bottom | Adjusts visible time range |
-| **Legend toggle** | Click legend item | Shows/hides that series |
+| **Legend toggle** | Click legend item | Shows/hides that series, through updates and filters too |
 | **Cross-chart sync** | Hover/zoom any chart | All 5 Timeline charts follow via `echarts.connect()` |
+| **Keyboard** | Tab to the chart; it shows its keys | The same, without a mouse: see [Keyboard](07-Dark-Mode-Accessibility.md#keyboard) |
 
 ### Zoom and Explore Mode
 
 When you zoom into any chart, the dashboard enters **Explore mode**:
-- All charts freeze at your zoom position
+- All charts freeze at your zoom position, the Summary tab's too, and stay there when you change a filter, the theme or the tab, and when the run ends
 - Incoming data continues accumulating in memory
 - The header badge changes from "LIVE" to "EXPLORING" (blue)
 - A floating "Return to Live" button appears at the bottom-right

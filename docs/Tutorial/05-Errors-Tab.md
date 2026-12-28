@@ -33,7 +33,7 @@ Two charts displayed side by side:
 - Vertical bar chart showing the top 15 samplers by error count
 - Per-sampler colors matching the filter bar color dots
 - Sorted by count descending
-- Sampler names truncated at 25 characters in axis labels
+- Sampler names truncated at 25 characters in axis labels, and to fewer in a narrow window; the tooltip shows the full name
 
 ![Errors by Sampler: one bar per sampler, in its chart color](../images/error-bar.png)
 
@@ -53,6 +53,7 @@ A table of individual error records:
 | **Sampler** | Request label (truncated at 250px, hover for full name) |
 | **Response Code** | HTTP response code with colored badge |
 | **Response Message** | Response message text (truncated at 60 characters) |
+| **Failure Message** | Why the sample failed when a check failed it: the assertion's text, as in the `failureMessage` column of JMeter's results file, e.g. `Test failed: text expected to contain /welcome/`. `Assertion failed` when a good answer (code 200 to 399) is an error without a text, also without an assertion in the plan: when an embedded file of a page failed, Response Message says so. Empty when the code and message already say it (truncated at 60 characters; hover for up to 200) |
 | **URL** | The request URL that failed (truncated at 60 characters) |
 
 ### Error Count Display
@@ -69,7 +70,7 @@ Failed steps inside a transaction are listed too, beside the transaction itself,
 
 ### CSV Export
 
-Click **"Export CSV"** to download `live-errors_<timestamp>.csv` with 5 columns (Time, Sampler, Response Code, Response Message, URL). It holds the error records the server keeps (up to 100 by default), not every error of the run. Uses UTF-8 encoding with quoted fields.
+Click **"Export CSV"** to download `live-errors_<timestamp>.csv` with 6 columns (Time, Sampler, Response Code, Response Message, Failure Message, URL). It holds the error records the server keeps (up to 100 by default), not every error of the run. Uses UTF-8 encoding with quoted fields.
 
 ## Sampler Filter Integration
 

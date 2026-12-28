@@ -8,6 +8,7 @@
 #    ./scripts/run-docker-dashboard.sh [plan.jmx] [extra -J args...]
 #
 #  Default plan: docker-smoke-test.jmx. Ctrl-C stops the container.
+#  Results: test-results/docker-interactive/, of the last run only.
 # =============================================================================
 set -uo pipefail
 
@@ -41,6 +42,13 @@ echo "[DOCKER] Building JMeter image $IMAGE_NAME ..."
 docker build -q -t "$IMAGE_NAME" -f "$PROJECT_DIR/docker/Dockerfile.jmeter" "$PROJECT_DIR/docker/" >/dev/null || exit 1
 
 mkdir -p "$DOCKER_RESULTS"
+# JMeter adds to a results file that is there, so a report of this run counted the runs before it too. Not while
+# another run of this script is open: this one then mostly ends at the busy port, and would leave that one without its file.
+if [[ -z "$(docker ps -q --filter name=ld-dashboard-)" ]]; then
+    rm -f "$DOCKER_RESULTS/results.jtl"
+else
+    echo "[DOCKER] Another run of this script is still open: the results file stays, and this run is added to it."
+fi
 
 # bind=0.0.0.0 so the published port reaches the server; long idle timeout so
 # the dashboard stays up for review after the test ends. NOTE: for most settings
@@ -51,6 +59,8 @@ mkdir -p "$DOCKER_RESULTS"
 # not find the plan and the container exited before the dashboard started.
 # Published on 127.0.0.1 only: Docker's default is every address of the computer, and
 # this dashboard has no access link, so anyone on the network could stop the run.
+# autoflush: JMeter otherwise writes the results file in blocks of 8 KB, and Ctrl-C, which removes the container,
+# left it empty or cut within a row, which JMeter's HTML report refuses.
 echo "[DOCKER] Running $PLAN ..."
 docker_run run -d --name "$CONTAINER_NAME" \
     -p "127.0.0.1:${DASHBOARD_PORT}:7566" \
@@ -60,6 +70,7 @@ docker_run run -d --name "$CONTAINER_NAME" \
     "$IMAGE_NAME" \
     -n -t "/test/$PLAN" \
     -l /results/results.jtl \
+    -Jjmeter.save.saveservice.autoflush=true \
     -j /results/jmeter.log \
     -Jlive.dashboard.bind=0.0.0.0 \
     -Jlive.dashboard.open.browser=false \

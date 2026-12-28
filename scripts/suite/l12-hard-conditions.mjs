@@ -669,7 +669,7 @@ const DOC = {
   hide: 'docs/FEATURES.md "Auto-Hide Patterns"', catchup: 'docs/FEATURES.md "Catch-Up Payload" and "Auto-Reconnect"', retention: 'docs/FEATURES.md "Time Window" (the 1-minute slots); docs/Tutorial/10-Configuration.md window.max',
   header: 'docs/FEATURES.md header: "Elapsed time -- live timer that freezes when the test ends"',
 };
-const KNOWN = { clock: 'C-0400', minuteGap: 'C-0401', permits: 'C-0404' };
+const KNOWN = { clock: 'C-0400', minuteGap: 'C-0401' };
 const CHECKS = [
   // empty
   { n: 1, case: 'empty', control: 'names', row: 'LID-R-040', what: 'the results file holds its header and no sample row', rule: 'the run made no sample',
@@ -822,12 +822,12 @@ const CHECKS = [
     f: (o, x, who) => { const c = read(o, 'control', 'ended'); const v = read(o, who || 'frozen-long', 'ended'); const D = DATA_SETS[o.dataSet].slow;
       const thaw = (o.marks.frozenAt || 0) + (who === 'frozen-short' ? D.freezeShort : D.freezeLong) * 1000; const err = v ? v.es.find((e) => e[0] === 'error') : null; const reopen = err ? v.es.find((e) => e[0] === 'open' && e[1] > err[1]) : null; const back = v ? v.es.filter((e) => e[0] === 'catchup')[1] : null;
       return r({ catchups: 2, reconnectWithin5s: true, lines: true, cards: true }, { catchups: esCount(v, 'catchup'), reconnectWithin5s: !!err && !!reopen && err[1] - thaw <= 5000 && reopen[1] - thaw <= 5000, catchupWaitedSeconds: reopen && back ? Math.round((back[1] - reopen[1]) / 100) / 10 : null, lines: !!c && !!v && eq(seriesOf(c), seriesOf(v)), cards: !!c && !!v && eq(c.cards, v.cards) }); } },
-  { n: 54, case: 'slow:N1', control: 'slow:control-start', row: 'LID-R-030', what: 'a new reader gets its catch-up within 5 s while two other readers have stopped reading theirs', rule: `${DOC.catchup} (the catch-up is sent on connection); DashboardServer.SseClient: a stalled reader "blocks that thread and no other"`, known: KNOWN.permits,
+  { n: 54, case: 'slow:N1', control: 'slow:control-start', row: 'LID-R-030', what: 'a new reader gets its catch-up within 5 s while two other readers have stopped reading theirs', rule: `${DOC.catchup} (the catch-up is sent on connection); DashboardServer.SseClient: a stalled reader "blocks that thread and no other"`,
     f: (o, x, who) => { const n = who === 'control-start' ? null : reader(o, 'N1'); const r2 = reader(o, 'R2'); const r3 = reader(o, 'R3');
       const stalled = !!n && !!r2 && !!r3 && r2.connectAt < n.connectAt && r3.connectAt < n.connectAt && (r2.bytes || 0) < 4 << 20 && (r3.bytes || 0) < 4 << 20;
       const wait = n && n.catchupAt ? Math.round((n.catchupAt - n.connectAt) / 100) / 10 : null; const h = reader(o, 'H'); const hWait = h && h.endAt ? Math.round((h.endAt - h.connectAt) / 100) / 10 : null;
       return r({ stalledBeside: true, catchupWithin5s: true }, { stalledBeside: stalled, catchupWithin5s: wait != null && wait <= 5 ? true : wait, historyAnsweredAfterSeconds: hWait }, stalled && wait != null && wait <= 5); } },
-  { n: 55, case: 'slow:N2', control: 'slow:control-start', row: 'LID-R-030', what: 'a new reader and a new page get their catch-up within 5 s while two /api/history requests have stopped reading', rule: `${DOC.catchup}; DashboardServer.handleHistory (no limit on a stalled request)`, known: KNOWN.permits,
+  { n: 55, case: 'slow:N2', control: 'slow:control-start', row: 'LID-R-030', what: 'a new reader and a new page get their catch-up within 5 s while two /api/history requests have stopped reading', rule: `${DOC.catchup}; DashboardServer.handleHistory (no limit on a stalled request)`,
     f: (o, x, who) => { const n = who === 'control-start' ? null : reader(o, 'N2'); const r4 = reader(o, 'R4'); const r5 = reader(o, 'R5'); const p = o.pages['new-page'];
       const stalled = !!n && !!r4 && !!r5 && r4.connectAt < n.connectAt && r5.connectAt < n.connectAt && (r4.bytes || 0) < 4 << 20 && (r5.bytes || 0) < 4 << 20;
       const wait = n && n.catchupAt ? Math.round((n.catchupAt - n.connectAt) / 100) / 10 : null; const pv = p && p.reads.ended; const pc = pv ? pv.es.find((e) => e[0] === 'catchup') : null;

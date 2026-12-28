@@ -170,8 +170,31 @@ class ErrorTypesTest {
         }
         clock.addAndGet(4000);
         int bytes = new ObjectMapper().writeValueAsBytes(Columnar.wireMessage(run.flushCurrentBucket())).length;
-        assertTrue(bytes < 60_000, "100 types of 200 characters and 100 records, not " + bytes + " bytes");
+        assertTrue(bytes < 80_000, "100 types and 100 records, each with 200 characters of the text, not " + bytes + " bytes");
         assertEquals(300L, errorsBy(run, "byCode").values().stream().mapToLong(Long::longValue).sum(), "no error is lost");
+    }
+
+    @SuppressWarnings("unchecked")
+    private String reasonIn(SampleResult r) {
+        LiveAggregator run = new LiveAggregator(2000, 60_000, 100, -1, -1, 500, new String[0]);
+        run.addSample(r);
+        List<Map<String, Object>> records = (List<Map<String, Object>>) run.buildCatchupPayload("t").get("recentErrors");
+        return (String) records.get(records.size() - 1).get("failureMessage");
+    }
+
+    /** The table's rows of failed checks read "200 OK": nothing said why they are errors (F-253). */
+    @Test
+    void aRecordSaysWhyItFailedWhereItsCodeDoesNot() {
+        String check = "Test failed: text expected to contain /ORDER-CONFIRMED/";
+        assertEquals(check, reasonIn(failed("GET /a", "200", "OK", check)));
+        assertEquals(check, reasonIn(failed("GET /a", "", "", check)));
+        assertEquals("Assertion failed", reasonIn(failed("GET /a", "200", "OK")), "a sampler that set itself failed");
+        assertEquals("", reasonIn(failed("GET /a", "503", "Service Unavailable")), "the code says it");
+        assertEquals("", reasonIn(failed("GET /a", "", "")));
+        assertEquals(check, reasonIn(failed("GET /a", "503", "Service Unavailable", check)), "both, as in the results file");
+        assertEquals("", reasonIn(failed("TX", "200", "Number of samples in transaction : 3, number of failing samples : 1")),
+                "its message says that a step failed");
+        assertEquals("x".repeat(197) + "...", reasonIn(failed("GET /a", "200", "OK", "x".repeat(300))));
     }
 
     @Test

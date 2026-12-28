@@ -1,4 +1,4 @@
-package com.jmeterinsight.livedashboard.server;
+package com.jmeterinsight.livedashboard.plugin;
 
 import java.security.SecureRandom;
 import java.util.regex.Pattern;

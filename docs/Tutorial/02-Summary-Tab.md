@@ -15,7 +15,7 @@ Eight cards arranged in a 4x2 grid. All update in real-time from cumulative serv
 | **Total Samples** | Running request count | Exact integer, grouped (12,345) |
 | **Error Rate** | Percentage of failed requests | 2 decimal places (e.g., "4.05%") |
 | **Duration** | Test execution time | HH:MM:SS format |
-| **Max Threads** | Peak concurrent thread count | Integer |
+| **Max Threads** | Peak concurrent thread count; on a distributed run, of all engines together | Integer |
 
 ### Row 2 — Statistical Metrics
 
@@ -28,7 +28,7 @@ Eight cards arranged in a 4x2 grid. All update in real-time from cumulative serv
 
 ### Duration and Throughput Calculation
 
-Throughput divides by the time from the first sample's start to the last sample's end, as JMeter's Aggregate Report does. Duration counts from the first sample: up to now while the test runs, and to the last sample's end once it has ended.
+Throughput divides by the time from the first sample's start to the last sample's end, as JMeter's Aggregate Report does; a transaction ends after its pauses, also when they are left out of its time. Duration counts from the first sample: up to now while the test runs, and to the last sample's end once it has ended.
 
 ### Trend Arrows
 
@@ -90,7 +90,7 @@ A line chart duplicated from the Timeline tab for quick reference without switch
 - **Legend toggle** — click a sampler name to hide/show its line
 - **Zoom and pan** — mouse wheel to zoom; drag inside the chart to pan
 - **Time range slider** — draggable slider at the bottom
-- **PNG export** — download icon in the chart toolbox (top-right; hover shows "Save PNG")
+- **Save PNG** — button beside Fullscreen; downloads the chart as a picture
 
 The chart updates in real-time as data streams in. When the selected metric changes in the filter bar, both the Summary chart and the Timeline response time chart update.
 

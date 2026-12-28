@@ -17,7 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const { test, expect } = require('./fixtures');
 const { AxeBuilder } = require('@axe-core/playwright');
-const { openDashboard, settled } = require('./setup/dashboard');
+const { openDashboard, settled, openSnapshot } = require('./setup/dashboard');
 const { loadRun, manySamplersCatchup } = require('./setup/run-data');
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
@@ -84,7 +84,7 @@ const VIEWS = [
 
 /**
  * The violations a candidate records. `match(node, where)` gets one failing node of the rule (axe's target, html
- * and failureSummary) and where it was found ({ mode, size, data, view, samplersBox });
+ * and failureSummary) and where it was found ({ mode, size, data, view });
  * it must match only what the candidate describes. A contrast entry names its cause's colours too, so the same
  * control failing for another reason (another colour, a checked pill dimmed) is not explained away. Filled from the
  * first full run (M-LID-USABILITY-01's evidence).
@@ -110,29 +110,13 @@ const KNOWN = [
         (STATUS.includes(c.fg) || STATUS.includes(c.bg));
     } },
   { candidate: 'C-0197', rule: 'select-name', what: 'the Preset select has no name', match: (n) => n.target === '#presetSelect' },
-  { candidate: 'C-0198', rule: 'label', what: "the colour picker's custom colour box has no label", match: (n) => n.target === 'input[type="color"]' },
   { candidate: 'C-0198', rule: 'color-contrast', what: "the colour picker's \"Custom...\" text, a fixed grey, on the dark theme",
     match: (n, w) => DARK(w) && n.html.includes('>Custom...</span>') && colours(n).fg === '#64748b' },
-  { candidate: 'C-0199', rule: 'scrollable-region-focusable', what: "a narrow window: the Samplers and Errors tables' sideways scroll box takes no focus (WebKit; Chromium and Firefox focus it themselves)",
-    match: (n, w) => w.size === '390x844' && /\.table-section > div:nth-child\(\d\)$/.test(n.target) },
-  // The same fault (F-238: "wider than its box ... or under 1,200 px with long sampler names") where it starts sooner:
-  // the Mac's own font (-apple-system) sets the 300 long names' Samplers table 35 px wider than its box at 1280 px, and
-  // Windows' Segoe UI does not. Only there, and only while the box is measured to overflow sideways and not downwards.
-  { candidate: 'C-0199', rule: 'scrollable-region-focusable', what: 'macOS, 1280 px, long names: the Samplers table is wider than its box, which takes no focus',
-    match: (n, w) => process.platform === 'darwin' && w.size === '1280x720' && w.data === '300 samplers, long names' && w.samplersBox === 'sideways' &&
-      n.target === '.table-section > div:nth-child(3)' },
 ];
 
 function explainedBy(v, node, where) {
   return KNOWN.find((k) => k.rule === v.id && k.match({ target: node.target.join(' '), html: node.html, summary: node.failureSummary }, where));
 }
-
-/** How the Samplers table overflows its scroll box now: 'sideways', 'downwards', 'both' or 'no'. */
-const samplersBox = (page) => page.evaluate(() => {
-  const b = document.querySelector('.table-section > div:nth-child(3)');
-  const [x, y] = b ? [b.scrollWidth > b.clientWidth, b.scrollHeight > b.clientHeight] : [false, false];
-  return x && y ? 'both' : x ? 'sideways' : y ? 'downwards' : 'no';
-});
 
 const short = (s, n) => (s && s.length > n ? s.slice(0, n) + '...' : s || '');
 
@@ -174,7 +158,7 @@ test.describe('axe: WCAG 2.1 A and AA, every tab, four colour modes, three sizes
       const report = { data: data.name, mode: mode.name, size: size.name, axe: require('axe-core/package.json').version, views: [] };
       for (const view of VIEWS) {
         await view.set(page);
-        const where = { data: data.name, mode: mode.name, size: size.name, view: view.name, samplersBox: await samplersBox(page) };
+        const where = { data: data.name, mode: mode.name, size: size.name, view: view.name };
         report.views.push({ view: view.name, ...(await scan(page, where)) });
       }
       writeReport(testInfo, `${data.name}-${mode.name}-${size.name}`, report);
@@ -195,7 +179,6 @@ const KNOWN_PROOF = [
   { candidate: 'C-0195', mode: MODES[0], size: SIZES[0], view: 'Samplers' },
   { candidate: 'C-0197', mode: MODES[0], size: SIZES[0], view: 'Summary' },
   { candidate: 'C-0198', mode: MODES[1], size: SIZES[0], view: 'colour picker open' },
-  { candidate: 'C-0199', mode: MODES[0], size: SIZES[2], view: 'Samplers' },
 ];
 test.describe('axe: the known violations, one test a candidate (each fails until its fault is fixed)', () => {
   for (const proof of KNOWN_PROOF) {
@@ -220,7 +203,8 @@ test.describe('axe: the known violations, one test a candidate (each fails until
 /**
  * Reflow (WCAG 1.4.10): in a narrow window the page must not scroll sideways, and every control of the header, the
  * tab bar and the footer must be inside the window. Tables and charts may scroll in their own box (1.4.10's
- * exception for content that needs two dimensions). The two wide sizes hold the check itself: it passes there.
+ * exception for content that needs two dimensions). 320 px is the criterion's own width: a 1280x1024 window at 400 %
+ * is 320x256. There, and only there, the header and the footer scroll with the page, or nothing would be left between.
  */
 async function outsideTheWindow(page) {
   return page.evaluate(() => {
@@ -244,11 +228,51 @@ test.describe('Reflow: the header, the tab bar and the footer fit the window', (
       expect(await outsideTheWindow(page)).toEqual([]);
     });
   }
-  test('C-0205: 390x844, a phone: nothing outside the window', async ({ page }) => {
-    test.fail(true, 'C-0205 records it (M-LID-USABILITY-01): the tab bar and the fixed footer do not wrap');
-    await openInMode(page, MODES[0], SIZES[2], DATA[0]);
-    expect(await outsideTheWindow(page)).toEqual([]);
-  });
+
+  const LONG_TITLE = 'Black Friday checkout, 400 concurrent users, all regions, release candidate 7, second try after the database index was added';
+  const ONE_WORD = 'BlackFriday_checkout_and_stress_400_concurrent_users_all_regions_release-candidate-7';
+  const NARROW = [
+    { size: SIZES[2], name: LONG_TITLE }, { size: SIZES[2], name: ONE_WORD },
+    { size: { name: '320x568', width: 320, height: 568 }, name: LONG_TITLE },
+    { size: { name: '320x256, a laptop at 400 %', width: 320, height: 256 }, name: LONG_TITLE },
+  ];
+  for (const where of ['the page', 'an exported snapshot']) for (const { size, name } of NARROW) {
+    test(`F-252, ${where}, ${size.name}, "${name.slice(0, 20)}...": every tab fits the window, and the header leaves room`, async ({ page }, testInfo) => {
+      await openInMode(page, MODES[0], size, { load: (p) => loadRun(p, { ...manySamplersCatchup(), testName: name }) });
+      const view = where === 'the page' ? page : await openSnapshot(page, testInfo, 'narrow');
+      await view.setViewportSize({ width: size.width, height: size.height });
+      for (const tab of ['summary', 'timeline', 'samplers', 'errors']) {
+        await view.locator(`.tab-btn[data-tab=${tab}]`).click();
+        if (view === page) await settled(page);
+        await view.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        expect(await outsideTheWindow(view), tab).toEqual([]);
+        // The charts and what is above a table are no tables: they fit too
+        expect(await view.evaluate(() => [...document.querySelectorAll('.tab-pane.active :is(.summary-card,.chart-container,.chart-section-header,.table-toolbar), .filter-btn-group, .report-header h1')]
+          .filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.left < 0 || r.right > innerWidth + 0.5); }).map((e) => e.id || e.className)), tab).toEqual([]);
+        // What the Columns button opens too: nobody can scroll to what is left of the page
+        if (tab === 'samplers' && view === page) {
+          await page.getByTitle('Toggle columns').click();
+          const menu = await page.locator('#colMenu').boundingBox();
+          expect(menu.x, 'the Columns menu begins at').toBeGreaterThanOrEqual(0);
+          expect(menu.x + menu.width, 'the Columns menu ends at').toBeLessThanOrEqual(size.width);
+          expect(await outsideTheWindow(page), 'with the Columns menu open').toEqual([]);
+          await page.getByTitle('Toggle columns').click();
+          await expect(page.locator('#colMenu')).toBeHidden();
+        }
+      }
+      const low = size.height < 500;
+      const kept = await view.evaluate(() => ['.report-header', '.dashboard-footer'].map((s) => document.querySelector(s)).filter((e) => e && getComputedStyle(e).position !== 'static')
+        .reduce((sum, e) => sum + e.getBoundingClientRect().height, 0));
+      expect(kept, 'px the header and the footer keep of the window').toBeLessThan(low ? 1 : size.height * 0.5);
+      if (where !== 'the page') return;
+      // The button that was out of reach, with a tap in its middle: over nothing else
+      const button = page.getByRole('button', { name: 'Export Snapshot' });
+      await button.scrollIntoViewIfNeeded();
+      await expect(button).toBeInViewport({ ratio: 1 });
+      const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
+      expect(download.suggestedFilename()).toMatch(/\.html$/);
+    });
+  }
 });
 
 test.describe('Long names and 300 pills', () => {

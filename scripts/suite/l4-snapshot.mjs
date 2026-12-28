@@ -115,7 +115,7 @@ const id = (n) => `LID-L4-${String(n).padStart(3, '0')}`;
 export const L4_DEF = {
   [id(1)]: 'the file is named live-dashboard-snapshot_<UTC time of the export>.html (docs/Tutorial/09-Export-Snapshot.md)',
   [id(2)]: "the file's title and heading are the page's test name",
-  [id(3)]: "the subtitle: the export's date and time in the browser's language and zone, the state of the run as the page's header names it, the page's Duration and Total Samples",
+  [id(3)]: "the subtitle: the export's date and time in the browser's language and zone, the state of the run as the page's header names it (from a paused page also since when it was paused), the page's Duration and Total Samples",
   [id(4)]: "the eight cards: each label, value and error mark = the page's",
   [id(5)]: "the SLA and Apdex badges: text and colour = the page's",
   [id(6)]: "the Apdex badge's tooltip (its thresholds) = the page's",
@@ -223,7 +223,7 @@ export const PAGE_FAULTS = {
   'snap-y-name-rt': ['the response time axis named "ms"', [["var opts=commonOpts((mLabels[metric]||'P95')+' (ms)');opts.series=series;", "var opts=commonOpts('ms');opts.series=series;"]], [26]],
   'snap-legend-cut-20': ['legend names cut at 20 characters', [["function tL(n){return n.length>30?n.substring(0,27)+'...':n}", "function tL(n){return n.length>20?n.substring(0,17)+'...':n}"]], [28], (ctx) => ctx.longNames],
   'snap-line-control-ignored': ['the Line buttons change nothing', [['function setLine(w){D.lineThickness=w;', 'function setLine(w){']], [31]],
-  'snap-logs-an-error': ['the snapshot logs an error when its Timeline is drawn', [["list.forEach(function(id){var el=document.getElementById(id);if(!el)return;var c=echarts.init(el);renderChart(c,id)});", "list.forEach(function(id){var el=document.getElementById(id);if(!el)return;var c=echarts.init(el);renderChart(c,id)});if(t==='timeline')console.error('planted fault');"]], [32]],
+  'snap-logs-an-error': ['the snapshot logs an error when its Timeline is drawn', [["list.forEach(function(id){var el=document.getElementById(id);if(!el)return;renderChart(newChart(el,id),id)});", "list.forEach(function(id){var el=document.getElementById(id);if(!el)return;renderChart(newChart(el,id),id)});if(t==='timeline')console.error('planted fault');"]], [32]],
   'snap-row-badge-always-pass': ['every row of the table marked PASS', [["<div class=\"sampler-name-cell\" style=\"'+indent+'\"><span style=", "<div class=\"sampler-name-cell\" style=\"'+indent+'\"><span class=\"sla-badge-mini sla-badge-pass\">PASS</span><span style="]], [38]],
   'page-logs-an-error': ['the page logs an error when its Samplers tab opens', [["if(tab==='samplers'&&S.samplerTableDirty)renderSamplerTable();", "if(tab==='samplers'){console.error('planted fault');if(S.samplerTableDirty)renderSamplerTable()}"]], [33]],
 };
@@ -265,7 +265,7 @@ function readErrorsIn() {
 }
 // The page's own records past its 50 rows, in the page's own format: what its table would print for them.
 function pageRecordsIn() {
-  return S.recentErrors.slice(0, 100).map((e) => [fmtTime(e.timestamp), e.sampler || '', e.responseCode || '', (e.responseMessage || '').substring(0, 60), (e.requestUrl || '').substring(0, 60)]);
+  return S.recentErrors.slice(0, 100).map((e) => [fmtTime(e.timestamp), e.sampler || '', e.responseCode || '', (e.responseMessage || '').substring(0, 60), (e.failureMessage || '').substring(0, 60), (e.requestUrl || '').substring(0, 60)]);
 }
 // One chart, as drawn: its lines, styles, SLA lines, axes, legend and three tooltips.
 function readChartIn({ cid, tips }) {
@@ -529,9 +529,9 @@ async function runSet(env, ds, dir) {
     // Mid-run: Pause Updates holds the page still; read, export, read again, then resume.
     await page.waitForFunction(() => S.timestamps.length > 0, null, { timeout: 60000 });
     const t0 = Date.now(); while (Date.now() - t0 < ds.midAt) await sleep(500);
-    await click(page, '#btnPause');
+    const beforePause = Date.now(); await click(page, '#btnPause'); const pausedBetween = [beforePause, Date.now()];
     await page.waitForTimeout(300);
-    const mv = { name: 'mid-run-paused', metric: 'p95', tab: 'summary' };
+    const mv = { name: 'mid-run-paused', metric: 'p95', tab: 'summary', pausedBetween };
     const mid = await exportView(page, mv, dir, ds, pageErrors);
     mid.view.pageFinal = await page.evaluate(readStaticIn);
     fs.writeFileSync(path.join(dir, `view-${mv.name}.json`), JSON.stringify(mid.view)); run.views.push(mv.name);
@@ -712,7 +712,11 @@ function judgeView(view, ctxBase) {
   chk(2, W("the file's title and heading"), `${ps.h1} — Dashboard Snapshot | ${ps.h1}`, `${ss.title} | ${ss.h1}`, ss.title === `${ps.h1} — Dashboard Snapshot` && ss.h1 === ps.h1, { evidence: ev });
   // 3 the subtitle
   const sm = /^Snapshot: (.*) \| Status when saved: ([^|]+) \| Duration: (\S+) \| Samples: (\S+)$/.exec(ss.sub || '');
-  const state = (ps.state.status || '').split(',')[0]; // the header adds the time to "Connection lost"
+  const header = (ps.state.status || '').split(',')[0]; // the header adds the time to "Connection lost"
+  // A paused page's file says since when: the time of the click, which lies between the moments before and after it.
+  const states = v.pausedBetween ? [] : [header];
+  if (v.pausedBetween) for (let t = v.pausedBetween[0]; t < v.pausedBetween[1] + 1000; t += 1000) states.push(`${header}, updates paused since ${localDateTime(Math.min(t, v.pausedBetween[1]), ctxBase.zone).slice(11)}, not the final numbers`);
+  const state = sm && states.includes(sm[2]) ? sm[2] : states[0];
   const card = (r, label) => { const c = r.cards.find((x) => x.label === label); return c ? c.value : null; };
   chk(3, W('the subtitle'), `Snapshot: <${s.localeTexts[0]}, as the browser writes the export's moment> | Status when saved: ${state} | Duration: ${card(ps, 'Duration')} | Samples: ${card(ps, 'Total Samples')}`, ss.sub,
     !!sm && s.localeTexts.includes(sm[1]) && sm[2] === state && sm[3] === card(ps, 'Duration') && sm[4] === card(ps, 'Total Samples'), { evidence: ev });

@@ -154,24 +154,24 @@ drift had three different totals in three files. Everything else links here.
 
 | Layer | Count | Command |
 |---|---|---|
-| The page's functions in Node (smoke and regression) | 108 tests in 12 files: 36 laws, 12 on the shades of the palettes, 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 2 that the LID suite takes a run's steps from JMeter's calculator (added 2026-12-27), 13 on which sample holds a sub-result (added 2026-12-27), 2 on the rates of a run in Statistical mode (added 2026-12-27), 3 on the Docker tools' ports, mounts and image (added 2026-12-27), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law; the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
-| Java, fast tier (smoke) | 311 | `mvn test -DexcludedGroups=slow` |
-| Java, full (regression) | 319 across 17 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
+| The page's functions in Node (smoke and regression) | 206 tests in 24 files: 36 laws, 50 on the charts (a choice on a chart kept, linked charts, the small charts, a card's drag, Save PNG, the labels under a chart) and 40 on the keyboard (the sampler list, the Samplers table and its Columns menu, the charts), each on the page and most on an exported file too (added 2026-12-28), 12 on the shades of the palettes, 3 on what the page and a saved file say about the run (added 2026-12-27), 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 2 that the LID suite takes a run's steps from JMeter's calculator (added 2026-12-27), 13 on which sample holds a sub-result (added 2026-12-27), 3 on what a live update's sums may be (added 2026-12-27), 2 on the rates of a run in Statistical mode (added 2026-12-27), 3 on the Docker tools' ports, mounts and image (added 2026-12-27), 1 on the results file of the README's Docker helper (added 2026-12-28), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law, 1 that every page fault of the LID suite finds its text in the page (added 2026-12-28); the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
+| Java, fast tier (smoke) | 323 | `mvn test -DexcludedGroups=slow` |
+| Java, full (regression) | 335 across 18 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 34 | `npm run test:smoke` |
-| Playwright full | 389 across 32 specs | `npm test` |
+| Playwright full | 411 across 33 specs | `npm test` |
 | Docker E2E | 33 checks, D1–D26 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
 | The life of a run, LID suite L7 (release check) | 53 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
 | What the charts draw, LID suite L3 charts (release check) | 29 checks (LID-L3-062 to -090) over every line of the six charts at every metric and granularity, about 2,700 result lines a run (one real JMeter run; the page in headless Chromium, three tabs, two time zones); 2 data sets (`--data-set 2`); 20 planted page faults and 5 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l3-charts.mjs` |
 | The exported snapshot, LID suite L4 (release check) | 38 checks (LID-L4-001 to -038) over every card, cell, CSV line, error row, chart line, tooltip and label of the exported file against the page, about 1,400 result lines a run (one real JMeter run; the page and the file in headless Chromium; five exports: paused mid-run and four page states after the end); 2 data sets (`--data-set 2`); 37 planted page faults and 2 planted faults of the judge; added 2026-12-21 | `node scripts/suite/l4-snapshot.mjs` |
-| Distributed runs, LID suite L1, L2, L3 and L7 (release check) | 9 checks (LID-L1-034 to -036, LID-L2-053 to -056, LID-L3-091, LID-L7-053) with the suite's own L1, L2 and L3, about 7,500 result lines over five real JMeter runs (two `jmeter-server` engines and a controller each, one a sample sender mode; the page in headless Chromium); 7 planted faults of the judge; added 2026-12-22 | `node scripts/suite/distributed-runs.mjs` |
+| Distributed runs, LID suite L1, L2, L3 and L7 (release check) | 10 checks (LID-L1-034 to -036, LID-L2-053 to -056, LID-L3-091, LID-L7-053 and -055) with the suite's own L1, L2 and L3, about 7,500 result lines over five real JMeter runs (two `jmeter-server` engines and a controller each, one a sample sender mode; the page in headless Chromium); 8 planted faults of the judge; added 2026-12-22 | `node scripts/suite/distributed-runs.mjs` |
 | What a stranger can do to a run, LID suite L10 (release check) | 25 checks (LID-L10-001 to -025) in 3 cases (3 real JMeter runs on the default bind; the page, the exported file and another page's frame in headless Chromium), 21 judged again on a control (the same call with the right token or Host, a local server that allows CORS, the page with its tooltips and table cells unescaped, the dashboard without its framing headers), 4 known differences (C-0379 CSV formulas) each judged on the state its fix would bring; 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l10-security.mjs` |
-| Hard conditions on one JMeter, LID suite L12 (release check) | 36 checks (LID-L12-001 to -056, numbered by case) in 4 cases (4 real JMeter runs; up to six pages in headless Chromium and five raw readers at once), each judged again on a control (another case, or a page or moment where the condition was not reached), 5 known differences (C-0400 the browser's clock, C-0401 a minute left out of Full, C-0404 the catch-up turns) each judged on the state a fix would bring; with the suite's own L1 and L2 over three of the runs, about 150,000 result lines a data set (most of them L2 over 500 samplers); 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l12-hard-conditions.mjs` |
-| What LID costs JMeter, LID suite L14 (on demand only, like the perf harness) | 11 checks (LID-L14-001 to -007, -011 to -014): case `fixed`, 8 result lines a pair over 3 pairs of real JMeter runs with and without LID (300 s, 200 samples a second, 34 sampler names); case `long`, 12 result lines over one pair at the same time (4,200 s, 104 names, a page reload at 4,080 s); each check shown failing on a planted fault: two real ones (`--plant leak`, `--plant burn`) and 11 recording faults (`--judge <dir> --recording-fault all`); LID-L14-013 fails as a known difference (C-0444) after the reload; added 2026-12-23 | `node scripts/suite/l14-cost.mjs` |
+| Hard conditions on one JMeter, LID suite L12 (release check) | 36 checks (LID-L12-001 to -056, numbered by case) in 4 cases (4 real JMeter runs; up to six pages in headless Chromium and five raw readers at once), each judged again on a control (another case, or a page or moment where the condition was not reached), 3 known differences (C-0400 the browser's clock, C-0401 a minute left out of Full) each judged on the state a fix would bring; with the suite's own L1 and L2 over three of the runs, about 150,000 result lines a data set (most of them L2 over 500 samplers); 2 data sets (`--data-set 2`); added 2026-12-23 | `node scripts/suite/l12-hard-conditions.mjs` |
+| What LID costs JMeter, LID suite L14 (on demand only, like the perf harness) | 11 checks (LID-L14-001 to -007, -011 to -014): case `fixed`, 8 result lines a pair over 3 pairs of real JMeter runs with and without LID (300 s, 200 samples a second, 34 sampler names); case `long`, 12 result lines over one pair at the same time (4,200 s, 104 names, a page reload at 4,080 s); each check shown failing on a planted fault: two real ones (`--plant leak`, `--plant burn`) and 10 recording faults (`--judge <dir> --recording-fault all`); added 2026-12-23 | `node scripts/suite/l14-cost.mjs` |
 | The package, LID suite L90 (on demand, after a release) | 40 checks (LID-L90-001 to -071, numbered by group) in 7 groups: the released jar against GitHub's digest and a build of its tag (9), the licences inside it (4), the README's install on a clean JMeter (12, 14 or more real JMeter runs), `build.sh` from the source archive (3), the README's Docker command (6, 2 runs in a container), GitHub's side and every link (4), the documentation site in headless Chromium (2); each check judged again with its own fact spoiled and the 5 known differences as if repaired (`--self-test <dir>`); added 2026-12-24 | `node scripts/suite/l90-package.mjs` |
 | Versions and systems, LID suite L91 (on demand) | 14 checks (LID-L91-001 to -014) over one cell a version: 8 on a gate cell (`java-<n>`, `installed`), 7 on a `plain-<n>` cell, 3 on a browser cell; each check shown failing on its own planted fault (`--self-test`); added 2026-12-24 | `node scripts/suite/l91-versions.mjs` |
 | Coverage and mutation testing of `engine` and `server` (on demand only, like the perf harness) | JaCoCo's lines and branches per class, and PIT's mutants: killed, survived and not covered, per class; every engine mutant that survives has its reading in the design notes ("Coverage and mutation testing"); added 2026-12-23 | `node scripts/mutation-test.mjs` |
-| **Total automated** | **816** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **952** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged); `StartLineContractTest` (4) added
@@ -221,6 +221,11 @@ If you add tests, update this table and nothing else.
     (F1–F16); the column decoder gives back every name and value it was sent
     (D1–D6). Each law must compare at least a set number of values, so it cannot
     pass on nothing.
+  - **The page with its charts** (`chart-page.js`): the whole page and the file it exports, in a small HTML
+    document of its own (`small-dom.js`) over the ECharts the page ships, which lays a chart out in Node too.
+    For what the page decides about a chart: its zoom and hidden lines, what it hands the linked charts, what
+    a click, a drag and a key do. It draws no hover box and knows no CSS: what a box says, and what fits a
+    window, is Playwright's. Something the small document does not know throws, so no test passes on it.
   - **The shades** (`shades.test.js`): in each theme every palette colour is drawn at 3:1
     or more on the chart card, and so is its dot on the sampler's button in the filter bar;
     only a colour under that is swapped, a shade keeps its colour's hue, and no two
@@ -264,6 +269,9 @@ If you add tests, update this table and nothing else.
   `src/test/resources/contracts/start-line/readers.json`, beside two real
   `jmeter.log` files of the Docker E2E that the readers' own tests read as
   copies. A reworded line fails it: reword it only together with its readers.
+  `BrokenOffRunTest` starts a JVM of its own for each case, with JMeter's own engine
+  and the dashboard in it, and waits for its end: a test that JMeter breaks off (a
+  Thread Group it cannot start, a listener that fails) must not keep JMeter alive.
 - **Playwright** (`tests/playwright`) — the dashboard UI against a mock SSE
   server that serves the *real* `index.html`. The specs cover every tab, plus
   what the page does between runs (`run-transitions.spec.js`).
@@ -293,12 +301,15 @@ If you add tests, update this table and nothing else.
   `manySamplersCatchup()` (300 samplers, a dozen names over 100 characters with
   markup and non-ASCII letters), and fails on any serious or critical result that no
   known candidate explains; it also checks that nothing of the header, the tab bar
-  and the footer lies outside the window, and that the long names arrive whole.
+  and the footer lies outside the window, down to 320 px and with a long test name, on the page and in an
+  exported snapshot, and that the long names arrive whole.
   `keyboard.spec.js` walks every tab with Tab and Shift+Tab (no trap, the same stops
   reversed, each focus visible in a screenshot and not covered), checks that what the
   mouse can click or read on hover Tab reaches, and drives the tabs, toggles, column menu and
-  Fullscreen with Enter and Space. The known faults are narrow `test.fail` tests
-  that name their candidate (C-0194, C-0195, C-0197 to C-0206, C-0210, C-0211), so a fix turns them
+  Fullscreen with Enter and Space, and the samplers, their colours, the table and a chart with the keys
+  `docs/Tutorial/07-Dark-Mode-Accessibility.md` names. `chart-hover.spec.js` reads the hover box: the same
+  moment on every linked chart, and after a zoom the moment under the mouse. The known faults are narrow `test.fail` tests
+  that name their candidate (C-0194, C-0195, C-0197, C-0198, C-0202 to C-0204, C-0206, C-0211), so a fix turns them
   red to be removed; an axe entry of a known fault names its cause's colours, so the
   same control failing for another reason still fails the scan.
 - **Docker E2E** (`scripts/run-docker-tests.sh`) — the only layer with real
@@ -342,14 +353,12 @@ If you add tests, update this table and nothing else.
     `scripts/perf/jmeter-aggregate.groovy`) runs over the same `results.jtl`
     inside the image, and `scripts/lib/dashboard-vs-jmeter.groovy` compares
     them field by field: 208 values in 16 rows.
-    - TOTAL is compared with JMeter's live view: top-level samples, so each
-      transaction counts once.
-    - Every row is compared with JMeter's figures for that label in the JTL,
-      the transaction's steps included.
-    - The calculator has a third view, `plan`, that no LID check uses: the live view
-      with a transaction's pauses counted, as JMeter's Aggregate Report inside the plan
-      has them. A number another tool's listener makes in the plan is held to that one.
-      The script's header says which view fits which number;
+    - Both halves are compared with the calculator's `plan` view, JMeter's Aggregate
+      Report inside the plan: a transaction ends after its pauses, which a report given
+      the results file afterwards leaves out of the throughput and KB/s.
+    - TOTAL counts top-level samples, so each transaction once.
+    - Every label in the JTL has a row, the transaction's steps included.
+    - The script's header says which of its three views fits which number;
       `JMeterCalculatorScriptTest` holds all three to numbers worked out by hand.
 
     Samples, errors, min, max and p50/p90/p95/p99 must be equal; mean, error %,
@@ -420,7 +429,10 @@ If you add tests, update this table and nothing else.
       it (`--recording-fault quiet-slot-dropped` and `slot-after-the-end` show it on
       a run with a quiet end). Each update's byte totals, and each row's mean connect time and latency, lie within what the
       update's own sample count allows: the closed slots' samples and that many more
-      of those in flight, the smallest and the largest.
+      of those in flight, the smallest and the largest. A row's two means may hold one
+      sample more than its count, the one that ended while the row was read
+      (`scripts/suite/count-bounds.mjs`; `docs/TODO.md`, "A live row can hold one sample
+      more in one number than in another").
     - One result line per check, in the test system's format, in
       `test-results/docker/lid-suite/results.jsonl`. The suite reads any run's
       folder: `results.jtl`, `sse.ndjson` and `jmeter-aggregate.json` (or
@@ -599,8 +611,7 @@ If you add tests, update this table and nothing else.
     the same day: Ended 21 ms after the accept, the answer at 23 ms). Every check is judged again on a control case where the state was not reached,
     which must fail it. `--fault no-effect`, `--fault known-gone`, `--data-set 2` (another
     pace, size, and moment for Stop, Shutdown and the kill), `--cases`, `--judge` and
-    `--jar` work as in L8; a known difference that is a race passes, with a note, on a
-    run where the race went the right way. Ports from 48600 (`L7_BASE_PORT`), twenty a
+    `--jar` work as in L8. Ports from 48600 (`L7_BASE_PORT`), twenty a
     case, loopback only; no window opens. It imports L8's helpers (finding JMeter and
     Java, the copy of JMeter with a jar, ports, requests, the catch-up, the results file)
     rather than keeping a copy of them.
@@ -669,7 +680,8 @@ If you add tests, update this table and nothing else.
     its slot (-054), `lateSamples` against the samples missing from their slots (-055), every slot
     as the engines ended it (-056, which is also the timeline distortion measured), the Timeline's
     grouped points against JMeter's per clock period (LID-L3-091, D15's comparison), and the log's
-    engine lines with the run reading as running until the last engine ends (LID-L7-053). The LID
+    engine lines with the run reading as running until the last engine ends (LID-L7-053), and the
+    dashboard staying until its idle timeout (LID-L7-055). The LID
     suite's L1, L2 and L3 run over each folder with `--engines`, so the thread oracle sums each
     engine's latest count, as `LiveAggregator` does; under `Statistical` the oracles that read one row
     as one sample, and two slot checks (-054 and -055: a summary has no sample's own end), are skipped,
@@ -680,7 +692,7 @@ If you add tests, update this table and nothing else.
     M-LID-ROBUSTNESS-02, one of them LID-L2-056 under `Statistical`: a summary is drawn whole in the
     slot where it ended) fail but leave the exit code alone; one that is gone fails it.
     `--judge <dir>` judges saved runs again without JMeter, `--plant <fault>` (with `--judge`) plants
-    one of seven faults in what is judged, each must turn its checks red. Ports 47201-47275
+    one of eight faults in what is judged, each must turn its checks red. Ports 47201-47275
     (`DR_BASE_PORT`) and the dashboard from 46201 (`DR_DASH_PORT`); every JVM in UTC with 512 MB of
     heap or less.
   - **What a stranger can do to a run, family L10** (`scripts/suite/l10-security.mjs`, layer 10 of
@@ -729,7 +741,7 @@ If you add tests, update this table and nothing else.
     `names`, `history` and `slow` are judged by the suite's own L1 and L2 too (`lid-suite.mjs` over
     the case's folder; its lines are added, with their families). Each check is judged again on its
     control and must fail there; `--fault no-effect` judges every check on its control. The known
-    differences (C-0400, C-0401, C-0404) fail and leave the exit code alone; `--fault known-gone` judges them on
+    differences (C-0400, C-0401) fail and leave the exit code alone; `--fault known-gone` judges them on
     the state a fix would bring and each must fail. `--judge <dir>` judges saved runs again; `--jar`
     works as in L8. Every bind is 127.0.0.1, checked with netstat; ports from 48000
     (`L12_BASE_PORT`); every JVM in UTC with 512 MB of heap or less; no token is written. A page
@@ -763,10 +775,7 @@ If you add tests, update this table and nothing else.
     limit, JMeter's health; over 70 minutes the live set at 60 min, its growth after the live window
     filled, the frozen slots against `window.max` and the minutes of the run, and a reload. After each
     run with LID the harness's own `compare.py` is run over its folder. `figures.md` holds the figures
-    as tables; `docs/TODO.md` (Current Limitations) holds the measured ones. A count that a candidate
-    explains exactly fails with `known` and leaves the exit code alone (LID-L14-013 after the reload:
-    C-0444, an open connection keeps the slots of its catch-up); `--recording-fault known-gone` shows
-    the line failing once the difference is gone. `--judge <dir>` judges saved runs again; ports from
+    as tables; `docs/TODO.md` (Current Limitations) holds the measured ones. `--judge <dir>` judges saved runs again; ports from
     48400 (`L14_BASE_PORT`), every bind 127.0.0.1, checked with netstat; every JVM in UTC; no token is
     written.
   - **The package, family L90** (`scripts/suite/l90-package.mjs` and `l90-gui-plan.groovy`; mission
@@ -903,9 +912,11 @@ the stop is sent in the click handler, so the record is complete once the click 
 only makes sense within a single worker.
 
 **`@Tag("slow")`** marks eight tests in `DashboardServerTest`, five of them
-idle-timeout tests.
-Their waits *are* the assertion — the behaviour under test is how long the
-server takes to give up — so they cannot be mocked away, and they cost ~42s.
+idle-timeout tests, and the four of `BrokenOffRunTest`. The waits of the eight
+*are* the assertion: the behaviour under test is how long the server takes to
+give up. The four each start a small JMeter in a JVM of its own and wait for it to
+exit, because what they test is whether it does after a test that JMeter broke off.
+So none can be mocked away, and the twelve take as long as those waits do.
 Smoke skips them; regression runs them. They guard the path that decides
 whether a headless JMeter run ever exits, so don't delete them to save time.
 
@@ -924,9 +935,10 @@ node scripts/mutation-test.mjs --packages server --threads 6               # abo
 ```
 
 It writes `test-results/mutation/`: `coverage.json` and `mutation.json` per class, `survivors.md` (every mutant
-that survived or was not covered), and the tools' own reports. `--skip-slow` leaves the eight `@Tag("slow")` waits
-out of the mutation run: they test the idle timeout, and they cost about 28 s for every engine mutant they reach. For
-`server` keep them: they are its only tests of the idle timeout. PIT runs six test JVMs at once, and
+that survived or was not covered), and the tools' own reports. `--skip-slow` leaves the `@Tag("slow")` tests
+out of the mutation run: those of `DashboardServerTest` test the idle timeout, and they cost about 28 s for every engine
+mutant they reach. For `server` keep them: they are its only tests of the idle timeout. `BrokenOffRunTest` counts for
+nothing here: its JVMs run the code without PIT's changes. PIT runs six test JVMs at once, and
 `DashboardServerTest` binds ports that `findFreePort` found free a moment before, so another of those JVMs can take one
 first: a test then fails for that reason, and PIT counts its mutant killed. A survivor is always real; a kill by a
 server test is checked before it is believed.

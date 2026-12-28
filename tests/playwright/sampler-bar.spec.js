@@ -74,7 +74,6 @@ test('4 samplers: the bar as it always was, with no link', async ({ page }) => {
   expect(b.rows).toBe(1);
   expect(b.scrolls).toBe(false);
   await expect(more(page)).toBeHidden();
-  await expect(list(page)).not.toHaveAttribute('tabindex', /.*/);
   await list(page).evaluate((l) => { l.style.maxHeight = 'none'; l.style.overflow = 'visible'; });
   expect((await bar(page)).bar, 'as high as without the limit').toBe(b.bar);
 });
@@ -128,7 +127,6 @@ for (const [size, rows] of [[16, 3], [32, 2]]) {
         expect(folded.inView, `${where}: rows seen whole`).toBeLessThan(rows);
         await expect(more(p), where).toHaveText(`Show all (${n})`);
         await expect(more(p), where).toBeVisible();
-        await expect(list(p), `${where}: a stop for the Tab key`).toHaveAttribute('tabindex', '0');
         await more(p).click();
         expect(await bar(p), `${where}, opened`).toMatchObject({ rows, inView: rows, scrolls: false });
         // Measured again while it is open, the list still has its way back.
@@ -217,15 +215,15 @@ for (const where of ['the page', 'the snapshot']) {
 test('the keyboard reaches the list, scrolls it, and opens it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await loadRun(page, manySamplersCatchup());
-  await list(page).focus();
-  await expect(list(page)).toBeFocused();
   await expect(list(page)).toHaveAttribute('aria-label', 'Samplers');
+  await list(page).locator('input').first().focus();
   await page.keyboard.press('End');
   await expect.poll(() => list(page).evaluate((l) => l.scrollTop)).toBeGreaterThan(100);
+  await expect(list(page).locator('.sampler-color-dot').last(), 'the last sampler\'s colour, in view').toBeFocused();
+  await expect(list(page).locator('.sampler-color-dot').last()).toBeInViewport();
   await more(page).focus();
   await page.keyboard.press('Enter');
   await expect(more(page)).toHaveText('Show fewer');
-  await expect(list(page), 'nothing to scroll: no stop for the Tab key').not.toHaveAttribute('tabindex', /.*/);
 });
 
 test('the colour picker of a sampler at the right edge stays inside the window', async ({ page }) => {

@@ -73,6 +73,26 @@ Dark mode and colorblind mode work independently — all 4 combinations are supp
 | Dark + Standard | `dark-mode` |
 | Dark + Colorblind | `dark-mode cb-mode` |
 
+## Keyboard
+
+Tab goes from control to control, in the dashboard and in an exported snapshot. A list that can hold hundreds is one stop: inside it the arrow keys, Home and End move.
+
+| Where | Keys |
+|-------|------|
+| **Samplers in the filter bar** | Arrow keys: the checkboxes and color dots. Space: tick or untick. Enter on a dot: its color picker |
+| **Color picker** | Arrow keys: the swatches. Enter: pick. Escape: close |
+| **Samplers table, a column header** | Enter: sort by it, again: the other way |
+| **Samplers table, the rows** | Arrow keys, Home and End: the samplers. Enter: open or close its mini-charts |
+| **A chart, its values** | Left and Right, Home and End: the values, with the hover box. Escape: close it |
+| **A chart, its zoom** | + and -: zoom in and out around that value. Shift with Left or Right: move the part shown. 0: the whole run |
+| **A chart, its legend** | Up and Down: the lines. Enter or Space: hide or show that line |
+
+A chart shows its keys when Tab reaches it. A screen reader reads the chart's name and its keys, then each value as the hover box shows it, the time a zoom shows, and whether a line is shown or hidden. Save PNG and Fullscreen are read with their chart's name. After a click on a chart its keys are off, so that the arrow keys go on scrolling the page.
+
+## Narrow Windows
+
+The dashboard and an exported snapshot fit a window down to 320 px wide: a phone, or a laptop zoomed to 400 %. Up to 600 px the header, the tabs, the filter bar and the footer wrap, and the Errors tab's two charts stand one under the other. Only a table scrolls sideways, in its own box. In a window that is also under 500 px high, the header and the footer scroll with the page.
+
 ## Color Palettes
 
 Chart line colors are controlled separately from semantic colors:

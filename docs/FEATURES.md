@@ -52,13 +52,13 @@ Eight cards arranged in a 4x2 grid, each updating in real-time from cumulative s
 | Total Samples | Running count, exact and grouped (12,345). Every number on the page prints this way on any machine, whatever its language, as in JMeter's report |
 | Error Rate | Percentage with 2 decimal places |
 | Duration | HH:MM:SS elapsed time |
-| Max Threads | Peak concurrent thread count |
+| Max Threads | Peak concurrent thread count; on a distributed run, of all engines together. There it goes by the second, so it can read too high when one engine ends threads and another starts some within the same second |
 | Average Response Time | Average response time in ms/s/min |
 | P95 | The exact 95th percentile of all samples (the Aggregate Report's TOTAL row) |
 | Throughput | Overall request rate, in the units and format of JMeter's Aggregate Report: "49.8/sec", "46.3/min", ".5/hour" |
 | Total Errors | Running error count |
 
-**Duration and Throughput calculation:** Throughput divides by the time from the first sample's start to the last sample's end, as JMeter's Aggregate Report does. Duration counts from the first sample: up to now while the test runs, and to the last sample's end once it has ended.
+**Duration and Throughput calculation:** Throughput divides by the time from the first sample's start to the last sample's end, as JMeter's Aggregate Report does. A transaction ends after its pauses, also when they are left out of its time (JMeter's default). JMeter's HTML report, and an Aggregate Report that loads the results file afterwards, leave those pauses out and show a higher rate, most of all on a short run. Duration counts from the first sample: up to now while the test runs, and to the last sample's end once it has ended.
 
 **Trend arrows:** Six cards (Total Samples, Error Rate, Average Response Time, P95, Throughput, Total Errors) show directional trend arrows comparing the current cumulative value to the previous update. Arrows are color-coded: green for favorable change, red for unfavorable change. The "good direction" varies by metric -- increasing throughput is good, increasing error rate is bad.
 
@@ -90,16 +90,17 @@ Per-sampler latency (solid lines) and connect time (dashed lines with reduced th
 
 ### Common Chart Features
 All Timeline charts share:
-- **Hover tooltips** -- exact values at any data point with sampler name truncation and color dots
+- **Hover tooltips** -- exact values at any data point with sampler name truncation and color dots; the other Timeline charts show theirs of the same moment, and after a zoom the box names the moment under the mouse
 - **Zoom and pan** -- mouse wheel to zoom, drag inside the chart to pan, via dataZoom
 - **Time range slider** -- draggable slider at the bottom of each chart
-- **Legend toggle** -- click legend items to show/hide individual series
+- **Keyboard and screen reader** -- each chart, the Errors tab's and the mini-charts too, is one stop of the Tab key and shows its keys: Left and Right go over the values, + and - zoom, Up and Down go over the legend. What a mouse would see in the box is read out. All keys: [Keyboard](Tutorial/07-Dark-Mode-Accessibility.md#keyboard)
+- **Legend toggle** -- click legend items to show/hide individual series; a hidden one stays hidden through updates and filters, until you click it again, another run starts, or the page has to connect again (see [Auto-Reconnect](#auto-reconnect))
 - **Legend truncation** -- sampler names capped at 30 characters with hover tooltip for the full name
 - **Smooth lines** -- all series use smooth interpolation
 - **Fullscreen** -- expand any chart to full viewport; header with Exit button stays visible on top
-- **PNG export** -- save-as-image button in the chart toolbox (2x pixel ratio for retina)
-- **Cross-chart zoom sync** -- all five Timeline charts are connected via `echarts.connect()`; zooming or panning one chart synchronizes all others
-- **Drag-and-drop reorder** -- drag charts by the grip handle to rearrange; order persisted in localStorage
+- **PNG export** -- Save PNG button on the chart's card (that chart alone, 2x pixel ratio for retina)
+- **Cross-chart zoom sync** -- all five Timeline charts are connected via `echarts.connect()`; zooming or panning one chart synchronizes all others, and the Summary tab's Response Time chart shows the same part of the run
+- **Drag-and-drop reorder** -- drag charts by the grip handle to rearrange (a drag inside a chart pans it); order persisted in localStorage
 - **Adaptive time formatting** -- X-axis labels use wall-clock (HH:MM:SS) or elapsed (+HH:MM:SS) depending on the time display toggle
 - **Smart Y-axis formatting** -- response time axes auto-adapt between ms, s, and min depending on magnitude
 - **connectNulls** -- all chart series connect across null/missing data points, handling sparse data from Open Model Thread Groups
@@ -131,8 +132,10 @@ Full table with the following columns:
 
 **Cumulative statistics:** The table always shows full-test cumulative values, not windowed data. This ensures consistent reporting regardless of the selected time window.
 
+**While the test runs,** a row, or the Σ Total row, can now and then hold one request more in one number than in another, for example in Throughput and KB/sec but not yet in # Samples: the request that ended while the row was being read. The next update is right again, and so are the final numbers. The live numbers of JMeter's own Aggregate Report can do the same.
+
 ### Sortable Columns
-Click any column header to sort ascending; click again to sort descending. Sort indicators (triangles) appear next to the active sort column.
+Click any column header to sort ascending; click again to sort descending. Sort indicators (triangles) appear next to the active sort column, in the exported snapshot too. With the keyboard: Tab to a header, Enter sorts.
 
 ### Searchable
 A text filter box above the table filters rows by sampler name as you type.
@@ -153,12 +156,12 @@ When an SLA is set, each sampler row shows an inline SLA badge. Without one noth
 Badges are color-coded: green (PASS), amber (WARN), red (FAIL).
 
 ### Per-Sampler Detail Expansion
-Click any sampler row to expand an inline detail panel with **3 mini-charts**:
+Click any sampler row to expand an inline detail panel with **3 mini-charts** (with the keyboard: Tab to the rows, which are one stop, the arrow keys to the sampler, Enter):
 - **Response Time** -- per-sampler response time using the selected metric
 - **Throughput** -- per-sampler throughput over time
 - **Error Rate** -- per-sampler error rate with area fill
 
-Detail charts update in real-time alongside the main charts. Any number of samplers can be expanded at once. Charts are arranged in a 3-column grid below the sampler row. Mini-chart time labels count from the start of the test (30s, 2:15) matching WebInsightReport style; after two hours they switch to the main charts' Clock/Elapsed format. Zooming one mini-chart zooms all of them, every expanded sampler and all three KPIs, as the Timeline's charts zoom together. The zoom is not reset by live data updates: while zoomed the mini-charts hold still, and zoomed back out to the whole run they follow live data again.
+Detail charts update in real-time alongside the main charts, and follow the filter bar (Metric, Granularity, Palette, a sampler's own color) at once, after the run and while zoomed too. Any number of samplers can be expanded at once. Charts are arranged in a 3-column grid below the sampler row. Mini-chart time labels count from the start of the test (30s, 2:15) matching WebInsightReport style; after two hours they switch to the main charts' Clock/Elapsed format. Zooming one mini-chart zooms all of them, every expanded sampler and all three KPIs, as the Timeline's charts zoom together. The zoom is not reset by live data updates: while zoomed the mini-charts hold still, and zoomed back out to the whole run they follow live data again.
 
 ### Transaction Controller Hierarchy
 Parent and child rows come from JMeter's own results, not from sampler names: when a sample carries sub-results, as a Transaction Controller with "Generate parent sample" produces, each sub-result is a child of that sample. Children are sorted with the other rows, not grouped under their parent:
@@ -189,16 +192,17 @@ Two charts displayed side by side:
 **Errors by Sampler (Bar):**
 - Vertical bar chart showing the top 15 samplers by error count with per-sampler colors
 - Sorted by count descending
-- Sampler names truncated at 25 characters in axis labels
+- Sampler names truncated at 25 characters in axis labels, and to fewer in a narrow window; the tooltip shows the full name
 - Charts refresh automatically on tab switch
 
 ### Error Details Table
-A table of individual error records with columns: Time, Sampler, Response Code, Response Message, URL.
+A table of individual error records with columns: Time, Sampler, Response Code, Response Message, Failure Message, URL.
 - **Time** -- the failed sample's own start, as in JMeter's results file (a transaction's failed step has its own); newest first
 - **Error count** displayed in both the section header and the Errors tab label (e.g., "Errors (42)")
 - **Error code badges** -- colored badges for response codes
 - **Sampler name truncation** -- names capped at 250px with hover tooltip
-- **Response Message and URL truncation** -- capped at 60 characters
+- **Failure Message** -- the text of the check that failed (an assertion), as in the `failureMessage` column of JMeter's results file; `Assertion failed` for a failure on a good answer (code 200 to 399) without a text; empty when the code and message already say why. Cut at 200 characters; the whole of that shows on hover
+- **Response Message, Failure Message and URL truncation** -- capped at 60 characters
 - **CSV export** -- "Export CSV" button downloads every error record the server keeps (up to 100 by default), not only the 50 shown
 
 The server retains up to 100 recent error samples (configurable). The table shows up to 50 results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors; the ⓘ beside the heading says both.
@@ -211,13 +215,15 @@ A persistent filter bar. The sampler pills choose which samplers the charts draw
 
 ### Checkbox Pills
 Each sampler appears as a pill-shaped label with:
-- A checkbox (hidden native input, styled custom box with checkmark)
+- A checkbox (a native one, styled as a box with checkmark)
 - A color dot matching the chart series color
 - A truncated sampler name (max 200px) with hover tooltip
 
 A checked pill has its checkbox filled in the primary color. An unchecked pill shows an empty box and a grey name, still readable (4.5:1 or more), and keeps its color dot.
 
 The pills take up to three rows. When there are more samplers than that, or a larger minimum font size set in the browser makes the rows too high, the list gets its own scroll bar and a **Show all (N)** link under it, where N is the number of samplers; the link opens the whole list, and **Show fewer** folds it again. The exported snapshot does the same.
+
+With the keyboard the whole list is one stop of the Tab key, whatever its size: the arrow keys, Home and End move between the checkboxes and the color dots, Space ticks, Enter on a dot opens its color picker. The exported snapshot does the same.
 
 ### Select All / None
 Quick toggle links to check or uncheck all samplers at once, including the Sigma Total.
@@ -246,10 +252,10 @@ Save and restore sampler visibility configurations:
 ### Palette Selection
 Three built-in palettes available via toggle buttons in the filter bar:
 - **Default** -- 20 colors: ECharts' own nine, then eleven more
-- **Okabe-Ito** -- colorblind-friendly palette optimized for deuteranopia and protanopia (10 colors)
+- **Okabe-Ito** -- colorblind-friendly palette optimized for deuteranopia and protanopia (10 colors). As drawn, its two nearest colors are at least as far apart as in the published palette, for those readers too
 - **High Contrast** -- maximum visual separation using primary colors (10 colors)
 
-A palette color that is too faint for the theme, under 3:1 against the chart card or against its sampler's button in the filter bar (WCAG 2.1, 1.4.11), is drawn in a stronger shade of itself: darker in the light theme, lighter in the dark one. This holds for the lines, their legend marks, the color dots and squares, the error charts and the Active Threads line, on the page and in the exported snapshot. For the colors that JMeter Web Insight Report has too, the shades are the ones it uses, except for five in the light theme that are a touch darker here, for the dot on its button: the red of Default, the light blue and the pink of Okabe-Ito, and the green and the orange of High Contrast. The color picker offers the palettes as they are published, and a color you pick yourself is drawn as you picked it.
+A palette color that is too faint for the theme, under 3:1 against the chart card or against its sampler's button in the filter bar (WCAG 2.1, 1.4.11), is drawn in a stronger shade of itself: darker in the light theme, lighter in the dark one. This holds for the lines, their legend marks, the color dots and squares, the error charts and the Active Threads line, on the page and in the exported snapshot. For the colors that JMeter Web Insight Report has too, the shades are the ones it uses too. The color picker offers the palettes as they are published, and a color you pick yourself is drawn as you picked it.
 
 ### Per-Sampler Color Override
 Click the color dot next to any sampler name in the filter bar to open a color picker:
@@ -257,6 +263,7 @@ Click the color dot next to any sampler name in the filter bar to open a color p
 - Native color input (`<input type="color">`) for any custom color
 - Custom colors persist in localStorage across page reloads
 - Color dot updates immediately; charts refresh after a debounce
+- With the keyboard: Enter on the dot opens it, the arrow keys move between the swatches, Enter picks, Escape closes it
 
 ### Line Thickness
 Toggle between three widths for all chart lines:
@@ -297,6 +304,12 @@ Toggle via the eye icon in the header. Swaps semantic green/red colors to blue/o
 - Works independently with dark mode, producing **4 combinations**: light, dark, light+colorblind, dark+colorblind
 - Persists in localStorage
 - Chart line palettes are not affected -- use the Okabe-Ito palette option separately for colorblind-friendly chart colors
+
+### Keyboard and Screen Reader
+Everything in the filter bar, the Samplers table and the charts works without a mouse, in the dashboard and in an exported snapshot; only moving a Timeline card takes one. The keys: [Keyboard](Tutorial/07-Dark-Mode-Accessibility.md#keyboard).
+
+### Narrow Windows
+Down to 320 px wide (a phone, or a laptop zoomed to 400 %) the header, the tabs, the filter bar and the footer wrap, and only a table scrolls sideways, in its own box. In a window that is also under 500 px high, the header and the footer scroll with the page.
 
 ---
 
@@ -360,7 +373,7 @@ Charts auto-scroll with incoming data. The indicator badge shows "LIVE" with a p
 
 ### Explore Mode
 When a user zooms or pans any chart (via mouse wheel, click-drag, or slider), the dashboard enters explore mode:
-- All charts freeze at the user's zoom position
+- All charts freeze at the user's zoom position: another tab, filter, theme or the end of the run draws them again at the same part of the run. At a granularity coarser than 2s that part begins with the whole period it begins in, and a part inside the run's last period is shown as the last two points; back at 2s it is the part that was chosen. One end dragged there is kept where it was put, and the other one stays where it was chosen
 - Incoming data continues to accumulate in memory
 - Metric cards and the sampler table continue updating in real-time
 - The indicator badge changes to "EXPLORING" (blue)
@@ -463,6 +476,7 @@ Pauses chart and table updates. When paused:
 - Lifecycle changes are not deferred: test end still updates the status header,
   and a reconnect's catch-up repaints from the server's full history (which
   already contains everything the buffer held)
+- Export Snapshot and Copy Summary take the numbers on the screen, those of the pause, and say so
 
 ---
 
@@ -476,17 +490,17 @@ Downloads a self-contained HTML file with all current dashboard data embedded as
 - Works offline with no server and no network connection: the charting library is embedded, not linked. There is one exception, see [Tutorial 09](Tutorial/09-Export-Snapshot.md#file-details)
 - Filename includes the time of the export, in UTC: `live-dashboard-snapshot_2026-03-31T12-30-50.html`
 - Preserves the current dark mode setting
-- Says under the test's name what state the run was in: "Status when saved: Running", Stopping, Ended or Connection lost. Only the numbers of an Ended run are final
+- Says under the test's name what state the run was in: "Status when saved: Running", Stopping, Ended or Connection lost. Only the numbers of an Ended run are final. While updates are paused it adds since when, as in "Ended, updates paused since 10:11:12, not the final numbers"; a page paused after the end holds nothing back and says only "Ended". When JMeter was gone before the page was paused, the time is that of the last update
 
 ### CSV Export
 Two CSV export buttons:
 - **Sampler Statistics CSV** -- exports all samplers with 14 columns (header row + data rows); the Σ Total row is not included. Throughput is per second with five decimals, as the Aggregate Report saves its table
-- **Error Details CSV** -- exports the error records the server keeps (up to `live.dashboard.error.samples.max`, default 100) with 5 columns (Time, Sampler, Response Code, Response Message, URL)
+- **Error Details CSV** -- exports the error records the server keeps (up to `live.dashboard.error.samples.max`, default 100) with 6 columns (Time, Sampler, Response Code, Response Message, Failure Message, URL)
 
 CSV files use UTF-8 encoding with quoted fields and escaped double quotes.
 
 ### PNG Chart Export
-The Summary response time chart and the five Timeline charts include a save-as-image button in the ECharts toolbox (download icon; hover shows "Save PNG"). Downloads a PNG at 2x pixel ratio for retina clarity, on the chart card's background: white in the light theme, dark in the dark one. The error charts and the per-sampler mini-charts have none.
+The Summary response time chart and the five Timeline charts have a Save PNG button on their card, beside Fullscreen. It downloads a PNG of that chart alone at 2x pixel ratio for retina clarity, on the chart card's background: white in the light theme, dark in the dark one. The error charts and the per-sampler mini-charts have none.
 
 ### Copy Summary as HTML
 The "Copy Summary" button in the footer copies an HTML table to the clipboard containing the state of the run ("Status when saved: Running", as in the snapshot) and all 8 metric card values, formatted for pasting into:
@@ -573,12 +587,29 @@ Three behaviours that surprise people because nothing on screen announces them.
 **The dashboard outlives the test.** After the run finishes the server keeps serving so you
 can still read the results, and stops only on the idle timeout above — by default ten
 minutes after the last browser disconnects. A JMeter process that will not exit for ten
-minutes after `... end of run` is doing this, not hanging. An open dashboard tab holds the
+minutes after `... end of run` is doing this, not hanging. A distributed run (`-R`) does the same, on the
+controller. An open dashboard tab holds the
 connection, so the countdown does not start until you close it; `"-Jlive.dashboard.idle.timeout=0"`
 keeps the server up until JMeter exits.
 
+**A test that JMeter breaks off ends too.** JMeter can give up on a test without telling any listener
+that it is over: an Open Model Thread Group with a schedule it cannot read (a mistyped unit, a variable
+that was not filled), or another listener that fails at the start. The dashboard notices that JMeter's
+engine is gone, waits for the Thread Groups that already run, and then ends the run as any other: the page
+says Ended, the idle timeout above begins, and JMeter exits after it. The console and `jmeter.log` say so once:
+
+```
+Live Dashboard: JMeter broke this test off and did not tell the dashboard that it ended. ...
+```
+
+JMeter's own exit code stays 0, as it is without the plugin. On a distributed run the engines are other
+computers' JMeters, and one that breaks a test off is not noticed.
+
 **The port moves when it is taken.** If 7566 is busy the server tries 7567, 7568 … up to
-7575, and logs `Port 7566 was in use, using port 7567 instead`. So running several JMeter
+7575, and logs `Port 7566 was in use, using port 7567 instead`. `localhost` is two addresses,
+`127.0.0.1` and `::1`, and a port that another program holds on either is busy. (A program that
+takes `::1` after the dashboard has started is not noticed: its page then answers at `localhost`,
+the dashboard at `http://127.0.0.1:7566`.) So running several JMeter
 instances at once gives each its own dashboard on its own port — and the **log is the only
 place that records which**. If you run more than ten at once, the later ones get no
 dashboard at all; that failure is printed to stderr as `Live Dashboard: NOT started`.
@@ -631,12 +662,15 @@ When the SSE connection drops (server restart, network interruption), the dashbo
 2. Waits 3 seconds
 3. Automatically reconnects
 
+The charts then start over with the whole run: a zoom ends, and a line hidden in a legend is back. Both stay when the page itself replaced a connection that had gone silent and the same run answers (see below).
+
 **Exception:** When a new test starts, the server broadcasts a `serverClosing` event before shutting down. The browser receives this and permanently disables auto-reconnect, showing "CLOSED" status. This prevents the old tab from connecting to the new test's server. The old tab preserves all data from the previous test.
 
 ### Connection Lost
 The page says what the run is doing only while it hears from JMeter. When the connection ends, or stays open but brings nothing for 15 seconds:
 - The status reads "Connection lost, last update 13:44:54, 5 minutes ago" in place of "Running" or "Stopping"
 - The elapsed timer and the 1m to 30m windows stop at that last update
+- The last update is the one whose numbers the page shows, not the last sign of life: with an update every 30 seconds JMeter may have been heard almost 30 seconds longer. On a page whose updates are paused it is the last one before the pause
 - Stop Test and Shutdown are disabled
 - An ended run stays "Ended": only the badge shows DISCONNECTED
 

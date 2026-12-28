@@ -12,7 +12,7 @@ Live Insight Dashboard is an **Apache JMeter plugin** that shows test metrics **
 - **Live streaming** — metrics reach the browser over Server-Sent Events (SSE) as the test runs, once per update interval: every 2 seconds by default, and 1 second at the fastest.
 - **Works in GUI and CLI mode** — add the Live Insight Dashboard listener to your test plan; the same plan runs in GUI mode or non-GUI (CLI) mode.
 - **Interactive charts** — zoom, pan, filter by sampler, sort tables, drag-reorder charts, fullscreen individual panels.
-- **Error analysis** — a pie chart of errors by response code, a bar chart of errors by sampler, and a table of recent errors with sampler, code, message and URL.
+- **Error analysis** — a pie chart of errors by response code, a bar chart of errors by sampler, and a table of recent errors with sampler, code, message, the check that failed, and URL.
 - **SLA monitoring** — optional P95 and error rate thresholds: a reference line on the charts, PASS / WARN / FAIL badges, and a browser notification when a sampler fails.
 - **Apdex scoring** — real-time application performance index, shown as a color-coded badge in the header.
 - **Snapshot export** — download a self-contained HTML file with all the data and interactive charts. It opens without a server.

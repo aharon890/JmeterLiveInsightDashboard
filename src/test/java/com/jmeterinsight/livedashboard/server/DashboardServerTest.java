@@ -1,6 +1,7 @@
 package com.jmeterinsight.livedashboard.server;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jmeterinsight.livedashboard.engine.CatchupSnapshot;
 import com.jmeterinsight.livedashboard.engine.LiveAggregator;
 import com.jmeterinsight.livedashboard.plugin.ListenerLog;
 import org.apache.jmeter.samplers.SampleResult;
@@ -11,6 +12,8 @@ import org.junit.jupiter.api.Test;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -39,9 +42,16 @@ class DashboardServerTest {
 
     // --- Helpers ---
 
+    /**
+     * A free port with room above it: a server that cannot have its port tries the nine after it, and there is none after 65535.
+     */
     private int findFreePort() throws IOException {
-        try (ServerSocket s = new ServerSocket(0)) {
-            return s.getLocalPort();
+        while (true) {
+            try (ServerSocket s = new ServerSocket(0)) {
+                if (s.getLocalPort() <= 65535 - 9) {
+                    return s.getLocalPort();
+                }
+            }
         }
     }
 
@@ -499,10 +509,15 @@ class DashboardServerTest {
      * debugger, a paused VM, a hung proxy. The connection stays open, so no write to it fails.
      */
     private Socket openStalledSseReader(int port) throws IOException {
+        return request(port, "/api/events", 4096);
+    }
+
+    /** Sends a request on a raw socket; the caller reads the answer, or does not. */
+    private Socket request(int port, String path, int receiveBuffer) throws IOException {
         Socket socket = new Socket();
-        socket.setReceiveBufferSize(4096); // before connect: the window is agreed there
+        socket.setReceiveBufferSize(receiveBuffer); // before connect: the window is agreed there
         socket.connect(new InetSocketAddress("127.0.0.1", port), 3000);
-        socket.getOutputStream().write(("GET /api/events HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\n\r\n")
+        socket.getOutputStream().write(("GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\n\r\n")
                 .getBytes(StandardCharsets.US_ASCII));
         socket.getOutputStream().flush();
         return socket;
@@ -603,6 +618,43 @@ class DashboardServerTest {
             flood.join(20000);
             assertFalse(flood.isAlive(), "the broadcasts did not finish");
             awaitConnectedClients(port, 0, 5000);
+        }
+    }
+
+    /**
+     * Two long answers are built at a time, and a reader that stopped in the middle of its own kept that turn while
+     * the server waited for it: with two of them no new tab got any data (F-359).
+     */
+    @Test
+    void testANewTabGetsItsCatchupWhileTwoOthersStoppedInTheMiddleOfTheirs() throws Exception {
+        assertANewTabGetsItsCatchupWhileTwoReadersStopped("/api/events");
+    }
+
+    /** The same with the history: nothing drops such a request, so there it was for good. */
+    @Test
+    void testANewTabGetsItsCatchupWhileTwoHistoryRequestsStopped() throws Exception {
+        assertANewTabGetsItsCatchupWhileTwoReadersStopped("/api/history");
+    }
+
+    private void assertANewTabGetsItsCatchupWhileTwoReadersStopped(String path) throws Exception {
+        int port = findFreePort();
+        server = startServer(aggregatorOfALongRun(600, 200), port); // ~10 MB an answer, more than the buffers hold
+
+        try (Socket first = request(port, path, 4096); Socket second = request(port, path, 4096)) {
+            Thread.sleep(1000); // both are being written, and wait for their readers
+
+            HttpURLConnection fresh = openConnection(port, "/api/events");
+            fresh.setConnectTimeout(3000);
+            fresh.setReadTimeout(5000);
+            assertEquals(200, fresh.getResponseCode());
+            String start;
+            try {
+                start = new String(fresh.getInputStream().readNBytes(14), StandardCharsets.US_ASCII);
+            } catch (SocketTimeoutException nothingCame) {
+                start = "nothing in 5 s";
+            }
+            assertEquals("event: catchup", start, "a new tab, while two readers of " + path + " had stopped");
+            fresh.disconnect();
         }
     }
 
@@ -953,6 +1005,32 @@ class DashboardServerTest {
         conn2.disconnect();
     }
 
+    /** The dashboard of a distributed run is started by a daemon thread of RMI, and closed with JMeter 5 s after the test (F-298). */
+    @Test
+    void testTheServerKeepsJMeterOpenWhicheverThreadStartedIt() throws Exception {
+        int port = findFreePort();
+        Set<Thread> others = dispatchers();
+        FutureTask<DashboardServer> start = new FutureTask<>(() -> startServer(createAggregator(), port));
+        Thread rmi = new Thread(start, "a daemon, as RMI's");
+        rmi.setDaemon(true);
+        rmi.start();
+        server = start.get(10, TimeUnit.SECONDS);
+
+        Set<Thread> own = dispatchers();
+        own.removeAll(others);
+        assertEquals(1, own.size(), "the server's dispatcher: " + own);
+        assertFalse(own.iterator().next().isDaemon(), "a daemon dispatcher lets JMeter exit before the idle timeout");
+        assertEquals(200, openConnection(port, "/api/status").getResponseCode());
+    }
+
+    private static Set<Thread> dispatchers() {
+        Set<Thread> found = new HashSet<>();
+        for (Thread t : Thread.getAllStackTraces().keySet()) {
+            if ("HTTP-Dispatcher".equals(t.getName())) found.add(t);
+        }
+        return found;
+    }
+
     /**
      * When the configured port is taken the server auto-increments (up to
      * MAX_PORT_ATTEMPTS) rather than failing. Observed in a real run: two
@@ -997,6 +1075,31 @@ class DashboardServerTest {
             assertTrue(body.contains("\"totalSamples\":3"),
                     "Server on the fallback port should serve the real aggregator");
             conn.disconnect();
+        }
+    }
+
+    /**
+     * localhost is ::1 and 127.0.0.1. The server binds the second, and a browser asks the first: a program that held the
+     * port there got the visitors of this dashboard's link (F-619).
+     */
+    @Test
+    void testAPortHeldOnLocalhostsOtherAddressIsTaken() throws Exception {
+        int port = findFreePort();
+        while (port > 65535 - 10) port = findFreePort();
+        ServerSocket other = null;
+        try {
+            other = new ServerSocket(port, 0, InetAddress.getByName("::1"));
+        } catch (IOException noIpv6Here) {
+            org.junit.jupiter.api.Assumptions.abort("this machine has no ::1 to hold a port on");
+        }
+        try (ServerSocket held = other) {
+            server = new DashboardServer(port, "localhost", createAggregator(), "Localhost");
+            server.start();
+            assertTrue(server.getPort() > port, "http://localhost:" + port + " opens the other program, and the dashboard says it is there");
+            server.stop();
+
+            server = startServer(createAggregator(), port); // bound to 127.0.0.1, which is what its link says
+            assertEquals(port, server.getPort(), "the link of a dashboard on 127.0.0.1 is its own");
         }
     }
 
@@ -1188,32 +1291,127 @@ class DashboardServerTest {
         server = null; // prevent double-stop in tearDown
     }
 
+    /**
+     * A new run in the same JMeter announces itself to the open tabs and stops their server on the next line
+     * (LiveDashboardListener.startDashboard). The stop used to empty each tab's queue, the announcement in it, unless
+     * the tab's writer was quicker; here the writer is still busy with what came before (F-168).
+     */
     @Test
-    void testServerClosingEventSentBeforeStop() throws Exception {
+    void testATabHearsOfTheNewRunThoughItsServerStopsAtOnce() throws Exception {
         int port = findFreePort();
-        LiveAggregator agg = createPopulatedAggregator();
-        server = startServer(agg, port);
+        server = startServer(createPopulatedAggregator(), port);
+        try (Socket tab = request(port, "/api/events", 1 << 16)) {
+            awaitConnectedClients(port, 1, 5000);
+            flood(server, 5).join(5000); // more than the buffers of both ends hold, so the writer waits for the tab
 
-        // Connect SSE client
-        HttpURLConnection sseConn = openConnection(port, "/api/events");
-        sseConn.setRequestProperty("Accept", "text/event-stream");
-        sseConn.setReadTimeout(5000);
-        sseConn.connect();
-        InputStream sseStream = sseConn.getInputStream();
+            DashboardServer ofTheRunBefore = server;
+            Thread newRun = new Thread(() -> {
+                ofTheRunBefore.broadcastEvent("serverClosing", Map.of("reason", "newTestStarting"));
+                ofTheRunBefore.stop();
+            });
+            newRun.start();
+            while (!server.isStopped()) Thread.sleep(1);
+            Thread.sleep(50); // a stop that drops the tabs has done so by now
 
-        // Read catchup
-        readSseEvent(sseStream, 3000);
+            tab.setSoTimeout(5000);
+            String stream = readToTheEnd(tab.getInputStream());
+            newRun.join(5000);
+            assertTrue(stream.contains("\"event\":\"serverClosing\""), "the tab was told of the new run; its stream of "
+                    + stream.length() + " characters ended with: " + stream.substring(Math.max(0, stream.length() - 200)));
+        }
+    }
 
-        // Broadcast serverClosing then stop (simulates what testStarted does)
-        server.broadcastEvent("serverClosing", Map.of("reason", "newTestStarting"));
+    /** All that arrives before the connection closes, ended or cut off. */
+    private static String readToTheEnd(InputStream is) {
+        ByteArrayOutputStream read = new ByteArrayOutputStream();
+        byte[] buf = new byte[1 << 16];
+        try {
+            for (int len; (len = is.read(buf)) != -1; ) read.write(buf, 0, len);
+        } catch (IOException cutOff) {
+            // a connection that was dropped, not ended
+        }
+        return new String(read.toByteArray(), StandardCharsets.UTF_8);
+    }
 
-        // Read the serverClosing event
-        String event = readSseEvent(sseStream, 3000);
-        assertTrue(event.contains("serverClosing"),
-                "Should receive serverClosing event, got: " + event.substring(0, Math.min(200, event.length())));
+    /** The last frames wait for a tab that reads, and only a second for one that does not: the next run starts after them. */
+    @Test
+    void testAStalledReaderDoesNotHoldTheStop() throws Exception {
+        int port = findFreePort();
+        server = startServer(createPopulatedAggregator(), port);
+        try (Socket stalled = openStalledSseReader(port)) {
+            awaitConnectedClients(port, 1, 5000);
+            flood(server, 3).join(5000);
+            Thread stop = new Thread(server::stop, "test-stop");
+            stop.setDaemon(true);
+            stop.start();
+            stop.join(5000);
+            assertFalse(stop.isAlive(), "the stop is still waiting on a reader that does not read");
+        }
+    }
 
-        server.stop();
-        sseConn.disconnect();
+    // --- Which build runs ---
+
+    /**
+     * With an older jar left in lib/ext the classes come from both: those that both hold from one of them, the rest from the
+     * other. The server named the version of whichever jar gave the first class of its package (F-618).
+     */
+    @Test
+    void testTheVersionIsThatOfTheJarTheServerCameFrom(@org.junit.jupiter.api.io.TempDir Path libExt) throws Exception {
+        String onlyInTheOther = DashboardServer.class.getName() + "$SseClient";
+        URL runs = pluginJar(libExt.resolve("runs.jar"), "1.0.0", onlyInTheOther);
+        URL other = pluginJar(libExt.resolve("other.jar"), "2.0.0", "nothing left out");
+        try (URLClassLoader jmeter = new URLClassLoader(new URL[]{runs, other}, getClass().getClassLoader()) {
+            @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (!name.startsWith("com.jmeterinsight.livedashboard.")) return super.loadClass(name, resolve);
+                synchronized (getClassLoadingLock(name)) {
+                    Class<?> loaded = findLoadedClass(name);
+                    return loaded != null ? loaded : findClass(name); // from the jars, not from the build's folder
+                }
+            }
+        }) {
+            Class<?> first = Class.forName(onlyInTheOther, false, jmeter);
+            Class<?> serverClass = Class.forName(DashboardServer.class.getName(), true, jmeter);
+
+            assertEquals(other, first.getProtectionDomain().getCodeSource().getLocation());
+            assertEquals(runs, serverClass.getProtectionDomain().getCodeSource().getLocation());
+            assertEquals("1.0.0", serverClass.getField("PLUGIN_VERSION").get(null));
+        }
+    }
+
+    private static URL pluginJar(Path jar, String version, String leftOut) throws Exception {
+        Path classes = classesFolder();
+        java.util.jar.Manifest manifest = new java.util.jar.Manifest();
+        manifest.getMainAttributes().putValue("Manifest-Version", "1.0");
+        manifest.getMainAttributes().putValue("Implementation-Version", version);
+        try (java.util.jar.JarOutputStream out = new java.util.jar.JarOutputStream(Files.newOutputStream(jar), manifest);
+             java.util.stream.Stream<Path> files = Files.walk(classes)) {
+            for (Path file : (Iterable<Path>) files.filter(f -> f.toString().endsWith(".class"))::iterator) {
+                String entry = classes.relativize(file).toString().replace(File.separatorChar, '/');
+                if (entry.equals(leftOut.replace('.', '/') + ".class")) continue;
+                out.putNextEntry(new java.util.zip.ZipEntry(entry));
+                Files.copy(file, out);
+                out.closeEntry();
+            }
+        }
+        return jar.toUri().toURL();
+    }
+
+    private static Path classesFolder() throws URISyntaxException {
+        return Path.of(DashboardServer.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    }
+
+    /**
+     * The releases up to 1.7.0 read their version from the server's package. JMeter loads every class of its own file, so one
+     * that only this jar holds in that package makes such an older jar say this version while its own code runs: 1.7.0 did
+     * so to 1.6.3 with AccessLink (F-618). A new class goes to another package, or into DashboardServer.
+     */
+    @Test
+    void testTheServersPackageHoldsNoOtherClassThatCouldNameAnOlderJar() throws Exception {
+        try (java.util.stream.Stream<Path> files = Files.list(classesFolder().resolve("com/jmeterinsight/livedashboard/server"))) {
+            assertEquals(List.of("DashboardServer.class"), files.map(f -> f.getFileName().toString())
+                    .filter(name -> !name.contains("$")).sorted().collect(java.util.stream.Collectors.toList()),
+                    "a class that is no longer in the sources is left from an older build: mvn clean");
+        }
     }
 
     // --- Start-up failure handling ---
@@ -1313,16 +1511,8 @@ class DashboardServerTest {
                 "the failure must name the address that could not be bound, got: " + e.getMessage());
     }
 
-    /**
-     * The catch-up of a long run used to exist in memory four times over (Map tree,
-     * String, StringBuilder, bytes) while it was written. Here a client reads only the
-     * first bytes, so TCP backpressure parks the server mid-catch-up: whatever it holds
-     * for that client is held right now.
-     */
-    @Test
-    void testCatchupIsStreamedNotBuiltInMemory() throws Exception {
-        // 600 samplers x 600 closed slots: ~29 MB of (columnar) catch-up JSON
-        int samplers = 600, slots = 600;
+    /** So many closed slots of so many samplers, 2 s each, up to now. */
+    private static LiveAggregator aggregatorOfALongRun(int samplers, int slots) {
         // The slots are made in the past, on a stepped clock, then the clock
         // catches up with real time so the server's own timer behaves normally
         long realNow = System.currentTimeMillis();
@@ -1347,6 +1537,19 @@ class DashboardServerTest {
             clockMs.addAndGet(2000);
         }
         clockMs.set(Long.MIN_VALUE); // from here on: the real clock
+        return agg;
+    }
+
+    /**
+     * The catch-up of a long run used to exist in memory four times over (Map tree,
+     * String, StringBuilder, bytes) while it was written. Here a client reads only the
+     * first bytes, so TCP backpressure parks the server mid-catch-up: whatever it holds
+     * for that client is held right now.
+     */
+    @Test
+    void testCatchupIsStreamedNotBuiltInMemory() throws Exception {
+        int slots = 600;
+        LiveAggregator agg = aggregatorOfALongRun(600, slots); // ~29 MB of (columnar) catch-up JSON
 
         int port = findFreePort();
         server = startServer(agg, port);
@@ -1443,6 +1646,34 @@ class DashboardServerTest {
         assertEquals(200, plain.getResponseCode());
         assertNull(plain.getHeaderField("Content-Encoding"));
         plain.disconnect();
+    }
+
+    /**
+     * A tab is open for hours, its catch-up is written in a moment. The connection used to hold the catch-up, and with
+     * it the 2-second slots that the live window had dropped since (F-381).
+     */
+    @Test
+    void testAnOpenTabKeepsNothingOfItsCatchup() throws Exception {
+        int port = findFreePort();
+        BlockingQueue<java.lang.ref.WeakReference<CatchupSnapshot>> taken = new LinkedBlockingQueue<>();
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE) {
+            @Override public CatchupSnapshot snapshotCatchup(String testName) {
+                CatchupSnapshot snapshot = super.snapshotCatchup(testName);
+                taken.add(new java.lang.ref.WeakReference<>(snapshot));
+                return snapshot;
+            }
+        };
+        server = startServer(agg, port);
+        HttpURLConnection tab = openConnection(port, "/api/events");
+        tab.setReadTimeout(5000);
+        assertTrue(readSseEvent(tab.getInputStream(), 3000).contains("event: catchup"));
+
+        java.lang.ref.WeakReference<CatchupSnapshot> catchup = taken.poll(1, TimeUnit.SECONDS);
+        assertNotNull(catchup, "the tab's catch-up");
+        for (int i = 0; i < 50 && catchup.get() != null; i++) usedHeapAfterGc();
+        assertNull(catchup.get(), "the open tab still holds its catch-up in memory");
+        assertEquals(1, connectedClients(port), "the tab is still open");
+        tab.disconnect();
     }
 
     private static long usedHeapAfterGc() {

@@ -14,7 +14,7 @@ The **"Export Snapshot"** button in the footer downloads a self-contained HTML f
 - Current dark mode setting preserved
 - Filter state (palette, line thickness, metric selection)
 - All cumulative data at the time of export
-- The state of the run, under the test's name: "Status when saved: Running", Stopping, Ended or Connection lost. Only the numbers and the SLA badge of an Ended run are final
+- The state of the run, under the test's name: "Status when saved: Running", Stopping, Ended or Connection lost. Only the numbers and the SLA badge of an Ended run are final. From a page whose updates are paused it adds since when: "Status when saved: Ended, updates paused since 10:11:12, not the final numbers". The numbers are then those on the screen, so the finished test can have more samples and another SLA badge. A page paused only after the end holds every number and says "Ended". When JMeter was gone before you pressed Pause Updates, the time is that of the last update, as in the header
 
 ### What's Not Included
 
@@ -85,7 +85,7 @@ Two CSV export buttons are available:
 
 - **Location:** Errors tab toolbar
 - **Filename:** `live-errors_<timestamp>.csv` (`snapshot-errors_<timestamp>.csv` from a snapshot)
-- **Columns:** 5 columns (Time, Sampler, Response Code, Response Message, URL). Time is the start of the failed sample, in UTC
+- **Columns:** 6 columns (Time, Sampler, Response Code, Response Message, Failure Message, URL). Time is the start of the failed sample, in UTC
 - **Scope:** The error records the server keeps: the latest `live.dashboard.error.samples.max` (default 100), including those past the 50 the table shows
 
 ### CSV Format
@@ -98,16 +98,16 @@ Two CSV export buttons are available:
 
 ## PNG Chart Export
 
-The Summary response time chart and the five Timeline charts include a **save-as-image button** (download icon) in the ECharts toolbox, at the top right of the chart.
+The Summary response time chart and the five Timeline charts have a **Save PNG** button on their card, beside Fullscreen.
 
-![A chart card with the download icon at its top right](../images/chart-card.png)
+![A chart card with Save PNG and Fullscreen at its top right](../images/chart-card.png)
 
 | Property | Value |
 |----------|-------|
 | Format | PNG |
 | Filename | `echarts.png` for every chart, with no time in it: rename the file if you save several |
 | Resolution | 2x pixel ratio (retina quality) |
-| Scope | The individual chart, including legend and axis labels |
+| Scope | The individual chart, including legend and axis labels; on the Timeline too, where the charts are linked |
 
 Available on all Timeline charts and the Summary response time chart, in the live dashboard and in a snapshot. The error charts and the per-sampler mini-charts have no PNG export.
 
@@ -116,4 +116,5 @@ Available on all Timeline charts and the Summary response time chart, in the liv
 - Export the snapshot **after** the test has ended (the status reads Ended), with updates not paused, and before you close or reload the tab: it then holds every request the dashboard received. After Shutdown the status can read Connection lost instead of Ended, as JMeter is gone; the open tab still exports. A snapshot saved while the test runs leaves out the last requests, often the slowest ones, so it can say SLA PASS where the finished test says SLA FAIL.
 - The snapshot HTML works on any machine with a modern browser — no JMeter or server required.
 - Use Copy Summary for quick status updates in team communication channels.
+- A CSV file says nothing about the state of the run: export it after the end, with updates not paused.
 - CSV exports include hidden data, so you can hide columns in the UI for presentation while still exporting complete data.

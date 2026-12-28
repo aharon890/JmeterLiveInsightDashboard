@@ -43,8 +43,28 @@ public class DashboardServer {
      * written by the pom). "unknown" outside a jar, e.g. in unit tests. Logged at
      * start and served in /api/status, so a bug report can say which build it was.
      */
-    public static final String PLUGIN_VERSION = Optional.ofNullable(
-            DashboardServer.class.getPackage().getImplementationVersion()).orElse("unknown");
+    public static final String PLUGIN_VERSION = versionOf(DashboardServer.class);
+
+    /**
+     * The version of the jar this class was loaded from. Its package cannot say: a package has one version, of the jar whose
+     * class came first. With an older jar left beside this one, a class that only one of them holds gave its
+     * version to the other's code (F-618). Releases up to 1.7.0 still read it there, so this package gets no further
+     * class of its own: it would make an older jar that runs name itself as this one.
+     */
+    private static String versionOf(Class<?> loaded) {
+        String version = null;
+        try {
+            File jar = new File(loaded.getProtectionDomain().getCodeSource().getLocation().toURI());
+            if (jar.isFile()) {
+                try (java.util.jar.JarFile file = new java.util.jar.JarFile(jar)) {
+                    version = file.getManifest().getMainAttributes().getValue("Implementation-Version");
+                }
+            }
+        } catch (Exception | LinkageError unreadable) {
+            version = loaded.getPackage().getImplementationVersion(); // right wherever there is one jar
+        }
+        return version == null ? "unknown" : version;
+    }
 
     private static final int MAX_PORT_ATTEMPTS = 10;
     private int port;
@@ -79,8 +99,9 @@ public class DashboardServer {
     private final Object broadcastLock = new Object();
 
     // A catch-up (or /api/history) of a long run is large to write even when
-    // streamed; a few tabs reloading at once must not each hold a slice of
-    // heap and a socket's worth of buffers. Extra requests wait their turn.
+    // streamed; a few tabs reloading at once must not all be built at the same
+    // time beside the test. Extra requests wait their turn. A turn is for building
+    // only: ReaderStream gives it back while a write waits for its reader.
     private final Semaphore catchupPermits = new Semaphore(2);
     private ScheduledExecutorService scheduler;
     private ScheduledExecutorService heartbeat;
@@ -130,6 +151,9 @@ public class DashboardServer {
         IOException lastEx = null;
         for (int attempt = 0; attempt < MAX_PORT_ATTEMPTS; attempt++) {
             try {
+                if (localhostIsTaken(port + attempt)) {
+                    throw new java.net.BindException("another program answers at localhost:" + (port + attempt));
+                }
                 httpServer = HttpServer.create(new InetSocketAddress(bind, port + attempt), 0);
                 if (attempt > 0) {
                     log.info("Port {} was in use, using port {} instead", port, port + attempt);
@@ -174,7 +198,7 @@ public class DashboardServer {
                 t.setDaemon(true);
                 return t;
             }));
-            httpServer.start();
+            startDispatcher();
 
             // Start periodic data broadcast to SSE clients
             scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -204,6 +228,42 @@ public class DashboardServer {
         }
 
         log.info("Dashboard HTTP server started on {}:{}", bind, port);
+    }
+
+    private static final int LOOPBACK_CONNECT_MS = 100; // an open port answers in far less; Windows can take 2 s to refuse for a closed one
+
+    /**
+     * Whether another program answers where this dashboard's link leads. Binding does not tell. The link says localhost,
+     * which is ::1 and 127.0.0.1: the server binds one of them, a browser asks ::1 first, and the link opened the other
+     * program, whose Stop Test stopped another run (F-619). A bind to all addresses can succeed beside a program that
+     * holds one of the two. Any other bind is in the link itself.
+     */
+    private boolean localhostIsTaken(int candidate) {
+        String[] unseen = "localhost".equalsIgnoreCase(bind) ? new String[]{"::1"}
+                : "0.0.0.0".equals(bind) ? new String[]{"::1", "127.0.0.1"} : new String[0];
+        for (String address : unseen) {
+            try (java.net.Socket caller = new java.net.Socket()) {
+                caller.connect(new InetSocketAddress(address, candidate), LOOPBACK_CONNECT_MS);
+                return true;
+            } catch (IOException | IllegalArgumentException nobodyThere) {
+                // the port is free there, or this machine has no such address
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Starts the JDK's server from a thread that is no daemon. Its dispatcher takes that flag over from whoever
+     * starts it, and it is the one thread that keeps JMeter open for the review after the test: all of ours are
+     * daemons. JMeter calls the listener of a distributed run from a daemon thread of RMI, so there the
+     * dashboard was gone 5 seconds after the test, whatever its idle timeout (F-298).
+     */
+    private void startDispatcher() {
+        CompletableFuture.runAsync(httpServer::start, task -> {
+            Thread starter = new Thread(task, "LiveDashboard-Starter");
+            starter.setDaemon(false);
+            starter.start();
+        }).join();
     }
 
     /**
@@ -241,6 +301,7 @@ public class DashboardServer {
         if (heartbeat != null) {
             heartbeat.shutdownNow();
         }
+        letReadersFinish();
         for (SseClient client : sseClients) {
             client.drop();
         }
@@ -254,6 +315,27 @@ public class DashboardServer {
 
     public boolean isStopped() {
         return stopped;
+    }
+
+    private static final long LAST_FRAMES_MS = 1000;
+
+    /**
+     * Gives every tab what is already queued for it, for a second at most: the last frame says that a new test starts,
+     * and dropped with the queue it reached almost no tab, which then went over to the new run by itself (F-168).
+     * Who has not read all of it by then is dropped.
+     */
+    private void letReadersFinish() {
+        for (SseClient client : sseClients) {
+            client.endOnceWritten();
+        }
+        long giveUp = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(LAST_FRAMES_MS);
+        try {
+            while (!sseClients.isEmpty() && System.nanoTime() < giveUp) {
+                Thread.sleep(10);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /**
@@ -663,20 +745,40 @@ public class DashboardServer {
         if (gzip) exchange.getResponseHeaders().set("Content-Encoding", "gzip");
         exchange.sendResponseHeaders(200, 0);
 
-        OutputStream os = gzip ? gzipStream(exchange.getResponseBody()) : exchange.getResponseBody();
+        ReaderStream reader = new ReaderStream(exchange.getResponseBody());
+        OutputStream os = gzip ? gzipStream(reader) : reader;
         SseClient client = new SseClient(os, exchange);
+        // This thread is the client's writer: it writes the catch-up and what queued behind it, then every
+        // frame as it arrives, and comes back when the reader is gone.
+        try {
+            if (joinAndCatchUp(client, reader)) client.writeQueuedFrames();
+        } finally {
+            client.finish();
+            if (sseClients.remove(client) && sseClients.isEmpty()) onClientDisconnected();
+            log.debug("SSE client gone. Total clients: {}", sseClients.size());
+        }
+    }
+
+    /**
+     * Adds the client to the open tabs and writes its catch-up; false when that did not reach the reader.
+     *
+     * <p>A method of its own, so that nothing of the catch-up is left when it returns: held by the method that serves
+     * the connection, it kept its 2-second slots in JMeter's memory for as long as the tab was open, long after
+     * the live window had dropped them (F-381).
+     */
+    private boolean joinAndCatchUp(SseClient client, ReaderStream reader) {
         CatchupSnapshot snapshot;
         synchronized (broadcastLock) {
             snapshot = aggregator.snapshotCatchup(testName);
             sseClients.add(client);
         }
+        if (stopped) client.endOnceWritten(); // it came while the others got their last frames
         onClientConnected();
 
         log.debug("SSE client connected. Total clients: {}", sseClients.size());
 
         // Stream the catch-up so the client gets current state; broadcasts
         // meanwhile queue on the client and follow it in order.
-        boolean sent = false;
         try {
             // Two pieces of state the aggregator has no business knowing but the page
             // cannot work without: the real idle timeout (the page otherwise states a
@@ -687,30 +789,22 @@ public class DashboardServer {
             Map<String, Object> extra = new LinkedHashMap<>();
             extra.put("idleTimeoutSeconds", idleTimeoutSeconds);
             extra.put("serverInstanceId", serverInstanceId);
-            catchupPermits.acquire();
+            reader.takeTurn();
             try {
-                sent = client.writeCatchup(out -> {
+                return client.writeCatchup(out -> {
                     try (JsonGenerator gen = newGenerator(out)) {
                         snapshot.writeJson(gen, extra);
                     }
                 });
             } finally {
-                catchupPermits.release();
+                reader.giveTurnBack();
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (Exception e) {
             log.warn("Failed to send catchup data: {}", e.getMessage());
         }
-        // From here this thread is the client's writer: it writes what queued behind the
-        // catch-up, then every frame as it arrives, and comes back when the reader is gone.
-        try {
-            if (sent) client.writeQueuedFrames();
-        } finally {
-            client.finish();
-            if (sseClients.remove(client) && sseClients.isEmpty()) onClientDisconnected();
-            log.debug("SSE client gone. Total clients: {}", sseClients.size());
-        }
+        return false;
     }
 
     private void handleStatus(HttpExchange exchange) throws IOException {
@@ -744,16 +838,68 @@ public class DashboardServer {
         boolean gzip = acceptsGzip(exchange);
         if (gzip) exchange.getResponseHeaders().set("Content-Encoding", "gzip");
         exchange.sendResponseHeaders(200, 0);
-        OutputStream body = gzip ? gzipStream(exchange.getResponseBody()) : exchange.getResponseBody();
-        try (OutputStream os = new BufferedOutputStream(body, 1 << 16)) {
-            catchupPermits.acquire();
+        ReaderStream reader = new ReaderStream(exchange.getResponseBody());
+        try (OutputStream os = new BufferedOutputStream(gzip ? gzipStream(reader) : reader, 1 << 16)) {
+            reader.takeTurn();
             try (JsonGenerator gen = newGenerator(os)) {
                 history.writeBuckets(gen);
             } finally {
-                catchupPermits.release();
+                reader.giveTurnBack();
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * A reader's end of a long answer, used by the thread that builds the answer. It holds that thread's turn
+     * (catchupPermits) and gives it back for as long as a write to the reader takes: two readers that stopped
+     * reading in the middle of their catch-up held both turns, and no new tab got any data until they
+     * were dropped, or for good with /api/history, which nothing drops (F-359).
+     */
+    private final class ReaderStream extends FilterOutputStream {
+        private boolean turn;
+
+        ReaderStream(OutputStream toTheReader) {
+            super(toTheReader);
+        }
+
+        void takeTurn() throws InterruptedException {
+            catchupPermits.acquire();
+            turn = true;
+        }
+
+        void giveTurnBack() {
+            if (!turn) return;
+            turn = false;
+            catchupPermits.release();
+        }
+
+        @Override public void write(int b) throws IOException {
+            write(new byte[]{(byte) b}, 0, 1);
+        }
+
+        @Override public void write(byte[] b, int off, int len) throws IOException {
+            boolean building = turn;
+            giveTurnBack();
+            out.write(b, off, len);
+            if (building) takeTurnAgain();
+        }
+
+        @Override public void flush() throws IOException {
+            boolean building = turn;
+            giveTurnBack();
+            out.flush();
+            if (building) takeTurnAgain();
+        }
+
+        private void takeTurnAgain() throws IOException {
+            try {
+                takeTurn();
+            } catch (InterruptedException dropped) {
+                Thread.currentThread().interrupt();
+                throw new InterruptedIOException("the reader was dropped");
+            }
         }
     }
 
@@ -1004,6 +1150,7 @@ public class DashboardServer {
         private final OutputStream outputStream;
         private final HttpExchange exchange;
         private volatile boolean alive = true;
+        private boolean ending = false; // guarded by queue
 
         // Frames waiting for this client's writer, oldest first. A sender only ever adds here.
         // The stream is written by one thread, the client's own handler thread: the catch-up
@@ -1074,15 +1221,16 @@ public class DashboardServer {
 
         /**
          * Writes every queued frame, in order, as it arrives. Runs on the client's handler
-         * thread and returns when the reader is gone or was dropped.
+         * thread and returns when the reader is gone or was dropped, or has all of it and the
+         * server ends.
          */
         void writeQueuedFrames() {
             try {
                 while (true) {
                     String[] frame;
                     synchronized (queue) {
-                        while (alive && queue.isEmpty()) queue.wait();
-                        if (!alive) return;
+                        while (alive && queue.isEmpty() && !ending) queue.wait();
+                        if (!alive || queue.isEmpty()) return;
                         frame = queue.poll();
                         queuedChars -= frame[1].length();
                     }
@@ -1101,6 +1249,14 @@ public class DashboardServer {
             sb.append("data: ").append(data).append("\n\n");
             outputStream.write(sb.toString().getBytes(StandardCharsets.UTF_8));
             outputStream.flush();
+        }
+
+        /** Ends the client once its writer has written what is queued. */
+        void endOnceWritten() {
+            synchronized (queue) {
+                ending = true;
+                queue.notifyAll();
+            }
         }
 
         /**

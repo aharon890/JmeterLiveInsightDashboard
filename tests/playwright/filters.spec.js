@@ -126,7 +126,7 @@ test.describe('Colour picker', () => {
       // A swatch: the dot at once, the popup closed, every line of this sampler after the redraw, no other.
       await popup.locator(`.color-swatch[style*="${rgb('#FF00FF')}"]`).click();
       await expect(pill(page, ds.sampler).locator('.sampler-color-dot')).toHaveCSS('background-color', rgb('#FF00FF'));
-      await expect(popup).not.toHaveClass(/open/);
+      await expect(popup).toHaveCount(0);
       await settled(page);
       const after = await colours(page, ds.sampler);
       for (const k of Object.keys(before[ds.sampler])) expect(after[k], k).toBe('#FF00FF');
@@ -166,7 +166,6 @@ test.describe('Colour picker', () => {
     await page.click('#testName');
     await expect(page.locator('.color-picker-popup.open')).toHaveCount(0);
     await pill(page, 'Σ Total').locator('.sampler-color-dot').click();
-    await expect(page.locator('.color-picker-popup')).toHaveCount(1); // the first pill's, closed
-    await expect(page.locator('.color-picker-popup.open')).toHaveCount(0);
+    await expect(page.locator('.color-picker-popup')).toHaveCount(0);
   });
 });

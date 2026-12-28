@@ -177,7 +177,8 @@ public class LiveDashboardListener extends ResultCollector {
 
         synchronized (LIFECYCLE_LOCK) {
             // Stale-run recovery: hosts left over from a run whose testEnded
-            // never arrived (crashed remote engine, engine abort) would wedge
+            // never arrived (a crashed remote engine; a run that JMeter broke off, in
+            // the moments before watchEngine ends it) would wedge
             // every later run into the "joined" branch with no live dashboard. When
             // the run identity has moved on, reset and start fresh. When it is
             // unavailable (0) or unchanged, stay conservative: the Set still
@@ -214,7 +215,76 @@ public class LiveDashboardListener extends ResultCollector {
             }
             ownedTestStart = runStart;
             startDashboard();
+            if (server != null) {
+                watchEngine(Thread.currentThread(), server);
+            }
         }
+    }
+
+    // JMeter 5.6.3 runs a test on a thread of this name and calls testStarted on it. On the controller of a
+    // distributed run testStarted comes on an RMI thread instead, which says nothing about the engines.
+    private static final String ENGINE_THREAD = "StandardJMeterEngine";
+
+    static final String BROKEN_OFF = "Live Dashboard: JMeter broke this test off and did not tell the dashboard that it "
+            + "ended. The usual causes are an Open Model schedule JMeter cannot read (a mistyped unit, a variable that was "
+            + "not filled) and a listener that failed. For the first, jmeter.log gives no reason. The dashboard shows what "
+            + "ran before it, and stops as after any other test.";
+
+    /**
+     * Notices a run that JMeter breaks off without telling its listeners (F-713). JMeter's engine then ends on an error
+     * nobody reads: an Open Model schedule it cannot parse, a listener after this one that fails at the start, one before
+     * it that fails with an Error at the end. JMeter would exit, but this server kept it alive for good: the page said
+     * Running, and the idle timeout counts from an end that never came. The one sign of it is the engine's thread: it is
+     * over, and no end came. A normal end comes on that thread, so it is always known first.
+     *
+     * <p>A daemon thread that sleeps until the engine's thread is gone, so it costs a run nothing and keeps no JMeter alive.
+     */
+    private static void watchEngine(Thread engine, DashboardServer watched) {
+        if (!engine.getName().startsWith(ENGINE_THREAD)) return;
+        Thread watch = new Thread(() -> {
+            try {
+                engine.join();
+                Thread.sleep(1000); // a user started in the engine's last moment shows no code of its own yet
+                if (!endToCome(watched)) return; // nearly always: the end came
+                // A Thread Group that started before JMeter broke the test off runs to its end, as it does without
+                // this plugin, and its samples belong to the run.
+                for (Thread user = testThread(); user != null; user = testThread()) {
+                    user.join(1000);
+                }
+                synchronized (LIFECYCLE_LOCK) {
+                    if (!endToCome(watched)) return; // another run began meanwhile
+                    log.warn(BROKEN_OFF);
+                    System.err.println(BROKEN_OFF); // a non-GUI JMeter shows none of its log on the console
+                    startedHosts.clear();
+                    finalizeDashboard();
+                }
+            } catch (InterruptedException e) {
+                log.debug("Live Dashboard: no longer watching JMeter's engine", e);
+            }
+        }, "LiveDashboard-EngineWatch");
+        watch.setDaemon(true);
+        watch.start();
+    }
+
+    /** True while the run this server was started for has not ended. */
+    private static boolean endToCome(DashboardServer ofRun) {
+        synchronized (LIFECYCLE_LOCK) {
+            return server == ofRun && !startedHosts.isEmpty();
+        }
+    }
+
+    /**
+     * A thread that still runs part of a test, or null: a user (JMeterThread, whichever Thread Group started it), or one
+     * that has users left to start. Told by what it runs, not by its name, and not by being the last thread of the JVM:
+     * another listener's threads (JMeter's own Backend Listener has some) may never end after such a run.
+     */
+    private static Thread testThread() {
+        for (Map.Entry<Thread, StackTraceElement[]> thread : Thread.getAllStackTraces().entrySet()) {
+            for (StackTraceElement frame : thread.getValue()) {
+                if (frame.getClassName().startsWith("org.apache.jmeter.threads.")) return thread.getKey();
+            }
+        }
+        return null;
     }
 
     /**
@@ -320,8 +390,7 @@ public class LiveDashboardListener extends ResultCollector {
                     slaP95, slaErrorRate, apdex[0], apdex[1], hidePatterns, System::currentTimeMillis);
             // Read from the JMeter property only, like live.dashboard.bind's -J form: it describes
             // the machine and the run, not the test, and a secret does not belong in a saved plan.
-            com.jmeterinsight.livedashboard.server.AccessLink access =
-                    com.jmeterinsight.livedashboard.server.AccessLink.from(JMeterUtils.getProperty(ACCESS_TOKEN));
+            AccessLink access = AccessLink.from(JMeterUtils.getProperty(ACCESS_TOKEN));
             if (access.note != null) {
                 log.warn(access.note);
             }
@@ -408,7 +477,7 @@ public class LiveDashboardListener extends ResultCollector {
         }
     }
 
-    private void finalizeDashboard() {
+    private static void finalizeDashboard() {
         if (aggregator != null) {
             aggregator.testEnded();
         }

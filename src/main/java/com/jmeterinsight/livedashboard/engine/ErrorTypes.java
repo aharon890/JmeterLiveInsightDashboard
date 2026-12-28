@@ -81,6 +81,18 @@ final class ErrorTypes {
         return type.isEmpty() ? UNNAMED : type;
     }
 
+    /**
+     * Which check failed a result, for its record: the check's text whatever the code, as failureMessage in
+     * JMeter's results file, or "Assertion failed" for a failure without one on a good answer. Empty
+     * where the code and message tell why: a transaction's message counts its failed steps.
+     */
+    String failureMessageOf(SampleResult result) {
+        String check = orEmpty(result.getFirstAssertionFailureMessage());
+        if (!check.isBlank()) return checksAreNamed ? cut(check) : MetricUtils.ASSERTION_FAILED;
+        boolean transaction = orEmpty(result.getResponseMessage()).startsWith(TRANSACTION_PREFIX);
+        return !transaction && MetricUtils.isSuccessCode(orEmpty(result.getResponseCode())) ? MetricUtils.ASSERTION_FAILED : "";
+    }
+
     private static String cut(String name) {
         if (name.length() <= MAX_NAME) return name;
         int end = MAX_NAME - CUT.length();

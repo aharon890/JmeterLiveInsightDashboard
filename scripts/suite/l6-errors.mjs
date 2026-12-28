@@ -4,7 +4,7 @@
 // every failed result, sub-results included, adds one count under its sampler name and one under its
 // type, named as in the Errors table of JMeter's HTML report ("503/Service Unavailable", or the text of
 // the check that failed; a transaction's own row has no type, its failed step has), and one record {timestamp, sampler, responseCode,
-// responseMessage, requestUrl}. A record's timestamp is the sample's own start, as in the results file, and
+// responseMessage, failureMessage, requestUrl}. A record's timestamp is the sample's own start, as in the results file, and
 // the list is in the order of that time, newest first; past live.dashboard.error.samples.max (100) the
 // record that arrived first is dropped.
 // Total Errors (LID-C-009) counts top-level results only. The oracle is the run's results file: its
@@ -17,7 +17,7 @@
 //   - the counts by type against JMeter's HTML report's Errors table, name by name;
 //   - the records: as many as the failed rows, up to the limit (--error-limit, as the run was
 //     started with; default 100); the last of them to arrive, each with the row's sampler,
-//     code, message and URL (the results file writes "null" where a sample has no URL; LID sends
+//     code, message, failed check and URL (the results file writes "null" where a sample has no URL; LID sends
 //     ""). With one thread LID receives the rows in the order of the results file, so the list
 //     holds the newest rows exactly; with several, cut by arrival time;
 //   - each record's time: the sample's own time in the results file (timeStamp), a failed step's
@@ -43,7 +43,7 @@ export const L6_DEF = {
   [id(8)]: 'Errors by Response Code = Errors by Sampler less the failed transactions',
   [id(9)]: "final Errors by Response Code = JMeter's HTML report's Errors table, type by type",
   [id(10)]: 'the records kept = the failed rows, up to the limit',
-  [id(11)]: "the records = the newest failed rows, newest first, with each row's sampler, code, message and URL",
+  [id(11)]: "the records = the newest failed rows, newest first, with each row's sampler, code, message, failed check and URL",
   [id(12)]: "the records' times never increase down the list",
   [id(13)]: "each record's time is no later than the first update that carried it",
   [id(14)]: "each record's time = the sample's own time in the results file, a failed step's its own",
@@ -90,11 +90,13 @@ const typeOf = (r) => {
   return cutName(`${r.code || ''}${r.message ? '/' + r.message : ''}` || NO_TYPE);
 };
 const TYPES_KEPT = 100;   // ErrorTypes.MAX_TYPES: a run with more has its later types counted as "Other errors"
+// Why a row failed, in its record: the check's text, or JMeter's name for a failure on a success code without one
+const reasonOf = (r) => ((r.failureMessage || '').trim() ? cutName(r.failureMessage) : isSuccessCode(r.code) && !isTransaction(r) ? 'Assertion failed' : '');
 const noUrl = (u) => (u == null || u === '' || u === 'null' ? '' : u);
-const fields = (x) => [x.sampler, x.responseCode ?? '', x.responseMessage ?? '', noUrl(x.requestUrl)];
-const rowFields = (r) => [r.label, r.code ?? '', r.message ?? '', noUrl(r.url)];
+const fields = (x) => [x.sampler, x.responseCode ?? '', x.responseMessage ?? '', x.failureMessage ?? '', noUrl(x.requestUrl)];
+const rowFields = (r) => [r.label, r.code ?? '', r.message ?? '', reasonOf(r), noUrl(r.url)];
 const sameFields = (rec, r) => JSON.stringify(fields(rec)) === JSON.stringify(rowFields(r));
-const show = (a) => `${a[0]} | ${a[1] || '(no code)'} | ${a[2]}${a[3] ? ' | ' + a[3] : ''}`;
+const show = (a) => `${a[0]} | ${a[1] || '(no code)'} | ${a[2]}${a[3] ? ' | ' + a[3] : ''}${a[4] ? ' | ' + a[4] : ''}`;
 const countBy = (rs, f) => { const m = new Map(); for (const r of rs) { const k = f(r); if (k === null) continue; m.set(k, (m.get(k) || 0) + 1); } return m; };
 
 // --- the checks ------------------------------------------------------------------------------

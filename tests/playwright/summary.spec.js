@@ -94,34 +94,22 @@ test.describe('Copy Summary copies the state and the eight cards', () => {
   }
 });
 
-// Save PNG (docs/Tutorial/02-Summary-Tab.md, "PNG export — download icon in the chart toolbox (top-right;
-// hover shows 'Save PNG')"): the button in each chart's toolbox, clicked where it is drawn, downloads a PNG
-// of that chart at twice its size (the page asks for pixelRatio 2), on the chart card's colour, with the
-// chart's lines in it. The PNG's own header gives its size; its pixels are read back in the page.
+// Save PNG (docs/Tutorial/09-Export-Snapshot.md, "PNG Chart Export"): the button on each chart's card downloads a PNG
+// of that chart alone at twice its size, on the chart card's colour, with the chart's lines in it. The PNG's own header
+// gives its size; its pixels are read back in the page.
 test.describe('Save PNG', () => {
   const CHARTS = [['summary', 'summaryRTChart'], ['timeline', 'responseTimeChart'], ['timeline', 'throughputChart'],
     ['timeline', 'errorRateChart'], ['timeline', 'bytesChart'], ['timeline', 'connectLatencyChart']];
-  // Clicks the chart's toolbox button where the chart drew it (the icon titled "Save PNG") and returns the
-  // file, the chart's size and the colour of its first line with data.
+  // Clicks the card's Save PNG and returns the file, the chart's size and the colour of its first line with data.
   async function save(page, tab, id) {
     await page.click(`.tab-btn[data-tab="${tab}"]`);
     await settled(page);
-    await page.locator('#' + id).scrollIntoViewIfNeeded();
-    const b = await page.evaluate((cid) => {
-      const chart = S.charts[cid];
-      const icon = chart.getZr().storage.getDisplayList(true).find((el) => el.__title === 'Save PNG');
-      if (!icon) return null;
-      const r = icon.getBoundingRect().clone();
-      r.applyTransform(icon.getComputedTransform());
-      const box = chart.getDom().getBoundingClientRect();
-      return { x: box.left + r.x + r.width / 2, y: box.top + r.y + r.height / 2, w: chart.getWidth(), h: chart.getHeight(),
-        line: chart.getOption().series.find((s) => s.type === 'line' && (s.data || []).length > 1).itemStyle.color };
-    }, id);
-    expect(b, `${id}: a Save PNG button in its toolbox`).not.toBeNull();
-    await page.mouse.move(b.x, b.y);
-    const [download] = await Promise.all([page.waitForEvent('download'), page.mouse.click(b.x, b.y)]);
+    const chart = await page.evaluate((cid) => ({ w: S.charts[cid].getWidth(), h: S.charts[cid].getHeight(),
+      line: S.charts[cid].getOption().series.find((s) => s.type === 'line' && (s.data || []).length > 1).itemStyle.color }), id);
+    const button = page.locator(`.chart-section:has(#${id})`).getByRole('button', { name: 'Save PNG' });
+    const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
     const png = fs.readFileSync(await download.path());
-    return { ...b, png, name: download.suggestedFilename(), size: [png.readUInt32BE(16), png.readUInt32BE(20)] };
+    return { ...chart, png, name: download.suggestedFilename(), size: [png.readUInt32BE(16), png.readUInt32BE(20)] };
   }
   // Its pixels: the corner's colour, and how many are the line's colour.
   const pixels = (page, png, line) => page.evaluate(async ([data, col]) => {
@@ -143,12 +131,8 @@ test.describe('Save PNG', () => {
         const f = await save(page, tab, id);
         expect(f.png.subarray(0, 8).toString('hex'), `${id}: a PNG file`).toBe('89504e470d0a1a0a');
         expect(f.name, `${id}: a .png file`).toMatch(/\.png$/);
-        // The Summary chart alone, at twice its size; a Timeline chart's image holds at least the chart (C-0188, below).
-        if (tab === 'summary') expect(f.size, `${id}: twice the chart's ${f.w} x ${f.h}`).toEqual([2 * f.w, 2 * f.h]);
-        else {
-          expect(f.size[0], `${id}: at least twice the chart's width, ${f.w}`).toBeGreaterThanOrEqual(2 * f.w);
-          expect(f.size[1], `${id}: at least twice the chart's height, ${f.h}`).toBeGreaterThanOrEqual(2 * f.h);
-        }
+        // One chart, not the five of the Timeline one under the other: ECharts' own button saved all linked charts (F-222).
+        expect(f.size, `${id}: twice the chart's ${f.w} x ${f.h}`).toEqual([2 * f.w, 2 * f.h]);
         const px = await pixels(page, f.png, f.line);
         expect(px.corner, `${id}: the Light theme's white`).toEqual([255, 255, 255, 255]);
         expect(px.lineDrawn, `${id}: its line (${f.line}) drawn in the image`).toBeGreaterThan(50);
@@ -165,17 +149,6 @@ test.describe('Save PNG', () => {
       const px = await pixels(page, (await save(page, tab, id)).png, '#e2e8f0');
       expect(px.corner, `${id}: the dark card, #1e293b`).toEqual([0x1e, 0x29, 0x3b, 255]);
       expect(px.lineDrawn, `${id}: the total line`).toBeGreaterThan(50);
-    }
-  });
-
-  // Candidate C-0188 (M-LID-DISPLAY-04): the Timeline's charts are connected for the shared zoom, and ECharts
-  // then saves every connected chart into one image: Save PNG on any of the five gives all five stacked, with
-  // the other charts' toolbox icons. test.fail: this passes, and so goes red, the day each chart saves alone.
-  test.fail('a Timeline chart\'s PNG holds that chart alone (C-0188)', async ({ page }) => {
-    await openDashboard(page);
-    for (const [tab, id] of CHARTS.filter(([t]) => t === 'timeline')) {
-      const f = await save(page, tab, id);
-      expect(f.size, `${id}: twice the chart's ${f.w} x ${f.h}`).toEqual([2 * f.w, 2 * f.h]);
     }
   });
 });

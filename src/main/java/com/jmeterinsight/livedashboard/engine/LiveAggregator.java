@@ -66,6 +66,9 @@ public class LiveAggregator {
     // engine's share (measured: 10 of 20 threads with two engines). A local
     // run has one entry and behaves exactly as before.
     private final ConcurrentHashMap<String, Integer> threadsByEngine = new ConcurrentHashMap<>();
+    // The same by the time the samples ended, for maxThreads: an engine whose samples come
+    // late, all at once at its end, was never in the sum above together with the others
+    private final EngineThreads threadsByTime = new EngineThreads();
 
     // Cumulative response times across all top-level samples (true overall
     // percentiles, the Aggregate Report's TOTAL row)
@@ -218,8 +221,11 @@ public class LiveAggregator {
      * Ingest a single SampleResult. Called from JMeter's sample listener thread.
      */
     public void addSample(SampleResult result) {
-        addSample(result, "local");
+        addSample(result, LOCAL);
     }
+
+    /** The engine's name in a run that is not distributed, as the listener gives it. */
+    private static final String LOCAL = "local";
 
     /**
      * Ingest a result produced by the named engine ({@code "local"} for a
@@ -236,6 +242,10 @@ public class LiveAggregator {
     public void engineFinished(String engine) {
         threadsByEngine.remove(engine);
         activeThreads.set(sumThreadsByEngine());
+    }
+
+    private int maxThreads() {
+        return maxThreads.accumulateAndGet(threadsByTime.peak(), Math::max);
     }
 
     private int sumThreadsByEngine() {
@@ -270,20 +280,19 @@ public class LiveAggregator {
         int allThreads = result.getAllThreads();
         int threads = allThreads > 0 ? allThreads : result.getGroupThreads();
         int concurrency = 0;
+
+        // The rate windows run from the first sample's start to the last one's end, both
+        // as the Aggregate Report in the plan takes them (SamplingStatCalculator). The end
+        // is not start + elapsed: a transaction that leaves its pauses out of its time has
+        // them as idle time, and the last pass's pause was missing from the window, 38 % too
+        // high a rate after 3 passes (F-759). JMeter's HTML report and an Aggregate Report
+        // given the results file afterwards do end at start + elapsed. A summary's elapsed is
+        // the sum of its samples' times, often of many threads at once, and no length of time.
+        long sampleStart = startTimeOf(result);
+        long sampleEnd = endTimeOf(result, elapsed, now);
         // Sub-results go into their parent's slots, so a transaction and its
         // children are always charted in the same interval
-        long end = topLevel ? endTimeOf(result, elapsed, now) : parentEnd;
-
-        // The rate windows run from the first sample's start to the last one's start
-        // + elapsed: its end as the JTL records it. That is the window of the HTML
-        // report and of an Aggregate Report loaded from the JTL. A live Aggregate
-        // Report ends at getEndTime(), which also holds a transaction's excluded
-        // timer time; it can't be had from the JTL, so the post-run references
-        // agree with this one, not with that. A summary's elapsed is the sum of its
-        // samples' times, often of many threads at once, and no length of time: it ends
-        // when the last of them did.
-        long sampleStart = startTimeOf(result);
-        long sampleEnd = samples > 1 ? result.getEndTime() : sampleStart + elapsed;
+        long end = topLevel ? sampleEnd : parentEnd;
 
         if (topLevel) {
             // A result that never started has no time to give the window: its 0
@@ -311,6 +320,7 @@ public class LiveAggregator {
                 concurrency = sumThreadsByEngine();
                 activeThreads.set(concurrency);
                 maxThreads.accumulateAndGet(concurrency, Math::max);
+                if (!LOCAL.equals(engine)) threadsByTime.report(engine, end, threads);
             }
         }
 
@@ -385,6 +395,9 @@ public class LiveAggregator {
             errorRecord.put("sampler", label);
             errorRecord.put("responseCode", result.getResponseCode());
             errorRecord.put("responseMessage", result.getResponseMessage());
+            // A failed check leaves the answer's own code and message as they were: without this the
+            // row read "200 OK" and nothing said why it is an error (F-253)
+            errorRecord.put("failureMessage", errorTypes.failureMessageOf(result));
             String url = result.getUrlAsString();
             errorRecord.put("requestUrl", url != null ? url : "");
             recentErrors.addFirst(errorRecord);
@@ -455,7 +468,7 @@ public class LiveAggregator {
     }
 
     /**
-     * A sample's end time, which decides its slots. Deliberately not clamped
+     * A sample's end time, which decides its slots and ends the rate windows. Deliberately not clamped
      * to "now": when the wall clock steps back while sample times keep
      * advancing, clamping piled two slots' samples into one — the very spike
      * this timing model removes. A slot ahead of the clock just closes when
@@ -789,7 +802,7 @@ public class LiveAggregator {
         status.put("totalSamples", totalSamples.get());
         status.put("totalErrors", totalErrors.get());
         status.put("activeThreads", activeThreads.get());
-        status.put("maxThreads", maxThreads.get());
+        status.put("maxThreads", maxThreads());
         status.put("knownSamplers", knownSamplers.size());
         return status;
     }
@@ -814,6 +827,7 @@ public class LiveAggregator {
         // messages are built so the last update already carries 0; the peak,
         // maxThreads, is history and stays.
         threadsByEngine.clear();
+        threadsByTime.clear();
         activeThreads.set(0);
         // Close and store every open slot immediately — no grace, every sample
         // is in — so history is complete even when no server ever started
@@ -880,7 +894,7 @@ public class LiveAggregator {
         long effectiveStart = firstSampleTime.get() > 0 ? firstSampleTime.get() : testStartTime;
         cumulative.put("elapsedTime", effectiveEnd - effectiveStart);
         cumulative.put("activeThreads", activeThreads.get());
-        cumulative.put("maxThreads", maxThreads.get());
+        cumulative.put("maxThreads", maxThreads());
         cumulative.put("lateSamples", lateSamples.get());
         double elapsedSec = sampleWindowSec(now);
         cumulative.put("overallThroughput", elapsedSec > 0 ? totalSamples.get() / elapsedSec : 0);

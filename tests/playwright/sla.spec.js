@@ -33,7 +33,7 @@ test.describe('SLA & Apdex', () => {
   // docs/Tutorial/04-Samplers-Tab.md "SLA Badges": no badge with no SLA, PASS (green) when every metric passes,
   // WARN (amber) when one warns, FAIL (red) when one fails; FAIL beats WARN. The test this replaces ran on the
   // fixture, whose slaStatus is empty, so every row said OK (as it did then) and any text passed (docs/TODO.md; repaired and shown red
-  // by M-LID-SELFTEST-02). The statuses arrive before the tab opens (with it open, F-110).
+  // by M-LID-SELFTEST-02). The statuses arrive before the tab opens (with it open: samplers.spec.js).
   test('per-sampler SLA badges in table', async ({ page }) => {
     const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'catchup-basic.json'), 'utf8'));
     const rows = { 'GET /api/products': [{ p95: 'PASS', errorRate: 'PASS' }, 'PASS', 'pass'],

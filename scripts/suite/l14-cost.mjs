@@ -31,9 +31,7 @@
 // of one core (limit 5; the burn adds 20), 4.6 to 4.8 MB of live set at 34 names after 5 min (limit 25; the leak adds
 // 73) and 17 MB at 104 names after 60 min (limit 60), 0.2 MB after the window filled (limit 3 beyond the run without);
 // throughput moved 0.05 to 0.14 % (limit 1 %), the mean 0.1 to 0.7 % (limit 3 %), the load 0.4 to 0.7 % below plan
-// (limit 2 %); the reload took 3.9 s (limit 15 s). docs/TODO.md holds the figures. A count that a candidate explains
-// exactly (KNOWN) stays failed with `known` and leaves the exit code alone; where it no longer happens the line fails
-// as gone (--recording-fault known-gone shows it).
+// (limit 2 %); the reload took 3.9 s (limit 15 s). docs/TODO.md holds the figures.
 //
 // Planted faults: --plant leak (a JSR223 Listener in the run with LID that keeps 2 KB of every sample) and --plant
 // burn (one that spins 1 ms of processor on every sample) are real faults in a real run: the checks they reach must
@@ -102,8 +100,6 @@ const LIMITS = {
   endS: 45,                 // 007: JMeter ends within the idle timeout + linger + this after its test
 };
 const IDLE_TIMEOUT_S = 10;
-const LIVE_WINDOW_S = 3600;   // live.dashboard.window.max's default: the live tier keeps 1,800 slots of 2 s
-const KNOWN = { catchupPin: 'C-0444' };   // an open connection keeps the slots of its catch-up past the prune
 
 const CHECKS = [
   { n: '001', title: 'LID ran in the run with it and not in the run without it', control: 'recording fault no-lid' },
@@ -120,7 +116,7 @@ const CHECKS = [
 ];
 const RECORDING_FAULTS = {
   'no-lid': ['001'], 'load-short': ['002'], 'throughput-down': ['003'], 'mean-up': ['004'], 'cpu-up': ['005'],
-  'live-up': ['006', '011'], health: ['007'], 'leak-after-window': ['012'], unpruned: ['013'], 'reload-slow': ['014'], 'known-gone': ['013'],
+  'live-up': ['006', '011'], health: ['007'], 'leak-after-window': ['012'], unpruned: ['013'], 'reload-slow': ['014'],
 };
 
 // --- small tools ---------------------------------------------------------------------------------
@@ -504,20 +500,8 @@ function judgePair(w, o, pairName, lines) {
     const liveSlots = Math.min(1800, Math.floor((atMs - firstMs) / 2000)); const minutes = Math.floor(atMs / 60000) - Math.floor(firstMs / 60000);
     const expected = liveSlots + minutes;
     const ok = Math.abs(lw.frozenBuckets - expected) <= LIMITS.slotsTolerance;
-    // C-0444, a known difference: a page that connects after the live window filled keeps the slots its catch-up was
-    // sent (DashboardServer.handleSseEvents holds the catch-up for as long as the connection is open), so they outlive
-    // the prune. What it explains: the catch-up's slots that are older than the window at the histogram. The line still
-    // fails, with `known`, and leaves the exit code alone; it fails without `known` where the difference does not explain
-    // the count, and fails as gone where the count is the docs' own while the difference says it should not be.
-    const conn = w.reload && w.reload.startedS != null ? w.reload.startedS : null;
-    const pinned = conn == null ? 0 : Math.min(Math.floor(conn / 2), Math.max(0, Math.floor((lw.atS - LIVE_WINDOW_S - Math.max(0, conn - LIVE_WINDOW_S)) / 2)));
-    let known = null; let note = '';
-    if (pinned > LIMITS.slotsTolerance) {
-      if (!ok && Math.abs(lw.frozenBuckets - (expected + pinned)) <= LIMITS.slotsTolerance) { known = KNOWN.catchupPin; note = `${KNOWN.catchupPin}: the page reloaded at ${conn} s keeps its catch-up's ${pinned} slots older than the window (${expected + pinned} expected with it)`; }
-      else if (ok) note = `the known difference ${KNOWN.catchupPin} is gone (${pinned} slots expected beside the window): take it out of the check`;
-    }
     add('013', `${pairName}: FrozenBucket objects at ${lw.offsetS} s (class histogram)`, `${liveSlots} live slots + ${minutes} minute slots = ${expected} +- ${LIMITS.slotsTolerance}`, `${lw.frozenBuckets}`,
-      ok && pinned <= LIMITS.slotsTolerance, note, null, known);
+      ok);
   }
   // 014
   add('014', `${pairName}: the page reloaded at ${w.reload ? '4,080' : '?'} s: time until its charts hold the data again`, `<= ${LIMITS.reloadMs} ms, points drawn, no page error`,
@@ -537,11 +521,6 @@ function applyRecordingFault(name, pairs) {
     if (name === 'leak-after-window') { w.livesets = w.livesets.map((x) => ({ ...x, liveMB: x.offsetS > 3600 ? round(x.liveMB + 0.5 * (x.offsetS - 3600) / 60, 2) : x.liveMB })); }
     if (name === 'unpruned') { w.livesets = w.livesets.map((x) => ({ ...x, frozenBuckets: x.frozenBuckets + Math.max(0, Math.floor((x.atS - 3600) / 2)) + 10 })); }
     if (name === 'reload-slow') { if (w.reload) w.reload = { ...w.reload, ms: LIMITS.reloadMs * 2 }; }
-    if (name === 'known-gone') {
-      // As if C-0444 were fixed: the last histogram holds the docs' count, so the known line must fail as gone.
-      const lw = w.livesets[w.livesets.length - 1];
-      if (lw && w.reload) { const atMs = w.testStart + lw.atS * 1000; lw.frozenBuckets = Math.min(1800, Math.floor(lw.atS / 2)) + Math.floor(atMs / 60000) - Math.floor(w.testStart / 60000); }
-    }
   }
 }
 

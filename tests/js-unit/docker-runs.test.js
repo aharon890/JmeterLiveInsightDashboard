@@ -76,6 +76,30 @@ test("JMeter's image checks what it downloads and does not run as root", () => {
   assert.deepStrictEqual(imageFaults(read('docker/Dockerfile.jmeter')), []);
 });
 
+/**
+ * What keeps a script's results file to one run: the old file goes before JMeter starts, because JMeter adds to a file that is
+ * there, but not under a run of the script that is still open; and each row is written when it is made, because Ctrl-C removes
+ * the container and with it what JMeter still holds (F-620). One sentence a fault.
+ */
+function resultsFileFaults(text) {
+  const c = code(text); const run = c.indexOf('docker_run run '); const removed = c.search(/^\s*rm -f [^\n]*\/results\.jtl"/m);
+  const noOther = /if \[\[ -z "\$\(docker ps -q --filter name=ld-dashboard-\)" \]\]; then\s*$/;
+  return [...(removed < 0 || removed > run ? ['the runs before are in the file too'] : []),
+    ...(removed >= 0 && !noOther.test(c.slice(0, removed)) ? ['a second start takes the file of a run that is still open'] : []),
+    ...(/\s-Jjmeter\.save\.saveservice\.autoflush=true\s/.test(c.slice(run)) ? [] : ['Ctrl-C cuts the file within a row'])];
+}
+
+test("the README's Docker helper leaves a results file of one run, whole up to its last row", () => {
+  assert.deepStrictEqual(resultsFileFaults(read('scripts/run-docker-dashboard.sh')), []);
+  const run = 'docker_run run -d img \\\n    -l /results/results.jtl \\\n';
+  assert.deepStrictEqual(resultsFileFaults(run), ['the runs before are in the file too', 'Ctrl-C cuts the file within a row']);
+  const flushed = `${run}    -Jjmeter.save.saveservice.autoflush=true \\\n    -n\n`; const remove = 'rm -f "$R/results.jtl"\n';
+  const alone = `if [[ -z "$(docker ps -q --filter name=ld-dashboard-)" ]]; then\n    ${remove}fi\n`;
+  assert.deepStrictEqual(resultsFileFaults(alone + flushed), []);
+  assert.deepStrictEqual(resultsFileFaults(flushed + alone), ['the runs before are in the file too']);
+  assert.deepStrictEqual(resultsFileFaults(remove + flushed), ['a second start takes the file of a run that is still open']);
+});
+
 test('the wrong forms are found', () => {
   assert.deepStrictEqual(openPorts('docker_run run -d \\\n    -p "${DASHBOARD_PORT}:7566" \\\n'), ['${DASHBOARD_PORT}:7566']);
   assert.deepStrictEqual(openPorts('docker_run run -p 0.0.0.0:7599:7566 -p "127.0.0.1:$PERF_PORT:7566" img'), ['0.0.0.0:7599:7566']);

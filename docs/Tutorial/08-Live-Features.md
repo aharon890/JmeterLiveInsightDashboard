@@ -47,7 +47,7 @@ Normal operating state. Charts auto-scroll with incoming data. Metric cards, tab
 ### EXPLORING
 
 When a user zooms or pans any chart (mouse wheel, click-drag, or slider), the dashboard enters Explore mode:
-- All charts freeze at the user's zoom position
+- All charts freeze at the user's zoom position, also when a filter, the theme or the tab changes and when the run ends
 - Incoming data continues accumulating in memory
 - Metric cards and the Samplers table continue updating
 - A floating **"Return to Live"** button appears at the bottom-right
@@ -63,6 +63,8 @@ When the test finishes:
 - All dashboard features (zoom, export, filtering) remain fully functional for post-test review
 - The server stays alive for continued browsing
 
+A test that JMeter breaks off without an end (an Open Model schedule it cannot read, another listener that fails) reads ENDED too, once the Thread Groups that already ran are done. The console and `jmeter.log` say that JMeter broke it off.
+
 ### DISCONNECTED
 
 When the SSE connection drops (network interruption, server restart):
@@ -77,6 +79,7 @@ The page says what the run is doing only while it hears from JMeter. When the co
 
 - The status reads **"Connection lost, last update 13:44:54, 5 minutes ago"** in place of "Running" or "Stopping"
 - The elapsed timer and the 1m to 30m windows stop at that last update
+- The last update is the one whose numbers the page shows, not the last sign of life. With `live.dashboard.update.interval=30`, JMeter may have run for almost 30 seconds more. On a page whose updates are paused it is the last one before the pause: Resume Updates brings what came after it
 - Stop Test and Shutdown are disabled: neither would reach JMeter
 - The numbers and charts stay as they were
 
@@ -89,7 +92,7 @@ A busy JMeter is not called lost: 15 seconds are seven signs of life in a row, a
 ### CLOSED
 
 When a **new test starts** in JMeter:
-1. The server broadcasts a `serverClosing` event to all connected browsers
+1. The server broadcasts a `serverClosing` event to all connected browsers, and waits up to a second for them to take it
 2. The old tab receives this and permanently disables auto-reconnect
 3. Badge shows "CLOSED"
 4. The old tab preserves all data from the previous test
@@ -127,6 +130,7 @@ When paused:
 - Button text changes to "Resume Updates"
 - Button displays an amber pulsing animation
 - The server continues sending events; they are buffered client-side
+- Export Snapshot and Copy Summary take the numbers on the screen, those of the pause, and say so: "Status when saved: Ended, updates paused since 10:11:12, not the final numbers". Press Resume Updates first for the numbers up to now
 
 ## Idle Timeout
 
@@ -139,6 +143,8 @@ Once the test has ended, the server auto-stops when no browser has been connecte
 Set to `0` to disable idle timeout (server stays alive indefinitely).
 
 The timeout resets whenever a browser connects. If the last browser tab closes and no new connection arrives within the timeout, the server shuts down and releases the port.
+
+A JMeter without a window (`-n`) waits for this before it exits, on a distributed run (`-R`) too: a script that starts the next step after JMeter needs a short timeout, for example `"-Jlive.dashboard.idle.timeout=5"`.
 
 ## Multi-Run Isolation
 

@@ -31,6 +31,8 @@ the executable bit on scripts. Re-run it if a tier reports a script-mode problem
 ./scripts/run-5min-comparison.sh              # 5-min non-GUI run against the local JMeter
 ```
 
+- **`run-docker-dashboard.sh`** leaves JMeter's results file in `test-results/docker-interactive/`. It holds
+  the last run only, also one stopped with Ctrl-C: copy it before the next run to keep it.
 - **Scripts:** bash is the single source of truth; each `scripts/*.bat` is a thin wrapper
   for Windows.
 - **JMeter** is found from `$JMETER_HOME`, then a project-local `apache-jmeter-*/`, then

@@ -17,7 +17,7 @@ const path = require('path');
 const catchup = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'catchup-basic.json'), 'utf8'));
 const [NAME, NAME2, NAME3] = Object.keys(catchup.samplerStats);
 const last = catchup.recentBuckets[catchup.recentBuckets.length - 1];
-let ts = last.timestamp;
+let ts; // each test's page starts with the fixture, so its updates follow the fixture's last slot (beforeEach)
 /** A live update as the server's newest message is: a slot, plus the sampler table. */
 const update = () => ({ type: 'bucket', timestamp: (ts += 2000), overall: last.overall, samplers: last.samplers,
   samplerStats: catchup.samplerStats, cumulative: catchup.cumulativeStats, testRunning: true });
@@ -63,6 +63,7 @@ async function expand(page, name) {
 
 test.describe('Expanded sampler charts', () => {
   test.beforeEach(async ({ page }) => {
+    ts = last.timestamp;
     await page.goto('/');
     await page.waitForSelector('#liveLabel');
     await page.waitForFunction(() => window.S && Object.keys(S.samplerStats).length > 0);

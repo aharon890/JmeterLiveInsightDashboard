@@ -8,10 +8,10 @@
 //   - the Samplers table: its columns, the Σ Total row and every row's cells, the red Error % cells,
 //     each row's SLA badge, colour square, indent and "(child of ...)" title; sort by every column both
 //     ways, search, the Columns menu (after a redraw and a reload too), Hide/Show Children, Export CSV;
-//   - the Recent Errors table: its heading, every row's five cells, each row against the results file.
+//   - the Recent Errors table: its heading, every row's six cells, each row against the results file.
 // On a real run (the run folder's dashboard-final.json, the catch-up a tab opened after the run gets)
-// the expected values are JMeter's calculator over results.jtl (jmeter-aggregate.json): the live view
-// for the cards and the Σ Total row, the file view for the rows. The results file gives what JMeter's
+// the expected values are JMeter's calculator over results.jtl (jmeter-aggregate.json, its plan view):
+// the cards, the Σ Total row and the rows. The results file gives what JMeter's
 // calculator has no field for: the highest thread count, the transaction steps' parents, the failed
 // samples, and the Apdex by the documented formula. The table is read twice: opened after the
 // catch-up (a new tab), and open when the catch-up arrives (a reconnect). The trend arrows are read
@@ -79,8 +79,6 @@ export const L3_DEF = {
 export const KNOWN = [
   { checkId: id(5), known: 'F-092', when: (l) => typeof l.expected === 'string' && l.actual === l.expected.replace(/,/g, ''),
     why: 'the Max Threads card has no thousands comma' },
-  { checkId: id(45), known: 'C-0054', when: (l) => l.actual === 'no badge' && /the Samplers tab open when the catch-up arrives/.test(l.where),
-    why: 'the rows are drawn before the catch-up\'s SLA statuses are taken' },
   { checkId: id(14), known: 'C-0059', when: (l) => l.expected === 'hidden' && /^Apdex /.test(l.actual || ''),
     why: 'a catch-up without an Apdex leaves the badge of before' },
 ];
@@ -183,7 +181,7 @@ const fromWire = (c) => ({ samples: c.totalSamples ?? c.samples, errors: c.total
   receivedKBs: c.receivedKBs, sentKBs: c.sentKBs });
 
 function runOracle({ agg, catchup, jtl }) {
-  const T = agg.live.total;
+  const T = agg.plan.total;
   // A label that is a step of two transactions: LID shows the one it met first, and with two threads the file cannot
   // say which that was, so either one it names is right (LID-L1-033 holds the hierarchy itself).
   const children = {};
@@ -200,9 +198,9 @@ function runOracle({ agg, catchup, jtl }) {
   const tol = scored.filter((r) => r.success && r.elapsed > at && r.elapsed <= af).length;
   return {
     source: "JMeter's calculator over results.jtl (jmeter-aggregate.json), in LID's documented formats",
-    total: T, rows: agg.file.samplers,
+    total: T, rows: agg.plan.samplers,
     durationMs: T.throughput > 0 ? (T.samples / T.throughput) * 1000 : 0,
-    maxThreads: Math.max(0, ...jtl.map((r) => r.threads || 0)),
+    maxThreads: Math.max(0, ...jtl.map((r) => r.threadsAtEnd ?? r.threads ?? 0)),
     activeThreads: catchup.testRunning === false ? 0 : (c.activeThreads ?? 0),
     apdex: scored.length ? (sat + tol / 2) / scored.length : null, apdexT: at, apdexF: af,
     sla: catchup.slaConfig || {}, children, errorsTotal: T.errors,
@@ -258,7 +256,7 @@ export const PAGE_FAULTS = {
   'row-badge-without-sla': ['a row says OK when no SLA is set', [["if(!s||!Object.keys(s).length)return'';", "if(!s||!Object.keys(s).length)return'OK';"]], [45]],
   'error-heading-counts-records': ['the error counts from the records kept', [["var total=(S.cumulative&&S.cumulative.totalErrors!=null)?S.cumulative.totalErrors:errs.length;", "var total=errs.length;"]], [12, 55]],
   'max-threads-card-shows-active': ['the Max Threads card shows the active threads', [["setText('valThreads',cum.maxThreads||0);", "setText('valThreads',cum.activeThreads||0);"]], [5]],
-  'colour-index-off-by-one': ['the colour of the next sampler', [["return pal[idx%pal.length]}", "return pal[(idx+1)%pal.length]}"]], [46]],
+  'colour-index-off-by-one': ['the colour of the next sampler', [["return pal[Math.max(0,idx)%pal.length]}", "return pal[(Math.max(0,idx)+1)%pal.length]}"]], [46]],
   'apdex-one-decimal': ['the Apdex badge with one decimal', [["lbl='Apdex '+a.toFixed(2)", "lbl='Apdex '+a.toFixed(1)"]], [14]],
   'trend-direction-reversed': ['the trend arrows point the other way', [["var up=diff>0,", "var up=diff<0,"]], [10]],
   // M-LID-DISPLAY-04: the arrows' colours, and the Columns menu's choice kept by a reload, each shown red on its own.
@@ -427,12 +425,12 @@ export async function runL3(ctx) {
     const clock = (ts) => { const d = new Date(ts); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`; };
     let bad = [];
     recs.slice(0, 50).forEach((r, i) => {
-      const want = [clock(r.timestamp), r.sampler || '', r.responseCode || '', (r.responseMessage || '').substring(0, 60), (r.requestUrl || '').substring(0, 60)];
+      const want = [clock(r.timestamp), r.sampler || '', r.responseCode || '', (r.responseMessage || '').substring(0, 60), (r.failureMessage || '').substring(0, 60), (r.requestUrl || '').substring(0, 60)];
       const got = p.errRows[i]?.cells || [];
       if (want.some((w, k) => w !== got[k]) || p.errRows[i]?.title !== (r.sampler || '')) bad.push(`row ${i + 1}: expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`);
     });
     chk(57, `${where}: Recent Errors rows (${shownN})`, `${shownN} rows, the records in order, cut at 60`, bad.length ? bad.slice(0, 3).join('; ') : `the same ${shownN}`,
-      !bad.length, 'the records the catch-up carries, by the documented cuts (Time as the clock in UTC, Message and URL 60 characters)', { evidence });
+      !bad.length, 'the records the catch-up carries, by the documented cuts (Time as the clock in UTC, the messages and URL 60 characters)', { evidence });
     if (o.failed) {
       const pool = new Map();
       for (const f of o.failed) { const k = `${f.label}|${f.code}|${f.message}`; pool.set(k, (pool.get(k) || 0) + 1); }
@@ -706,7 +704,7 @@ export async function runL3(ctx) {
       let catchup = null; let agg = null;
       try { catchup = JSON.parse(fs.readFileSync(finalFile, 'utf8')); } catch { catchup = null; }
       try { agg = JSON.parse(fs.readFileSync(aggFile, 'utf8')); } catch { agg = null; }
-      if (!catchup || catchup.testRunning !== false || !agg?.live?.total || !agg?.file?.samplers || !jtl) {
+      if (!catchup || catchup.testRunning !== false || !agg?.plan?.total || !agg?.plan?.samplers || !jtl) {
         add({ checkId: id(16), where: `${scope}: the real run`, expected: 'dashboard-final.json taken after the end, jmeter-aggregate.json, results.jtl', actual: !catchup ? 'no readable catch-up' : catchup.testRunning !== false ? 'the catch-up was taken while the run went on' : 'no JMeter calculator output',
           status: 'skip', oracle: '', evidence: null, note: 'L3 reads the real run only from a finished run\'s folder' });
       } else {

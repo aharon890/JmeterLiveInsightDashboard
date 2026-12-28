@@ -103,7 +103,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .filter-toggle-btn.active{background:var(--color-toggle-active-bg);color:var(--color-toggle-active-text)}
 
 /* Sampler checkbox pills (matches report exactly) */
-/* Three rows (a pill is 1.2rem of text and 10px of padding and border, with 6px between rows), then a scroll bar of its
+/* (tabindex=-1 on the list: Firefox makes a box that scrolls a stop of the Tab key of its own, and its check boxes are one already)
+   Three rows (a pill is 1.2rem of text and 10px of padding and border, with 6px between rows), then a scroll bar of its
    own: with 300 samplers the list pushed the cards three screens down. The last 5px are of the gap under the third row: a
    browser zoomed out to two thirds draws the borders thicker, and three rows still fit */
 .filter-sampler-list{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-height:calc(3*(1.2rem + 10px) + 12px + 5px);overflow-y:auto}
@@ -113,12 +114,17 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .filter-sampler-list .sampler-pill.checked{background:var(--color-bg);border-color:var(--color-border);font-weight:500}
 .filter-sampler-list .sampler-pill:not(.checked){color:var(--color-text-off)}
 .sampler-pill:not(.checked) .sampler-checkbox-box{border-color:var(--color-text-off)}
-.sampler-checkbox-box{width:16px;height:16px;border:2px solid var(--color-border);border-radius:2px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:11px;color:transparent;transition:background .15s,border-color .15s}
+/* a browser's own check box, so that Tab, Space and a screen reader know it, drawn as the pill's square */
+.sampler-checkbox-box{appearance:none;-webkit-appearance:none;width:16px;height:16px;border:2px solid var(--color-border);border-radius:2px;display:grid;place-content:center;flex-shrink:0;font-size:11px;line-height:1;cursor:pointer;color:transparent;transition:background .15s,border-color .15s}
+.sampler-checkbox-box::before{content:"\2713"}
 .sampler-pill.checked .sampler-checkbox-box{background:var(--color-primary);border-color:var(--color-primary);color:#fff}
-.sampler-color-dot{display:inline-block;width:12px;height:12px;border-radius:50%;flex-shrink:0;cursor:pointer;position:relative}
+.sampler-color-dot{display:block;width:12px;height:12px;border:0;border-radius:50%;flex-shrink:0;cursor:pointer;position:relative}
 .sampler-color-dot:hover{outline:2px solid var(--color-primary);outline-offset:1px}
 .sampler-name{overflow:hidden;text-overflow:ellipsis;max-width:200px}
 .sampler-total-separator{display:inline-block;width:1px;height:20px;background:var(--color-border);margin:0 4px}
+
+/* the ring of a small control the keyboard is on */
+.sampler-checkbox-box:focus-visible,.sampler-color-dot:focus-visible,.color-swatch:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
 
 /* Color picker popup */
 .color-picker-popup{display:none;position:fixed;z-index:200;background:var(--color-surface);border:1px solid var(--color-border);border-radius:8px;padding:10px;box-shadow:0 4px 16px rgba(0,0,0,.2);grid-template-columns:repeat(8,26px);gap:4px;width:auto}
@@ -153,7 +159,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .chart-header-actions{display:flex;gap:6px}
 .chart-header-btn{padding:3px 10px;border:1px solid var(--color-border);border-radius:4px;background:var(--color-bg-input);color:var(--color-text-secondary);font-size:.7rem;cursor:pointer}
 .chart-header-btn:hover{background:var(--color-bg-hover)}
-.chart-container{width:100%;height:350px;padding:0 8px 8px}
+.chart-container{width:100%;height:350px;padding:0 8px 8px;position:relative}
+/* the chart the keyboard is on: its keys, or the line it is at (data-keys); neither lies over a value being read */
+.chart-container:focus,.detail-chart:focus{outline:none}
+.chart-container:focus-visible,.detail-chart:focus-visible{outline:2px solid var(--color-primary);outline-offset:-2px}
+.chart-container[data-keys]:focus-visible::after{content:attr(data-keys);position:absolute;left:65px;right:30px;top:6px;z-index:5;padding:2px 10px;border-radius:4px;background:var(--color-bg-deep);color:#e2e8f0;font-size:.75rem;line-height:1.5;text-align:center;pointer-events:none}
+.for-readers{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .chart-section.chart-fullscreen{position:fixed!important;top:0;left:0;width:100vw!important;height:100vh!important;z-index:9999;background:var(--color-surface);padding:0!important;border-radius:0!important;display:flex;flex-direction:column}
 .chart-section.chart-fullscreen .chart-section-header{z-index:10000;background:var(--color-surface);border-bottom:1px solid var(--color-border)}
 .chart-section.chart-fullscreen .chart-container{flex:1;height:auto!important}
@@ -176,8 +187,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .stats-table{width:100%;border-collapse:collapse;font-size:.8rem;table-layout:auto}
 .stats-table thead th{background:var(--color-bg-thead);border-bottom:2px solid var(--color-border);padding:8px 8px;text-align:left;font-weight:600;white-space:nowrap;font-size:.75rem;cursor:pointer;user-select:none}
 .stats-table thead th:hover{background:var(--color-bg-thead-hover)}
-.stats-table thead th.sorted-asc::after{content:" \25B2";font-size:.7em;color:var(--color-primary)}
-.stats-table thead th.sorted-desc::after{content:" \25BC";font-size:.7em;color:var(--color-primary)}
+.stats-table thead th.sorted-asc .cell-btn::after{content:" \25B2";content:" \25B2" / "";font-size:.7em;color:var(--color-primary)}
+.stats-table thead th.sorted-desc .cell-btn::after{content:" \25BC";content:" \25BC" / "";font-size:.7em;color:var(--color-primary)}
+/* a header's or a row's name as a button for the keyboard and a screen reader, which looks like the text it is */
+.cell-btn{border:0;background:none;padding:0;font:inherit;letter-spacing:inherit;color:inherit;text-align:inherit;white-space:inherit;cursor:pointer;scroll-margin:0 6px}
+.sampler-name-cell .cell-btn{display:flex;flex:1;min-width:0}
+.cell-btn:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
 .stats-table tbody td{padding:8px 8px;border-bottom:1px solid var(--color-border);white-space:nowrap}
 /* 14 columns beside a long name: with 8px the last one is cut off in a 1280px window */
 #samplerTable tr:not(.detail-row)>*{padding-left:6px;padding-right:6px}
@@ -216,6 +231,7 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
 
 @media(max-width:900px){.summary-cards{grid-template-columns:repeat(2,1fr)}.report-header,.content,.filter-bar{padding-left:16px;padding-right:16px}}
 .no-data{display:flex;align-items:center;justify-content:center;height:100%;color:var(--color-text-secondary);font-size:.9rem;font-style:italic}
+.error-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:20px}
 .detail-row td{padding:0!important;border-bottom:2px solid var(--color-primary)}
 .detail-charts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:8px 16px;background:var(--color-bg-accent)}
 .detail-chart-box{background:var(--color-bg-card);border:1px solid var(--color-border);border-radius:6px;padding:4px}
@@ -224,6 +240,24 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
 .stats-table tbody tr.expandable{cursor:pointer}
 .stats-table tbody tr.expandable:hover{background:var(--color-bg-accent)!important}
 ::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--color-border);border-radius:3px}
+/* A phone's window, or a laptop's zoomed to 300-400 % (F-252): what stands in one row wraps, down to 320 px (WCAG 1.4.10), and
+   nothing but a table scrolls sideways. The footer is two rows high then, so the page ends that much earlier */
+@media(max-width:600px){
+    .report-header{padding:8px 12px}.header-content{flex-wrap:wrap;gap:6px}.header-content>div{min-width:0;max-width:100%}.header-right{flex-wrap:wrap;gap:6px 8px}
+    .report-header h1{font-size:1.1rem;line-height:1.3;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden} /* the whole name is the browser tab's */
+    .report-subtitle{font-size:.75rem;margin-top:0}.status-badge{padding:3px 10px}
+    .tab-nav{flex-wrap:wrap;padding:0 4px}.tab-btn{padding:8px 10px}
+    .filter-bar{padding:6px 12px}.filter-btn-group{flex-wrap:wrap}.filter-toggle-btn{padding:4px 10px}#presetSelect{min-width:0;max-width:40vw}
+    .content{padding:12px 12px 110px}.chart-section-header{padding:8px 12px}.chart-container{padding:0 2px 8px}.table-section{padding:12px}
+    .summary-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.summary-card{padding:12px 6px}.card-value{font-size:1.25rem;overflow-wrap:anywhere}
+    .error-charts{grid-template-columns:minmax(0,1fr);gap:0}
+    .dashboard-footer{padding:6px 12px}.footer-content{flex-wrap:wrap;gap:6px}.footer-content .footer-btn{padding:4px 10px;margin:0!important}.footer-spacer{display:none}
+    .return-live-btn{bottom:90px;right:12px}
+}
+/* and where such a window is low too, the header and the footer would leave no room between them: they scroll with the page */
+@media(max-width:600px) and (max-height:500px){
+    .report-header,.dashboard-footer{position:static}.content{padding-bottom:12px}.return-live-btn{bottom:12px}
+}
 </style>
 </head>
 <body>
@@ -319,7 +353,7 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
             <button class="filter-link-btn" onclick="savePreset()">Save</button>
             <button class="filter-link-btn" onclick="deletePreset()">Delete</button>
         </span>
-        <div class="filter-sampler-list" id="samplerFilterList" role="group" aria-label="Samplers"></div>
+        <div class="filter-sampler-list" id="samplerFilterList" role="group" aria-label="Samplers" tabindex="-1"></div>
         <button class="filter-link-btn" id="samplerListMore" onclick="toggleSamplerList()" style="display:none"></button>
     </div>
 </div>
@@ -338,7 +372,7 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
         <div class="summary-card" id="cardTotalErrors"><div class="card-value" id="valTotalErrors">0</div><div class="card-label">Total Errors</div><div class="card-trend" id="trendErrors"></div></div>
     </div>
     <div class="chart-section">
-        <div class="chart-section-header"><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('summaryRTChart',this)">Fullscreen</button></div></div>
+        <div class="chart-section-header"><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('summaryRTChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFullscreen('summaryRTChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="summaryRTChart"></div>
     </div>
 </div>
@@ -347,24 +381,24 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
 <!-- Timeline Tab -->
 <div class="tab-pane" id="tab-timeline">
 <div class="content" id="timelineContent">
-    <div class="chart-section" draggable="true" data-chart-id="responseTimeChart">
-        <div class="chart-section-header"><span class="drag-grip" title="Drag to reorder">&#10495;</span><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('responseTimeChart',this)">Fullscreen</button></div></div>
+    <div class="chart-section" data-chart-id="responseTimeChart">
+        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('responseTimeChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFullscreen('responseTimeChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="responseTimeChart"></div>
     </div>
-    <div class="chart-section" draggable="true" data-chart-id="throughputChart">
-        <div class="chart-section-header"><span class="drag-grip" title="Drag to reorder">&#10495;</span><h2>Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('throughputChart',this)">Fullscreen</button></div></div>
+    <div class="chart-section" data-chart-id="throughputChart">
+        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('throughputChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFullscreen('throughputChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="throughputChart"></div>
     </div>
-    <div class="chart-section" draggable="true" data-chart-id="errorRateChart">
-        <div class="chart-section-header"><span class="drag-grip" title="Drag to reorder">&#10495;</span><h2>Error Rate Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('errorRateChart',this)">Fullscreen</button></div></div>
+    <div class="chart-section" data-chart-id="errorRateChart">
+        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Error Rate Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('errorRateChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFullscreen('errorRateChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="errorRateChart"></div>
     </div>
-    <div class="chart-section" draggable="true" data-chart-id="bytesChart">
-        <div class="chart-section-header"><span class="drag-grip" title="Drag to reorder">&#10495;</span><h2>Bytes Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('bytesChart',this)">Fullscreen</button></div></div>
+    <div class="chart-section" data-chart-id="bytesChart">
+        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Bytes Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('bytesChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFullscreen('bytesChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="bytesChart"></div>
     </div>
-    <div class="chart-section" draggable="true" data-chart-id="connectLatencyChart">
-        <div class="chart-section-header"><span class="drag-grip" title="Drag to reorder">&#10495;</span><h2>Connect Time &amp; Latency Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('connectLatencyChart',this)">Fullscreen</button></div></div>
+    <div class="chart-section" data-chart-id="connectLatencyChart">
+        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Connect Time &amp; Latency Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('connectLatencyChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFullscreen('connectLatencyChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="connectLatencyChart"></div>
     </div>
 </div>
@@ -384,11 +418,11 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
         <div style="overflow-x:auto">
             <table class="stats-table" id="samplerTable">
                 <thead><tr>
-                    <th onclick="doSort('name')">Sampler</th><th onclick="doSort('samples')"># Samples</th><th onclick="doSort('errors')">Errors</th>
-                    <th onclick="doSort('errorRate')">Error %</th><th onclick="doSort('avg')">Average (ms)</th><th onclick="doSort('p50')">Median (ms)</th><th onclick="doSort('p90')">90% Line (ms)</th>
-                    <th onclick="doSort('p95')">95% Line (ms)</th><th onclick="doSort('p99')">99% Line (ms)</th><th onclick="doSort('min')">Min (ms)</th>
-                    <th onclick="doSort('max')">Max (ms)</th><th onclick="doSort('throughput')">Throughput</th>
-                    <th onclick="doSort('receivedKBs')">Received KB/sec</th><th onclick="doSort('sentKBs')">Sent KB/sec</th>
+                    <th onclick="doSort('name')"><button type="button" class="cell-btn">Sampler</button></th><th onclick="doSort('samples')"><button type="button" class="cell-btn"># Samples</button></th><th onclick="doSort('errors')"><button type="button" class="cell-btn">Errors</button></th>
+                    <th onclick="doSort('errorRate')"><button type="button" class="cell-btn">Error %</button></th><th onclick="doSort('avg')"><button type="button" class="cell-btn">Average (ms)</button></th><th onclick="doSort('p50')"><button type="button" class="cell-btn">Median (ms)</button></th><th onclick="doSort('p90')"><button type="button" class="cell-btn">90% Line (ms)</button></th>
+                    <th onclick="doSort('p95')"><button type="button" class="cell-btn">95% Line (ms)</button></th><th onclick="doSort('p99')"><button type="button" class="cell-btn">99% Line (ms)</button></th><th onclick="doSort('min')"><button type="button" class="cell-btn">Min (ms)</button></th>
+                    <th onclick="doSort('max')"><button type="button" class="cell-btn">Max (ms)</button></th><th onclick="doSort('throughput')"><button type="button" class="cell-btn">Throughput</button></th>
+                    <th onclick="doSort('receivedKBs')"><button type="button" class="cell-btn">Received KB/sec</button></th><th onclick="doSort('sentKBs')"><button type="button" class="cell-btn">Sent KB/sec</button></th>
                 </tr></thead>
                 <tbody id="samplerTableBody"><tr><td colspan="14" class="no-data">Waiting for data...</td></tr></tbody>
             </table>
@@ -400,22 +434,26 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
 <!-- Errors Tab -->
 <div class="tab-pane" id="tab-errors">
 <div class="content">
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
+    <div class="error-charts">
         <div class="chart-section"><div class="chart-section-header"><h2>Errors by Response Code</h2></div><div class="chart-container" id="errorPieChart" style="height:280px"></div></div>
         <div class="chart-section"><div class="chart-section-header"><h2>Errors by Sampler</h2></div><div class="chart-container" id="errorBarChart" style="height:280px"></div></div>
     </div>
     <div class="table-section">
         <!-- The help's number is the most rows renderErrorTable draws; the snapshot's table has its own. -->
         <div class="help-line" style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2>Recent Errors <span id="errorCount" style="font-size:.75rem;color:var(--color-text-secondary);font-weight:400"></span></h2><span class="help-tip"><button type="button" aria-label="About this table" aria-describedby="recentErrorsHelp" onclick="this.focus()" onkeydown="if(event.key==='Escape')this.blur()">&#9432;</button><span role="tooltip" id="recentErrorsHelp">The table shows up to 50 results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors.</span></span><button class="footer-btn" onclick="exportTableCSV('error')" style="font-size:.75rem;padding:4px 12px">Export CSV</button></div>
-        <div style="overflow-x:auto">
+        <!-- wider than its box in a narrow window or with long names: the arrow keys scroll it, in Safari only from a Tab stop -->
+        <div style="overflow-x:auto" tabindex="0" role="region" aria-label="Recent Errors">
             <table class="stats-table" id="errorTable">
-                <thead><tr><th>Time</th><th>Sampler</th><th>Response Code</th><th>Response Message</th><th>URL</th></tr></thead>
-                <tbody id="errorTableBody"><tr><td colspan="5" class="no-data">No errors</td></tr></tbody>
+                <thead><tr><th>Time</th><th>Sampler</th><th>Response Code</th><th>Response Message</th><th>Failure Message</th><th>URL</th></tr></thead>
+                <tbody id="errorTableBody"><tr><td colspan="6" class="no-data">No errors</td></tr></tbody>
             </table>
         </div>
     </div>
 </div>
 </div>
+
+<!-- What a screen reader is told of a chart: its keys, and what the keyboard is at (chartKeys). The snapshot takes this too. -->
+<div id="chartHelp"><p id="keysOfLines" hidden>Left and right: the values. Up and down: a line, Enter hides or shows it. + and -: zoom, Shift+left and right move it, 0: the whole run. Escape: close.</p><p id="keysOfErrors" hidden>Left and right: the values. Up and down: an entry of the legend, Enter hides or shows it. Escape: close.</p><p id="keysOfSmall" hidden>Left and right: the values. + and -: zoom, Shift+left and right move it, 0: the whole run. Escape: close.</p><div id="chartSays" class="for-readers" aria-live="polite"></div></div>
 
 <!-- Return to Live floating button -->
 <button class="return-live-btn" id="returnLiveBtn" onclick="returnToLive()">&#8635; Return to Live</button>
@@ -444,14 +482,15 @@ var TOTAL_COLOR='#333333',THREADS_COLOR='#91cc75';
 /* A colour under 3:1 on the chart card, or as a dot on its sampler's button in the filter bar (WCAG 1.4.11), is drawn in a
    stronger shade of its hue: darker in the light theme, lighter in the dark one. The palettes stay as published, and the
    picker offers them so; a colour picked by hand is drawn as picked. The shades are JMeter Web Insight Report's, so a
-   sampler looks alike in both tools, but for the five on the last line: the light grey button needs them a touch darker.
+   sampler looks alike in both tools; the five on the last line are for the light grey button in both.
    The five on the line above it, and #0d47a1's, belong to colours only this palette has. All are chosen by the same rules
-   (shades.test.js). */
+   (shades.test.js): among them that Okabe-Ito's stay as far apart as published, for colour-blind readers too, so its sky
+   blue is a slate blue here, away from the blue #0072b2. */
 var LIGHT_SHADES={'#91cc75':'#488f42','#fac858':'#b48a1f','#73c0de':'#439bad','#fc8452':'#d05d28','#ea7ccc':'#b74d9c',
-    '#e69f00':'#8e5a01','#56b4e9':'#30789f','#f0e442':'#9b932d','#999999':'#909090','#00cccc':'#1ba0a0',
+    '#e69f00':'#7a4a00','#56b4e9':'#466e82','#f0e442':'#707044','#999999':'#909090','#00cccc':'#1ba0a0',
     '#61ddaa':'#107a50','#f6bd16':'#7d5f00','#78d3f8':'#1c6f94','#f6903d':'#e8590c','#f08bb4':'#bf1e6e',
     '#ee6666':'#ec6565','#cc79a7':'#c877a4','#6699cc':'#6395c6','#00aa00':'#00a800','#ff8800':'#d17b47'};
-var DARK_SHADES={'#333333':'#e2e8f0','#0072b2':'#2b8fd6','#000000':'#e0e0e0','#0000ff':'#6b7bff','#8800cc':'#b866f2',
+var DARK_SHADES={'#333333':'#e2e8f0','#0072b2':'#0578b9','#000000':'#e0e0e0','#0000ff':'#6b7bff','#8800cc':'#b866f2',
     '#cc0066':'#ff4d94','#666600':'#a6a600','#004400':'#6fcf6f','#880000':'#ff7070','#0d47a1':'#3b82f6'};
 function darkMode(){return document.body.classList.contains('dark-mode')}
 function themeColor(color,dark){return (dark?DARK_SHADES:LIGHT_SHADES)[color.toLowerCase()]||color}
@@ -462,13 +501,14 @@ var LD_TOKEN='__LD_STOP_TOKEN__'; // injected per server instance; guards the st
 /* ===== State ===== */
 var S={overview:[],ovHead:0,overviewInterval:60000,
     connected:false,heardAt:0,heardTick:0,hearing:false,lost:false,lostAt:0,connectAt:0,renewed:false, // the line to JMeter: see checkLine
-    paused:false,pauseBuffer:[],heldCatchup:null,testRunning:false,stopRequested:false,shutdownRequested:false,testEndedEvent:false,testStartTime:0,testName:'',
+    numbersAt:0,numbersTick:0, // when the numbers on the page came: see showsNumbersOf
+    paused:false,pausedAt:0,pausedAfterEnd:false,pauseBuffer:[],heldCatchup:null,testRunning:false,stopRequested:false,shutdownRequested:false,testEndedEvent:false,testStartTime:0,testName:'',
     currentPalette:'default',lineThickness:2,selectedMetric:'p95',windowSeconds:0,timeDisplay:'clock',granularity:0,
     samplerVisibility:{},knownSamplers:[],hiddenSamplers:[],customColors:{},
     timestamps:[],overall:{},samplers:{},samplerStats:{},recentErrors:[],slaStatus:{},slaConfig:{},
     overallSamples:[],samplerSamples:{},
     sortCol:'name',sortAsc:true,prevCum:null,charts:{},elapsedInterval:null,hiddenCols:{},errorSummary:{byCode:{},bySampler:{}},expandedSamplers:new Set(),detailCharts:{},detailRows:{},hierarchy:{},showChildren:true,
-    liveMode:true,userZoom:null,
+    liveMode:true,
     presets:{}
 };
 var OVERALL_METRICS=['avgResponseTime','p50','p90','p95','p99','maxResponseTime','throughput','errorRate','activeThreads','receivedBytesPerSec','sentBytesPerSec','avgConnectTime','avgLatency'];
@@ -563,6 +603,7 @@ function fmtSpan(ms){var s=ms/1000;if(s<60)return(Math.round(s*10)/10)+'s';var m
 function labelGranularity(){var iv=S.updateIntervalMs||2000;document.querySelectorAll('#granularityToggle .filter-toggle-btn').forEach(b=>{var n=parseInt(b.dataset.gran);if(!n)return;b.textContent=fmtSpan(n*iv);b.title=n===1?'Raw data: one point per update ('+fmtSpan(iv)+')':'One point per '+fmtSpan(n*iv)+' of clock time: rates, means, error % and max are exact for that period; percentiles are '+(n*iv===S.overviewInterval?'exact for each closed minute (the newest, still open, is an average of the '+fmtSpan(iv)+' values)':'an average of the '+fmtSpan(iv)+' values, an approximation')})}
 function getGranularity(){if(S.granularity>0)return S.granularity;var pts=S.timestamps.length-getWindowStart();if(pts<150)return 1;if(pts<300)return 3;if(pts<600)return 5;if(pts<1500)return 15;return 30}
 function bucketSpan(g){return g*(S.updateIntervalMs||2000)}
+function lastSlot(){return S.timestamps[S.timestamps.length-1]}
 /* A coarser chart point, built the way JMeter's over-time graphs build theirs
    (TimeStampKeysSelector: time - time % granularity): the fixed clock period
    [kG, (k+1)G), G being g updates, holding the slots that START in it. The server
@@ -673,6 +714,8 @@ function decodeColumnar(d){
     [d.recentBuckets,d.overviewBuckets,d.overview].forEach(list=>{if(list)list.forEach(b=>{b.samplers=rowsToObjects(b.samplers)})});
     return d;
 }
+/* A message with numbers, and when it came: heard() runs first. */
+function received(e){var d=decodeColumnar(JSON.parse(e.data));d.heardAt=S.heardAt;d.heardTick=S.heardTick;return d}
 var eventSource=null,reconnTimer=null;
 function connectSSE(){
     if(S.serverClosed)return;
@@ -680,8 +723,8 @@ function connectSSE(){
     eventSource=new EventSource('/api/events');
     S.connectAt=performance.now();S.hearing=false;
     ['catchup','bucket','event','heartbeat'].forEach(t=>eventSource.addEventListener(t,heard)); // first, so a message is never handled as lost
-    eventSource.addEventListener('catchup',e=>handleCatchup(decodeColumnar(JSON.parse(e.data))));
-    eventSource.addEventListener('bucket',e=>{var d=decodeColumnar(JSON.parse(e.data));if(S.paused){S.pauseBuffer.push(d);var cap=maxSeriesPoints();if(S.pauseBuffer.length>cap)S.pauseBuffer.splice(0,S.pauseBuffer.length-cap).forEach(x=>{if(x.overview)Array.prototype.push.apply(S.heldCatchup&&S.heldCatchup.overviewBuckets||S.overview,x.overview);var f=S.pauseBuffer[0];if(f){if(x.knownSamplers&&!f.knownSamplers){f.knownSamplers=x.knownSamplers;f.hiddenSamplers=x.hiddenSamplers}if(x.hierarchy&&!f.hierarchy)f.hierarchy=x.hierarchy}})}else{handleBucket(d)}}); // a dropped slot is in the overview's minutes, but the minutes themselves, and the sampler list, hidden list and hierarchy (sent only when they change), must not be dropped
+    eventSource.addEventListener('catchup',e=>handleCatchup(received(e)));
+    eventSource.addEventListener('bucket',e=>{var d=received(e);if(S.paused){S.pauseBuffer.push(d);var cap=maxSeriesPoints();if(S.pauseBuffer.length>cap)S.pauseBuffer.splice(0,S.pauseBuffer.length-cap).forEach(x=>{if(x.overview)Array.prototype.push.apply(S.heldCatchup&&S.heldCatchup.overviewBuckets||S.overview,x.overview);var f=S.pauseBuffer[0];if(f){if(x.knownSamplers&&!f.knownSamplers){f.knownSamplers=x.knownSamplers;f.hiddenSamplers=x.hiddenSamplers}if(x.hierarchy&&!f.hierarchy)f.hierarchy=x.hierarchy}})}else{handleBucket(d)}}); // a dropped slot is in the overview's minutes, but the minutes themselves, and the sampler list, hidden list and hierarchy (sent only when they change), must not be dropped
     eventSource.addEventListener('event',e=>handleEvent(JSON.parse(e.data)));
     eventSource.onopen=()=>{S.connected=true;if(reconnTimer){clearTimeout(reconnTimer);reconnTimer=null}document.getElementById('liveLabel').textContent='CONNECTED';document.getElementById('liveIndicator').classList.remove('disconnected')};
     eventSource.onerror=()=>{S.connected=false;lineLost();updateConnectionUI();eventSource.close();reconnTimer=setTimeout(()=>{reconnTimer=null;connectSSE()},3000)};
@@ -704,8 +747,11 @@ function heard(){
     S.heardAt=Date.now();S.heardTick=performance.now();S.hearing=true;
     if(S.lost){S.lost=false;renderElapsed();updateTestStatusUI()}
 }
-/* How long nothing has come. On some computers performance.now() stands still while they sleep: there the clock knows. */
-function silentFor(){return Math.max(performance.now()-S.heardTick,Date.now()-S.heardAt)}
+/* How long ago something was. On some computers performance.now() stands still while they sleep: there the clock knows. */
+function passedSince(tick,time){return Math.max(performance.now()-tick,Date.now()-time)}
+function silentFor(){return passedSince(S.heardTick,S.heardAt)}
+/* The page shows the numbers of this message from now on. On a paused page the ones that came later wait. */
+function showsNumbersOf(d){S.numbersAt=d.heardAt;S.numbersTick=d.heardTick}
 function lineLost(){
     if(S.lost||!S.heardAt)return;
     S.lost=true;S.lostAt=performance.now();
@@ -722,15 +768,16 @@ function checkLine(){
     if(S.hearing)S.renewed=true; // the page itself gives up a line that had not closed: see handleCatchup
     S.connected=false;connectSSE();
 }
-/* The moment the page knows the run up to: its end, the last sign of life, or now. */
-function knownUntil(){return S.testEndTime>0?S.testEndTime:S.lost?S.heardAt:Date.now()}
+/* The moment the page knows the run up to: its end, its last numbers when JMeter is gone, or now. Not the
+   last sign of life: with an update every 30 s that is up to 30 s later, and the page would seem to hold them. */
+function knownUntil(){return S.testEndTime>0?S.testEndTime:S.lost?S.numbersAt:Date.now()}
 
 // Full reset of everything derived from a server's data stream. Called from
 // DOMContentLoaded and from every catchup (initial connect AND reconnect): the
 // reconnect may be to a NEW server on the same port (GUI re-run, laptop wake),
 // so sampler names, visibility, trends and error state must not leak between
 // runs — only user prefs (customColors, palette, hiddenCols) survive. sameRun: the
-// rows a tester opened stay too, with their charts.
+// rows a tester opened stay too, with their charts, and what they chose on a chart.
 function resetSeriesState(sameRun){
     S.timestamps=[];S.overall={};OVERALL_METRICS.forEach(m=>S.overall[m]=[]);
     S.overview=[];S.ovHead=0;
@@ -738,6 +785,7 @@ function resetSeriesState(sameRun){
     S.knownSamplers=[];S.samplerVisibility={};S.prevCum=null;S.hierarchy={};
     S.recentErrors=[];S.errorSummary={byCode:{},bySampler:{}};S.slaStatus={};
     if(sameRun)return;
+    chosen={zoom:{},off:{},legendAt:{}};S.liveMode=true;
     Object.keys(S.detailCharts).forEach(k=>{try{S.detailCharts[k].dispose()}catch(e){}});
     S.detailCharts={};S.detailRows={};S.expandedSamplers=new Set();
 }
@@ -788,6 +836,7 @@ function handleCatchup(d){
     }
     var visibility=S.samplerVisibility,wasRunning=S.testRunning,lastSlot=S.timestamps[S.timestamps.length-1];
     resetSeriesState(sameRun);
+    showsNumbersOf(d);
     applyServerIdentity(d);
     S.testName=d.testName||'JMeter Load Test';S.testStartTime=d.testStartTime||Date.now();
     // A catchup may come from a NEW server on this port, so drop any stale
@@ -803,8 +852,9 @@ function handleCatchup(d){
     document.getElementById('testName').textContent=S.testName;document.title=S.testName+' \u2014 Live Dashboard';
     if(d.knownSamplers)d.knownSamplers.forEach(n=>discoverSampler(n));
     if(d.cumulativeStats)updateCards(d.cumulativeStats);
-    if(d.samplerStats){S.samplerStats=d.samplerStats;renderSamplerTable()}
+    // Before renderSamplerTable below too: drawn without them, every badge said OK or was missing (F-110).
     if(d.slaStatus)S.slaStatus=d.slaStatus;
+    if(d.samplerStats){S.samplerStats=d.samplerStats;renderSamplerTable()}
     if(d.recentBuckets)d.recentBuckets.forEach(b=>appendBucket(b));
     if(d.overviewBuckets){S.overview=d.overviewBuckets;if(d.overviewInterval)S.overviewInterval=d.overviewInterval}
     syncOverviewHead();
@@ -814,12 +864,14 @@ function handleCatchup(d){
     buildFilterBar();if(!sameRun)initCharts();
     try{
         if(!sameRun){refreshChartsForce();refreshErrorCharts()}
-        else if(wasRunning||S.timestamps[S.timestamps.length-1]!==lastSlot)refreshAfterBucket(); // an ended run brings nothing new, and a redraw would end a zoom
+        else if(wasRunning||S.timestamps[S.timestamps.length-1]!==lastSlot)refreshAfterBucket(); // an ended run brings nothing new
     }catch(e){console.error('refreshCharts:',e)}
-    updateConnectionUI();updateTestStatusUI();startElapsedTimer();updateSlaBadge();
+    updateExploreUI();updateTestStatusUI();startElapsedTimer();updateSlaBadge();
+    if(S.paused)numbersStandStill(); // the connection was cut and is back: from now on, with these numbers
     if(!S.testRunning)document.getElementById('idleInfo').style.display='';
 }
 function handleBucket(d){
+    showsNumbersOf(d);
     // The tab the plugin opens connects before the first sample, so its catch-up has no
     // hidden list and no hierarchy; both arrive here when they change. The hidden list only
     // decides a NEW sampler's starting state, so a sampler checked back on stays checked.
@@ -837,8 +889,8 @@ function handleBucket(d){
     if(d.overview){if(d.overviewInterval)S.overviewInterval=d.overviewInterval;Array.prototype.push.apply(S.overview,d.overview)}
     syncOverviewHead();
     if(d.cumulative)updateCards(d.cumulative);
+    if(d.slaStatus)S.slaStatus=d.slaStatus; // the rows show it, so it comes first
     if(d.samplerStats){S.samplerStats=d.samplerStats;renderSamplerTable()}
-    if(d.slaStatus)S.slaStatus=d.slaStatus;
     if(d.recentErrors){S.recentErrors=d.recentErrors}
     if(d.errorSummary)S.errorSummary=d.errorSummary;
     scheduleChartRefresh();updateTestStatusUI();renderErrorTable();updateSlaBadge();
@@ -932,7 +984,7 @@ function syncOverviewHead(){
 function getWindowStart(){
     if(!S.windowSeconds||!S.timestamps.length)return 0;
     // The last N seconds OF THE RUN: up to now while it runs, up to its end once it has
-    // ended, up to the last sign of life when the line is lost. Measured from the wall
+    // ended, up to the last numbers when the line is lost. Measured from the wall
     // clock, the windows of a run that ended or was lost went empty a minute later, and a
     // tab opened after the end (the review the server stays up for) could use nothing but
     // Full. knownUntil goes by testEndTime, not testRunning: refreshChartsForce sets
@@ -943,6 +995,217 @@ function getWindowStart(){
 }
 
 /* ===== Charts ===== */
+/* What the tester chose on the charts: the time they are zoomed to (epoch ms; the whole of it when there is none), the lines
+   switched off in a legend, and how far a long legend is scrolled. Kept here and not in the chart: a redraw hands a chart
+   its whole option anew and a theme makes the chart itself anew, so a zoom was over at the next tab, filter or at the run's
+   end, and a line switched off was back at the next update (F-285, F-264). The charts made with one `zoom` name share one
+   zoom. The snapshot runs these functions, and those of the hover and the keyboard below, as they are. */
+var chosen={zoom:{},off:{},legendAt:{}};
+function newChart(el,zoom){
+    var chart=echarts.init(el),id=el.id;chart.zoomName=zoom;
+    chart.on('datazoom',e=>{
+        if(!e.handedOn){var part=turnedTo(chart,e);if(part)chosen.zoom[zoom]=part;else delete chosen.zoom[zoom]} // before a linked chart hears of it
+        var time=chart.getModel().getComponent('dataZoom',0).getValueRange();
+        Object.assign(chart.shown,{start:time[0],end:time[1],part:chosen.zoom[zoom]});
+    });
+    ['legendselectchanged','legendselected','legendunselected'].forEach(t=>chart.on(t,e=>{Object.assign(chosen.off[id]||(chosen.off[id]={}),e.selected)}));
+    chart.on('legendscroll',e=>{chosen.legendAt[id]=e.scrollDataIndex});
+    linkByTime(chart);askAgainAfterZoom(chart);chartKeys(el);
+    return chart;
+}
+/* The one way a chart is drawn: its option, with what the tester chose on it. `points`: the times drawn, for a
+   chart that can be without a line. */
+function drawChart(chart,option,points){
+    var id=chart.getDom().id;
+    if(option.dataZoom){
+        var shown=chart.shown=drawnZoom(chosen.zoom[chart.zoomName],points||option.series[0].data);
+        if(shown.part)option.dataZoom.forEach(z=>{z.startValue=shown.start;z.endValue=shown.end});
+    }
+    option.tooltip.className='chart-tip';
+    if(option.legend){option.legend.selected=chosen.off[id]||{};option.legend.scrollDataIndex=chosen.legendAt[id]||0}
+    chart.setOption(option,true);
+    if(underKeys===chart.getDom())setTimeout(()=>{if(!chart.isDisposed()&&underKeys===chart.getDom())pointAtValue(chart)},0); // after ECharts' own, which goes by the place on screen
+}
+/* The time a chart is zoomed to; null for the whole of it. Read from its model: getOption() copies every point. */
+function zoomOf(chart){
+    var zoom=chart.getModel().getComponent('dataZoom',0),share=zoom.getPercentRange(),time=zoom.getValueRange();
+    return share[0]<=0&&share[1]>=100||!isFinite(time[0])?null:{start:time[0],end:time[1]};
+}
+/* What a chart shows of the run with these points (chart.shown): start and end, and `part`, the zoom chosen; without a part
+   it is the whole. `run` is the run's last update. A point stands at its period's start: from a Granularity longer than an
+   update on, the zoom begins at the start of the period it begins in, or that period would be gone. A line needs two
+   points: where fewer are inside, the zoom takes in the next one, or the one before it in the last period, which goes on
+   to the run's last update and not to its point. A Window that begins inside the zoom cuts it; one that begins after it is
+   drawn whole. The zoom chosen stays as it is through all of this. */
+function drawnZoom(zoom,points){
+    var last=points.length-1,shown={points:points,run:lastSlot()};if(last<0)return shown;
+    shown.start=points[0][0];shown.end=points[last][0];
+    if(!zoom||last<1||!(zoom.end>shown.start&&zoom.start<shown.run))return shown;
+    shown.part=zoom;shown.start=Math.max(shown.start,zoom.start);shown.end=Math.min(shown.end,zoom.end);
+    var a=periodAt(points,shown.start),b=last;while(points[b][0]>shown.end)b--;
+    if(b-a<2||points[a+1][0]-points[a][0]>bucketSpan(1))shown.start=points[a][0];
+    if(b<=a)shown.end=points[a+1][0];
+    return shown;
+}
+/* The place of the point whose period a time lies in; there is always one after it. */
+function periodAt(points,time){var i=0;while(i<points.length-2&&points[i+1][0]<=time)i++;return i}
+/* The part a chart was turned to, to be kept; null for the whole. The chart can show more than the part chosen (drawnZoom).
+   Taken as it is shown, the part would grow by a period each time the Summary's and a Timeline's chart are used in turn. So:
+   - an end that did not move stays where it was chosen, also where the chart cannot show that place;
+   - an end that moved alone is taken as it is shown, as a hand put it there, and so is a part marked on the slider;
+   - with a pan or the wheel an end keeps its distance to the one shown, which grows and shrinks with the zoom, one period
+     at most. An end at the edge of the axis is the edge, and at the right that is the run's last update: the last point
+     stands before it;
+   - a part that would be turned round, or shorter than an update, is taken as it is shown, both ends of it. */
+function turnedTo(chart,e){
+    var now=zoomOf(chart),was=chart.shown;if(!now)return null;
+    var share=chart.getModel().getComponent('dataZoom',0).getPercentRange(),by=(now.end-now.start)/(was.end-was.start),pan=Math.abs(by-1)<.001;
+    var part=was.part||{start:was.start,end:was.run},shown={start:now.start,end:share[1]>=100?was.run:now.end};
+    var stands=k=>Math.abs(now[k]-was[k])<1,byHand=!e.batch&&(stands('start')||stands('end')||e.from&&!pan); // the wheel sends a batch, the slider says from where
+    var inside=(k,far,atEdge)=>{
+        if(byHand||atEdge||!(far>0))return 0;
+        var i=periodAt(was.points,now[k]);return Math.min(far*by,was.points[i+1][0]-was.points[i][0]);
+    };
+    var kept={start:stands('start')?part.start:shown.start+inside('start',part.start-was.start,share[0]<=0&&!pan),
+        end:stands('end')?part.end:shown.end-inside('end',was.end-part.end,share[1]>=100)};
+    return kept.end-kept.start<bucketSpan(1)?shown:kept;
+}
+/* What linked charts hand each other is a time, never a place. echarts.connect hands a hover on as "the 40th point of the
+   first line": in another chart that is a line with no value there when the first request did not run then, and its box
+   stayed shut. With users who log in once, "Log in" being the first, that was 58 of 61 points (F-749). So the chart acted
+   on marks what it hands on, and the one that receives it looks for the time on its own axis. A name in the legend means
+   the same in both and passes as it is, and so does a zoom, the charts of a group drawing the same times: it says that it
+   was handed on, as the chart acted on is the one that keeps it (newChart). An item by its place, or a pixel, is dropped. */
+function linkByTime(chart){
+    var makeActionFromEvent=chart.makeActionFromEvent,dispatchAction=chart.dispatchAction;
+    chart.makeActionFromEvent=function(){var action=makeActionFromEvent.apply(chart,arguments);action.linkedFrom=chart;return action}; // asked for only to hand it on
+    chart.dispatchAction=function(action){
+        if(!action||!action.linkedFrom)return dispatchAction.apply(chart,arguments);
+        var here=actionFromLinkedChart(action,chart);
+        if(here)dispatchAction.call(chart,here);
+    };
+}
+/* A linked chart's action as it reads on `chart`; null when it means nothing there. A pointer comes at half the height of
+   the plot, so that the box opens beside its line: the other's place on the y axis is another unit. */
+function actionFromLinkedChart(action,chart){
+    if(action.type==='updateAxisPointer'){
+        var axis=(action.axesInfo||[]).find(a=>a.axisDim==='x'),grid=chart.getModel().getComponent('grid',0);
+        if(!axis||!grid)return{type:'updateAxisPointer',axesInfo:[]}; // the mouse left the plot
+        var plot=grid.coordinateSystem.getRect();
+        return{type:'updateAxisPointer',x:chart.convertToPixel({xAxisIndex:0},axis.value),y:plot.y+plot.height/2,axesInfo:[{axisDim:'x',axisIndex:0,value:axis.value}]};
+    }
+    if(action.type==='dataZoom'){
+        var share=action.linkedFrom.getModel().getComponent('dataZoom',0).getPercentRange();
+        return{type:'dataZoom',start:share[0],end:share[1],handedOn:true};
+    }
+    if(action.type==='showTip'||action.seriesIndex!=null||action.dataIndex!=null)return null;
+    var here={};for(var k in action)if(k!=='linkedFrom')here[k]=action[k];
+    return here;
+}
+/* After a zoom the hover box says what is under the mouse now. ECharts opens its last box again once a chart is redrawn, by
+   the places its points had before (apache/echarts #20991): the zoom had cut points off at the left, so with the mouse at
+   rest the box named a later time and that time's values (F-723). So a zoom closes the box on every chart it reaches, and
+   when all have followed the chart under the mouse is asked again, as a movement of the mouse there asks it; the linked ones
+   follow it. (For the action showTip ECharts closes theirs.) While a button is held a drag zooms by its own movements: then
+   the box is asked for when the button is let go. */
+var underMouse=null,askTimer=null; // {chart,x,y}; null when the mouse is on no chart, or keys were used since it moved
+function askAgainAfterZoom(chart){
+    chart.getZr().on('mousemove',e=>{underMouse={chart:chart,x:e.offsetX,y:e.offsetY};underKeys=null});
+    chart.getZr().on('globalout',()=>{underMouse=null});
+    var ask=()=>{clearTimeout(askTimer);askTimer=setTimeout(()=>{
+        if(underMouse&&!underMouse.chart.mouseHeld&&!underMouse.chart.isDisposed())underMouse.chart.getZr().handler.dispatch('mousemove',{zrX:underMouse.x,zrY:underMouse.y});
+    },0)};
+    chart.getZr().on('mousedown',()=>{chart.mouseHeld=true});
+    chart.getZr().on('mouseup',()=>{chart.mouseHeld=false;ask()});
+    chart.on('datazoom',()=>{chart.dispatchAction({type:'hideTip',escapeConnect:true});ask()});
+}
+/* The keyboard on a chart. ECharts draws its values, its zoom and its legend into a picture that only a mouse can use
+   (F-261). So the chart's element takes the focus, has the card's heading as its name, and the keys do what the mouse does,
+   through the same actions: the linked charts, Explore mode and `chosen` follow as they do then. What the hover box shows
+   is read out. Set up once an element, which outlives its charts. A click gives it the focus too, and must not turn the
+   keys on: Up and Down would then stop scrolling the page for the mouse's user. */
+var underKeys=null; // the chart's element whose box the keyboard opened, at the value el.at
+function chartKeys(el){
+    if(el.hasAttribute('role'))return;
+    var row=el.closest('.detail-row'),byMouse=false,keys=document.getElementById(row?'keysOfSmall':/^error(Pie|Bar)/.test(el.id)?'keysOfErrors':'keysOfLines');
+    el.tabIndex=0;el.setAttribute('role','application');el.setAttribute('aria-roledescription','chart');
+    el.setAttribute('aria-label',(row?row.dataset.detailFor+', ':'')+el.closest('.chart-section,.detail-chart-box').querySelector('h2,h4').textContent);
+    el.setAttribute('aria-describedby',keys.id);el.dataset.keys=keys.textContent;if(!row)nameButtons(el.closest('.chart-section'));
+    el.addEventListener('pointerdown',()=>{byMouse=byMouse||document.activeElement!==el});
+    // An update builds the Samplers table anew and takes the focus from its small charts for a moment: that is no leaving
+    el.addEventListener('blur',()=>{setTimeout(()=>{if(document.activeElement!==el){byMouse=false;el.entry=null;leaveChart(el);el.dataset.keys=keys.textContent}},0)});
+    el.addEventListener('keydown',e=>{
+        var chart=echarts.getInstanceByDom(el);
+        if(byMouse||e.ctrlKey||e.altKey||e.metaKey||!chart||!chart.getModel())return;
+        var said=chartKey(chart,e.key,e.shiftKey);if(said==null)return;
+        e.preventDefault();underMouse=null;
+        if(/^(Arrow(Up|Down)|Enter| )$/.test(e.key))el.dataset.keys=said;
+        else{el.entry=null;if(e.key==='Escape')el.dataset.keys=keys.textContent;else el.removeAttribute('data-keys')} // Enter goes by what is named here
+        document.getElementById('chartSays').textContent=said.slice(0,1000);
+    });
+}
+/* Five charts have five buttons called "Save PNG": to a screen reader each says its chart's name too. Fullscreen changes
+   its text, so it is named again then. */
+function nameButtons(card){card.querySelectorAll('.chart-header-btn').forEach(b=>{b.setAttribute('aria-label',b.textContent+': '+card.querySelector('h2').textContent)})}
+/* What a key does to a chart: the text to read out, or null when the key means nothing here. */
+function chartKey(chart,key,shift){
+    var el=chart.getDom(),model=chart.getModel(),zoom=model.getComponent('dataZoom',0),legend=model.getComponent('legend',0),line=firstLine(chart);
+    var step={ArrowLeft:-1,ArrowRight:1,Home:-Infinity,End:Infinity}[key],by={'+':.7,'=':.7,'-':1/.7,'_':1/.7}[key],entry={ArrowUp:-1,ArrowDown:1}[key];
+    if(key==='Escape'){leaveChart(el);return''}
+    if(zoom&&line&&(by||key==='0'||step&&shift)){
+        var share=zoom.getPercentRange(),time=zoom.getValueRange(),width=share[1]-share[0],to=key==='0'?100:by?Math.min(100,width*by):width,from=share[0]+(step||0)*width/4;
+        // Around the value the keyboard is at, or the middle; never to less than two points
+        if(by)from=share[0]+(width-to)*(el.at>=time[0]&&el.at<=time[1]&&time[1]>time[0]?(el.at-time[0])/(time[1]-time[0]):.5);
+        from=Math.max(0,Math.min(100-to,from));
+        // A zoom with too few points for a line can show the whole run: 0 and - end it there too
+        var over=to===100&&!step&&chosen.zoom[chart.zoomName];
+        if((from!==share[0]||to!==width||over)&&!(by<1&&line.getData().count()<4))chart.dispatchAction({type:'dataZoom',batch:[{start:from,end:from+to}]}); // as the wheel sends it
+        time=zoomOf(chart)||{start:zoom.getValueRange()[0],end:zoom.getValueRange()[1]};
+        if(underKeys===el&&el.at>=time.start&&el.at<=time.end)pointAtValue(chart);else leaveChart(el);
+        var label=model.getComponent('xAxis',0).get(['axisLabel','formatter']);
+        return label(time.start)+' to '+label(time.end);
+    }
+    if(step&&line){
+        var n=line.getData().count(),i=0;if(!n)return'';
+        while(i<n&&el.at!=null&&valueAt(line,i)<el.at)i++; // where it was, or the next one there is now
+        i=el.at==null?(step===-1||step>1?n-1:0):step>0&&valueAt(line,i)!==el.at?i+step-1:i+step;
+        el.at=valueAt(line,Math.max(0,Math.min(n-1,i)));underKeys=el;
+        return pointAtValue(chart);
+    }
+    var names=legend?legend.getData().map(e=>e.get('name')).filter(Boolean):[];
+    var at=names.indexOf(el.entry); // by its name: an update can move the entries, or bring new ones
+    if(names.length&&(entry||(key==='Enter'||key===' ')&&at>=0)){
+        leaveChart(el);
+        if(entry)at=at<0?(entry>0?0:names.length-1):Math.max(0,Math.min(names.length-1,at+entry));
+        var name=el.entry=names[at];
+        chart.dispatchAction(entry?{type:'legendScroll',scrollDataIndex:at}:{type:'legendToggleSelect',name:name});
+        if(legend.isSelected(name))chart.dispatchAction(line&&line.subType==='pie'?{type:'highlight',seriesIndex:0,name:name}:{type:'highlight',seriesName:name});
+        return name+': '+(legend.isSelected(name)?'shown, Enter hides it':'hidden, Enter shows it');
+    }
+    return null;
+}
+function firstLine(chart){var model=chart.getModel();return model.getSeries().find(s=>!model.isSeriesFiltered(s))}
+/* Where the i-th value of a line in view is: its time, a bar's or a slice's place. */
+function valueAt(line,i){var data=line.getData();return line.subType==='pie'?i:data.get(data.mapDimension('x'),i)}
+/* Opens the hover box at the value the keyboard is at (el.at) and returns what is in it. */
+function pointAtValue(chart){
+    var el=chart.getDom(),line=firstLine(chart);if(!line)return'';
+    if(line.subType==='pie'){
+        var slice=line.getData().getRawIndex(el.at); // el.at counts the slices in view, an action all of them
+        chart.dispatchAction({type:'downplay',seriesIndex:0});chart.dispatchAction({type:'highlight',seriesIndex:0,dataIndex:slice});
+        chart.dispatchAction({type:'showTip',seriesIndex:0,dataIndex:slice});
+    }else{
+        var plot=chart.getModel().getComponent('grid',0).coordinateSystem.getRect();
+        chart.dispatchAction({type:'showTip',x:chart.convertToPixel({xAxisIndex:0},el.at),y:plot.y+plot.height/2});
+    }
+    // Its texts one by one, not innerText: that leaves out what is hidden, and a box that was closed fades in
+    var box=el.querySelector('.chart-tip'),texts=n=>n.childNodes.length?[...n.childNodes].flatMap(texts):[n.textContent.replace(/\s+/g,' ').trim()];
+    return box?texts(box).filter(Boolean).join(', '):'';
+}
+function leaveChart(el){
+    var chart=echarts.getInstanceByDom(el);if(underKeys===el)underKeys=null;
+    if(chart&&chart.getModel())['hideTip','updateAxisPointer','downplay'].forEach(type=>chart.dispatchAction({type:type,currTrigger:'leave'}));
+}
 var TAB_CHARTS={summary:['summaryRTChart'],timeline:['responseTimeChart','throughputChart','errorRateChart','bytesChart','connectLatencyChart'],errors:['errorPieChart','errorBarChart']};
 function initCharts(){
     // Dispose any existing
@@ -958,7 +1221,7 @@ function initChartsForTab(tab){
     ids.forEach(id=>{
         if(S.charts[id])return; // already initialized
         var el=document.getElementById(id);if(!el)return;
-        S.charts[id]=echarts.init(el);
+        S.charts[id]=newChart(el,'run'); // the Summary's and the Timeline's charts show one part of the run
         S.charts[id].on('dataZoom',()=>{if(S.liveMode){S.liveMode=false;updateExploreUI()}});
         newCharts.push(S.charts[id]);
     });
@@ -982,7 +1245,7 @@ function refreshAfterBucket(){
     try{refreshCharts();refreshErrorCharts();refreshDetailCharts()}finally{S.liveMode=prev;S.testRunning=false}
 }
 function refreshCharts(){
-    if(!S.liveMode)return; // User is exploring — don't overwrite their zoom
+    if(!S.liveMode)return; // User is exploring — the charts hold still
     if(!S.testRunning&&S.timestamps.length>0)return; // Test ended — chart is final
     if(!Object.keys(S.charts).length)return;
     var wStart=groupedWindowStart(),times=S.timestamps.slice(wStart),metric=S.selectedMetric;
@@ -1011,15 +1274,16 @@ function refreshCharts(){
         return series;
     }
 
+    // Every line has a point at each of these times. The axis is told them: with no line to draw, or each switched off in
+    // the legend, it would be today from midnight to midnight, and a zoom there no time of the run (F-285)
+    var points=downsample(times,wSlice(S.overall.throughput),'throughput',null,minuteOf(null,'throughput')),ends=points.length?{min:points[0][0],max:points[points.length-1][0]}:{};
     var commonOpts=function(yName){
         var o={animation:false,grid:{left:65,right:30,top:45,bottom:80},
-            // Without a background ECharts saves on white, where the dark theme's light lines and text would vanish
-            toolbox:{show:true,right:8,top:0,feature:{saveAsImage:{type:'png',title:'Save PNG',pixelRatio:2,backgroundColor:getTheme().cardColor}},iconStyle:{borderColor:getTheme().textColor}},
             tooltip:{trigger:'axis',backgroundColor:'rgba(0,0,0,.85)',borderWidth:0,textStyle:{color:'#fff',fontSize:11},confine:true},
             // The tooltip shows the full name where truncLegend cut it. ECharts 5.5.0 writes that
             // text into the tooltip as HTML, so the name goes through escH (a formatter's result is used as is).
             legend:{bottom:5,type:'scroll',textStyle:{color:getTheme().textColor,fontSize:10},formatter:truncLegend,tooltip:{show:true,formatter:p=>escH(p.name)}},
-            xAxis:{type:'time',axisLine:{lineStyle:{color:getTheme().lineColor}},axisLabel:{color:getTheme().textColor,fontSize:11,formatter:v=>fmtTime(v)},splitLine:{show:false}},
+            xAxis:{type:'time',...ends,axisLine:{lineStyle:{color:getTheme().lineColor}},axisLabel:{color:getTheme().textColor,fontSize:11,hideOverlap:true,formatter:v=>fmtTime(v)},splitLine:{show:false}},
             yAxis:{type:'value',name:yName,min:0,minInterval:yName.includes('ms')?1:undefined,nameTextStyle:{color:getTheme().textColor,fontSize:11},axisLine:{show:false},axisLabel:{color:getTheme().textColor,fontSize:11,formatter:yName.includes('ms')||yName.includes('Response')?fmtMsAxis:undefined},splitLine:{lineStyle:{color:getTheme().splitLineColor}}},
             dataZoom:[{type:'inside',xAxisIndex:0},{type:'slider',xAxisIndex:0,bottom:38,height:18,left:65,right:60,labelFormatter:v=>fmtTime(v)}]};
         // minInterval: fmtMsAxis prints whole ms, so ticks closer than 1 ms repeated their
@@ -1038,8 +1302,8 @@ function refreshCharts(){
     rtOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null)h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+fmtMs(p.value[1])+'</span></div>'});return h};
     // SLA markline
     if(S.slaConfig.p95&&(metric==='p95'||metric==='p99')){rtOpts.series.length&&(rtOpts.series[0].markLine={silent:true,data:[{yAxis:S.slaConfig.p95,label:{formatter:'SLA',position:'insideEndTop'},lineStyle:{color:'#ef4444',type:'dashed',width:1}}]})}
-    if(shown('summaryRTChart'))S.charts.summaryRTChart.setOption(rtOpts,true);
-    if(shown('responseTimeChart'))S.charts.responseTimeChart.setOption(rtOpts,true);
+    if(shown('summaryRTChart'))drawChart(S.charts.summaryRTChart,rtOpts,points);
+    if(shown('responseTimeChart'))drawChart(S.charts.responseTimeChart,rtOpts,points);
     }
 
     // Throughput
@@ -1052,7 +1316,7 @@ function refreshCharts(){
     tpOpts.yAxis=[{type:'value',name:'req/s',min:0,nameTextStyle:{color:getTheme().textColor,fontSize:11},axisLine:{show:false},axisLabel:{color:getTheme().textColor,fontSize:11},splitLine:{lineStyle:{color:getTheme().splitLineColor}}},{type:'value',name:'threads',min:0,nameTextStyle:{color:getTheme().textColor,fontSize:11},axisLine:{show:false},axisLabel:{color:getTheme().textColor,fontSize:11},splitLine:{show:false}}];
     tpOpts.series=tpSeries;
     tpOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null){var v=p.seriesName==='Active Threads'?Math.round(p.value[1]):fmtRate(p.value[1]);h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+v+'</span></div>'}});return h};
-    S.charts.throughputChart.setOption(tpOpts,true);
+    drawChart(S.charts.throughputChart,tpOpts,points);
     }
 
     // Error Rate
@@ -1062,7 +1326,7 @@ function refreshCharts(){
     var erOpts=commonOpts('Error Rate (%)');erOpts.series=erSeries;
     erOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null)h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+fmtPct(p.value[1])+'</span></div>'});return h};
     if(S.slaConfig.errorRate){erSeries.length&&(erSeries[0].markLine={silent:true,data:[{yAxis:S.slaConfig.errorRate,label:{formatter:'SLA',position:'insideEndTop'},lineStyle:{color:'#ef4444',type:'dashed',width:1}}]})}
-    S.charts.errorRateChart.setOption(erOpts,true);
+    drawChart(S.charts.errorRateChart,erOpts,points);
     }
 
     // Bytes Throughput
@@ -1078,7 +1342,7 @@ function refreshCharts(){
     });
     var byOpts=commonOpts('KB/sec');byOpts.series=bySeries;
     byOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null)h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+fmtN(p.value[1])+' KB/sec</span></div>'});return h};
-    S.charts.bytesChart.setOption(byOpts,true);
+    drawChart(S.charts.bytesChart,byOpts,points);
     }
 
     // Connect Time & Latency
@@ -1092,18 +1356,27 @@ function refreshCharts(){
     });
     var clOpts=commonOpts('Connect / Latency (ms)');clOpts.series=clSeries;
     clOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null)h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+fmtMs(p.value[1])+'</span></div>'});return h};
-    S.charts.connectLatencyChart.setOption(clOpts,true);
+    drawChart(S.charts.connectLatencyChart,clOpts,points);
     }
 }
 
-function getTheme(){var dk=darkMode();return{cardColor:dk?'#1e293b':'#ffffff',textColor:dk?'#94a3b8':'#64748b',lineColor:dk?'#374151':'#e2e8f0',splitLineColor:dk?'#1e293b':'#f1f5f9'}}
+function getTheme(){var dk=darkMode();return{textColor:dk?'#94a3b8':'#64748b',lineColor:dk?'#374151':'#e2e8f0',splitLineColor:dk?'#1e293b':'#f1f5f9'}}
 
 /* ===== Live / Explore Mode ===== */
-function returnToLive(){S.liveMode=true;S.userZoom=null;document.getElementById('returnLiveBtn').classList.remove('visible');updateExploreUI();refreshCharts()}
+function returnToLive(){S.liveMode=true;delete chosen.zoom.run;updateExploreUI();refreshChartsForce()}
 function updateExploreUI(){
     var ind=document.getElementById('liveIndicator'),lbl=document.getElementById('liveLabel');
     if(!S.liveMode&&S.connected&&!S.lost&&S.testRunning){ind.classList.add('exploring');ind.classList.remove('ended','disconnected');lbl.textContent='EXPLORING';document.getElementById('returnLiveBtn').classList.add('visible')}
     else{ind.classList.remove('exploring');document.getElementById('returnLiveBtn').classList.remove('visible');updateConnectionUI()}
+}
+
+/* Save PNG: that chart alone at twice its size, on the card's colour (ECharts saves on white, where the dark theme's light
+   lines and text would vanish). The button is the card's and not ECharts' own: that one saves every linked chart into one
+   picture, so all five of the Timeline (F-222), and only a mouse reaches it (F-261). */
+function savePng(id){
+    var a=document.createElement('a');a.download='echarts.png';
+    a.href=echarts.getInstanceByDom(document.getElementById(id)).getDataURL({type:'png',pixelRatio:2,backgroundColor:getComputedStyle(document.body).getPropertyValue('--color-bg-card').trim()});
+    a.click();
 }
 
 /* ===== Fullscreen ===== */
@@ -1111,7 +1384,7 @@ function toggleFullscreen(chartId,btn){
     var el=document.getElementById(chartId);if(!el)return;
     var section=el.closest('.chart-section');if(!section)return;
     section.classList.toggle('chart-fullscreen');
-    btn.textContent=section.classList.contains('chart-fullscreen')?'Exit Fullscreen':'Fullscreen';
+    btn.textContent=section.classList.contains('chart-fullscreen')?'Exit Fullscreen':'Fullscreen';nameButtons(section);
     setTimeout(()=>{if(S.charts[chartId])S.charts[chartId].resize()},50);
 }
 
@@ -1164,17 +1437,39 @@ function setText(id,v){var el=document.getElementById(id);if(el&&el.textContent!
 
 /* ===== Filter Bar ===== */
 function buildFilterBar(){
-    var c=document.getElementById('samplerFilterList');c.innerHTML='';
+    // Built anew when a sampler arrives: the Tab key's stop stays on the control it was on, and so does the keyboard
+    var c=document.getElementById('samplerFilterList'),at=[...c.querySelectorAll(PILL_CONTROLS)].findIndex(x=>x.tabIndex===0),held=c.contains(document.activeElement);
+    c.innerHTML='';
     // Σ Total entry
     if(S.samplerVisibility[TOTAL_NAME]===undefined)S.samplerVisibility[TOTAL_NAME]=false;
     c.appendChild(buildSamplerLabel(TOTAL_NAME,-1,true));
     var sep=document.createElement('span');sep.className='sampler-total-separator';c.appendChild(sep);
     S.knownSamplers.forEach((name,idx)=>c.appendChild(buildSamplerLabel(name,idx,false)));
+    var stop=c.querySelectorAll(PILL_CONTROLS)[at]||c.querySelector(PILL_CONTROLS);stop.tabIndex=0;if(held)stop.focus({preventScroll:true});
     fitSamplerList();
 }
-/* The link under the list, and the list's place in the Tab order, only while the samplers need more than the closed list
-   shows. Its height is measured and not its rows counted: where the browser has a larger minimum font size, two or three
-   rows are already too high for it. An open list is held against the height it had while closed, and not folded for a
+/* A list that can hold hundreds is one stop for the Tab key; the arrow keys, Home and End move inside it. `controls`: the
+   selector of what they move between, `perRow`: how many Up and Down pass over. What has the focus is the stop, all others
+   have tabindex -1. The list has to be there for good, what is in it may be built anew. The snapshot runs it as it is. */
+function oneTabStop(list,controls,perRow){
+    var stops=()=>[...list.querySelectorAll('[tabindex="0"]')].filter(x=>x.matches(controls)),first=list.querySelector(controls);
+    if(first&&!stops().length)first.tabIndex=0;
+    list.addEventListener('focusin',e=>{if(e.target.matches(controls)){stops().forEach(x=>{x.tabIndex=-1});e.target.tabIndex=0}});
+    list.addEventListener('keydown',e=>{
+        var step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-(perRow||1),ArrowDown:perRow||1,Home:-Infinity,End:Infinity}[e.key];
+        if(!step||e.ctrlKey||e.altKey||e.metaKey||!e.target.matches(controls))return;
+        var all=[...list.querySelectorAll(controls)];
+        e.preventDefault();all[Math.max(0,Math.min(all.length-1,all.indexOf(e.target)+step))].focus();
+    });
+}
+/* A column's header that the Tab key comes to is brought into view whole: browsers leave one alone of which an edge shows
+   (at 390 px, 5 of the 37 pixels of "Sent KB/sec"). It answers the key, not the focus: that comes back to a header with
+   the window, and the page would jump. Nor Ctrl+Tab, let go here after a change of tabs. The snapshot runs it as it is. */
+function showHeaderWhole(table){
+    table.querySelector('thead').addEventListener('keyup',e=>{if(e.key==='Tab'&&!e.ctrlKey&&!e.metaKey)e.target.scrollIntoView({block:'nearest',inline:'nearest'})});
+}
+/* The link under the list, only while the samplers need more than the closed list shows. Its height is measured and not
+   its rows counted: where the browser has a larger minimum font size, two or three rows are already too high for it. An open list is held against the height it had while closed, and not folded for a
    moment: the page got shorter then, and Safari moved the reader up. (Both heights are rounded: 1 px is no row.) The
    snapshot runs this function and the next two as they are. */
 function fitSamplerList(){
@@ -1183,7 +1478,6 @@ function fitSamplerList(){
     var over=list.scrollHeight-list.closedHeight>1;
     more.style.display=over?'':'none';more.setAttribute('aria-expanded',all);
     more.textContent=all?'Show fewer':'Show all ('+list.querySelectorAll('.sampler-pill:not(.total-pill)').length+')';
-    if(over&&!all)list.tabIndex=0;else list.removeAttribute('tabindex');
 }
 function toggleSamplerList(){document.querySelector('.filter-sampler-list').classList.toggle('all');fitSamplerList()}
 /* The list scrolls, and would cut off a popup inside it: the picker is placed on the window, under its dot and inside the
@@ -1191,7 +1485,7 @@ function toggleSamplerList(){document.querySelector('.filter-sampler-list').clas
 function placeColorPicker(){
     var popup=document.querySelector('.color-picker-popup.open');if(!popup)return;
     var dot=popup.parentNode.getBoundingClientRect(),list=popup.closest('.filter-sampler-list').getBoundingClientRect();
-    if(dot.bottom<=list.top||dot.top>=list.bottom){popup.classList.remove('open');return}
+    if(dot.bottom<=list.top||dot.top>=list.bottom){closeColorPicker();return}
     popup.style.left=Math.max(8,Math.min(dot.left-5,document.documentElement.clientWidth-popup.offsetWidth-8))+'px';popup.style.top=(dot.top+18)+'px';
 }
 window.addEventListener('resize',fitSamplerList);
@@ -1201,35 +1495,50 @@ function buildSamplerLabel(name,idx,isTotal){
     pill.setAttribute('data-sampler-name',name.toLowerCase());
     if(S.samplerVisibility[name])pill.classList.add('checked');
     if(isTotal){pill.style.fontWeight='700';pill.classList.add('total-pill')}
-    var box=document.createElement('span');box.className='sampler-checkbox-box';box.textContent='\u2713';
-    var dotWrap=document.createElement('span');dotWrap.style.cssText='position:relative;display:inline-block';
-    var dot=document.createElement('span');dot.className='sampler-color-dot';dot.style.background=getColor(name,idx);
+    var box=document.createElement('input');box.type='checkbox';box.className='sampler-checkbox-box';box.checked=!!S.samplerVisibility[name];box.setAttribute('aria-label',name);box.tabIndex=-1;
+    var dotWrap=document.createElement('span');dotWrap.style.cssText='position:relative;display:inline-flex';
+    var dot=document.createElement(isTotal?'span':'button');dot.className='sampler-color-dot';dot.style.background=getColor(name,idx);
+    if(!isTotal){dot.type='button';dot.setAttribute('aria-label','Color of '+name);dot.tabIndex=-1}
     dotWrap.appendChild(dot);
     var nameSpan=document.createElement('span');nameSpan.className='sampler-name';nameSpan.textContent=name;nameSpan.title=name;
     pill.appendChild(box);pill.appendChild(dotWrap);pill.appendChild(nameSpan);
-    if(!isTotal)dot.addEventListener('click',e=>{e.stopPropagation();openColorPicker(dotWrap,name,idx,dot)});
-    pill.addEventListener('click',()=>{S.samplerVisibility[name]=!S.samplerVisibility[name];pill.classList.toggle('checked',S.samplerVisibility[name]);debouncedRefresh()});
+    if(!isTotal)dot.addEventListener('click',e=>{e.stopPropagation();openColorPicker(dot,name,PICKER_COLORS,S.customColors[name]||paletteColor(idx),getColor(name,idx),color=>{S.customColors[name]=color;saveLS();debouncedRefresh()})});
+    pill.addEventListener('click',pressPill);
+    box.addEventListener('change',()=>{S.samplerVisibility[name]=box.checked;pill.classList.toggle('checked',box.checked);debouncedRefresh()});
     return pill;
 }
+var PILL_CONTROLS='.sampler-checkbox-box,button.sampler-color-dot';
+/* A click anywhere on a pill presses its check box. */
+function pressPill(e){var box=e.currentTarget.querySelector('.sampler-checkbox-box');if(e.target!==box)box.click()}
 var refreshTimer=null;
-function debouncedRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{refreshChartsForce();renderSamplerTable()},150)}
+function debouncedRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{refreshChartsForce();renderSamplerTable();refreshDetailCharts(true)},150)}
 
 /* ===== Color Picker ===== */
 var PICKER_COLORS=(function(){var all=[];for(var k in PALETTES)all=all.concat(PALETTES[k]);all=all.concat(['#000000','#333333','#666666','#999999','#CCCCCC','#FF0000','#FF4444','#FF8800','#FFCC00','#00FF00','#00CC66','#0088FF','#0000FF','#8800FF','#FF00FF']);var seen={};return all.filter(function(c){var k=c.toUpperCase();if(seen[k])return false;seen[k]=true;return true})})();
-function openColorPicker(parent,name,idx,dotEl){
-    document.querySelectorAll('.color-picker-popup.open').forEach(p=>p.classList.remove('open'));
-    var existing=parent.querySelector('.color-picker-popup');if(existing){existing.classList.add('open');placeColorPicker();return}
-    var popup=document.createElement('div');popup.className='color-picker-popup open';
-    PICKER_COLORS.forEach(color=>{var sw=document.createElement('div');sw.className='color-swatch';sw.style.background=color;
-        if((S.customColors[name]||paletteColor(idx)).toUpperCase()===color.toUpperCase())sw.classList.add('selected');
-        sw.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();S.customColors[name]=color;dotEl.style.background=color;popup.classList.remove('open');saveLS();debouncedRefresh()});popup.appendChild(sw)});
-    var row=document.createElement('div');row.style.cssText='grid-column:1/-1;display:flex;align-items:center;gap:6px;margin-top:4px';
-    var ci=document.createElement('input');ci.type='color';ci.value=getColor(name,idx);ci.style.cssText='width:28px;height:28px;border:none;cursor:pointer;padding:0';
-    ci.addEventListener('input',()=>{S.customColors[name]=ci.value;dotEl.style.background=ci.value;saveLS();debouncedRefresh()});
+/* The picker of one sampler, under its dot. `current`: the color chosen for it, `drawn`: the shade it is drawn in, `pick`: what
+   to do with a new one. It takes the keyboard while it is open, and gives it back to the dot. The snapshot runs it as it is. */
+function openColorPicker(dot,name,colors,current,drawn,pick){
+    closeColorPicker();
+    var popup=document.createElement('div');popup.className='color-picker-popup open';popup.setAttribute('role','dialog');popup.setAttribute('aria-label','Color of '+name);
+    var take=color=>{dot.style.background=color;pick(color)};
+    colors.forEach(color=>{
+        var sw=document.createElement('button'),on=current.toUpperCase()===color.toUpperCase();
+        sw.type='button';sw.className='color-swatch'+(on?' selected':'');sw.style.background=color;sw.tabIndex=-1;
+        sw.setAttribute('aria-label',color);sw.setAttribute('aria-pressed',on);
+        sw.addEventListener('click',e=>{e.stopPropagation();closeColorPicker();dot.focus({preventScroll:true});take(color)});popup.appendChild(sw)});
+    var row=document.createElement('label');row.style.cssText='grid-column:1/-1;display:flex;align-items:center;gap:6px;margin-top:4px';
+    var ci=document.createElement('input');ci.type='color';ci.value=drawn;ci.style.cssText='width:28px;height:28px;border:none;cursor:pointer;padding:0';
+    ci.addEventListener('input',()=>take(ci.value));
     row.appendChild(ci);var cl=document.createElement('span');cl.textContent='Custom...';cl.style.cssText='font-size:.75rem;color:#64748b';row.appendChild(cl);popup.appendChild(row);
-    parent.appendChild(popup);placeColorPicker();
-    setTimeout(()=>{document.addEventListener('click',function h(e){if(!popup.contains(e.target)&&e.target!==dotEl){popup.classList.remove('open');document.removeEventListener('click',h)}})},10);
+    popup.addEventListener('click',e=>e.stopPropagation()); // no click in it is one on the pill it hangs from
+    popup.addEventListener('keydown',e=>{if(e.key==='Escape'){closeColorPicker();dot.focus({preventScroll:true})}});
+    popup.addEventListener('focusout',e=>{if(e.relatedTarget&&!popup.contains(e.relatedTarget))closeColorPicker()});
+    oneTabStop(popup,'.color-swatch',8);
+    dot.parentNode.appendChild(popup);placeColorPicker();
+    (popup.querySelector('.selected')||popup.firstChild).focus({preventScroll:true});
+    setTimeout(()=>{document.addEventListener('click',function h(e){if(!popup.contains(e.target)&&e.target!==dot)closeColorPicker();if(!popup.isConnected)document.removeEventListener('click',h)})},10);
 }
+function closeColorPicker(){var popup=document.querySelector('.color-picker-popup.open');if(popup)popup.remove()}
 
 /* ===== Sampler Table (with Σ Total) ===== */
 function renderSamplerTable(){
@@ -1240,6 +1549,9 @@ function renderSamplerTable(){
     S.samplerTableDirty=false;
     var tbody=document.getElementById('samplerTableBody'),stats=S.samplerStats,names=Object.keys(stats);
     if(!names.length){tbody.innerHTML='<tr><td colspan="14" class="no-data">Waiting for data...</td></tr>';return}
+    // The rows are built anew under the keyboard: the Tab key's stop stays on its sampler, and so does the focus
+    var held=document.activeElement,onName=held.matches(ROW_NAME)&&tbody.contains(held),stop=tbody.querySelector(ROW_NAME+'[tabindex="0"]');
+    if(stop)stop=stop.closest('tr').dataset.sampler;
     var search=(document.getElementById('samplerSearch').value||'').toLowerCase();
     names.sort((a,b)=>{var sa=stats[a],sb=stats[b],va,vb;switch(S.sortCol){
         case'name':va=a.toLowerCase();vb=b.toLowerCase();return S.sortAsc?va.localeCompare(vb):vb.localeCompare(va);
@@ -1274,21 +1586,31 @@ function renderSamplerTable(){
         // itself as script, and one holding \t or ending in \ never opened its row.
         html+='<tr class="expandable" data-sampler="'+escH(name)+'" onclick="toggleSamplerDetail(this.dataset.sampler)">'+'<td><div class="sampler-name-cell" style="'+indent+'">'+(sla?'<span class="sla-badge-mini sla-badge-'+sla.toLowerCase()+'">'+sla+'</span>':'')+
             '<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+getColor(name,S.knownSamplers.indexOf(name))+';margin-right:4px;flex-shrink:0"></span>'+
-            '<span class="sampler-name-text" title="'+escH(name)+(isChild?' (child of '+escH(S.hierarchy[name])+')':'')+'">'+escH(name)+'</span></div></td>'+
+            '<button type="button" class="cell-btn" tabindex="-1" aria-expanded="'+S.expandedSamplers.has(name)+'"><span class="sampler-name-text" title="'+escH(name)+(isChild?' (child of '+escH(S.hierarchy[name])+')':'')+'">'+escH(name)+'</span></button></div></td>'+
             '<td'+hs('samples')+'>'+fmtN(s.samples||0)+'</td><td'+hs('errors')+'>'+fmtN(s.errors||0)+'</td><td'+hs('errorRate')+' class="'+(er>0?'cell-error':'')+'">'+fmtPct(er)+'</td>'+
             '<td'+hs('avg')+'>'+fmtCellMs(s.avgResponseTime)+'</td><td'+hs('p50')+'>'+fmtCellMs(s.p50)+'</td><td'+hs('p90')+'>'+fmtCellMs(s.p90)+'</td><td'+hs('p95')+'>'+fmtCellMs(s.p95)+'</td><td'+hs('p99')+'>'+fmtCellMs(s.p99)+'</td>'+
             '<td'+hs('min')+'>'+fmtCellMs(s.minResponseTime)+'</td><td'+hs('max')+'>'+fmtCellMs(s.maxResponseTime)+'</td><td'+hs('throughput')+'>'+fmtRate(s.throughput)+'</td>'+
             '<td'+hs('receivedKBs')+'>'+fmtKB(s.receivedKBs)+'</td><td'+hs('sentKBs')+'>'+fmtKB(s.sentKBs)+'</td></tr>';
     });
     tbody.innerHTML=html;
-    // Update sort indicators and column visibility
-    var sortedTh="doSort('"+S.sortCol+"')";
-    document.querySelectorAll('#samplerTable thead th').forEach(th=>{th.classList.remove('sorted-asc','sorted-desc');if(th.getAttribute('onclick')===sortedTh)th.classList.add(S.sortAsc?'sorted-asc':'sorted-desc')});
+    markSorted(S.sortCol,S.sortAsc);
     applyColVisibility();
     // Put back the detail rows that were open: the same rows, charts and all. A sampler
     // the search or the children toggle hides keeps its row, detached, until it is shown.
     S.expandedSamplers.forEach(name=>{
         var row=document.querySelector('tr[data-sampler="'+CSS.escape(name)+'"]');if(row)attachDetailRow(name,row);
+    });
+    var rows=[...tbody.querySelectorAll(ROW_NAME)],at=rows.find(b=>b.closest('tr').dataset.sampler===stop)||rows[0];
+    if(at)at.tabIndex=0;
+    if(onName&&at)at.focus({preventScroll:true});else if(tbody.contains(held))held.focus({preventScroll:true}); // a small chart of an open row
+}
+var ROW_NAME='tr.expandable .cell-btn';
+/* The column the Samplers table is sorted by, to see and for a screen reader. The snapshot runs it as it is. */
+function markSorted(col,asc){
+    document.querySelectorAll('#samplerTable thead th').forEach(th=>{
+        var on=th.getAttribute('onclick')==="doSort('"+col+"')";
+        th.classList.toggle('sorted-asc',on&&asc);th.classList.toggle('sorted-desc',on&&!asc);
+        if(on)th.setAttribute('aria-sort',asc?'ascending':'descending');else th.removeAttribute('aria-sort');
     });
 }
 // A sampler has a status only when an SLA is set. Without one nothing was judged, so the row says nothing.
@@ -1297,7 +1619,7 @@ function doSort(col){if(S.sortCol===col)S.sortAsc=!S.sortAsc;else{S.sortCol=col;
 function toggleSamplerDetail(name){
     if(S.expandedSamplers.has(name)){collapseSamplerDetail(name);return}
     S.expandedSamplers.add(name);
-    var row=document.querySelector('tr[data-sampler="'+CSS.escape(name)+'"]');if(row)attachDetailRow(name,row);
+    var row=document.querySelector('tr[data-sampler="'+CSS.escape(name)+'"]');if(row){attachDetailRow(name,row);row.querySelector('.cell-btn').setAttribute('aria-expanded',true)}
 }
 /* An expanded sampler's detail row lives as long as it is expanded, charts and all. The
    sampler table is rebuilt from scratch on every update (tbody.innerHTML); the detail rows
@@ -1327,7 +1649,9 @@ function collapseSamplerDetail(name){
     S.expandedSamplers.delete(name);
     var dr=document.querySelector('tr[data-detail-for="'+CSS.escape(name)+'"]');
     var h=detailKey(name);['detail-rt-','detail-tp-','detail-er-'].forEach(p=>{var c=S.detailCharts[p+h];if(c){c.dispose();delete S.detailCharts[p+h]}});
-    if(dr)dr.remove();delete S.detailRows[name];
+    if(!Object.keys(S.detailCharts).length)delete chosen.zoom.mini; // the next row opened starts whole
+    if(dr){dr.previousElementSibling.querySelector('.cell-btn').setAttribute('aria-expanded',false);dr.remove()}
+    delete S.detailRows[name];
 }
 /* The key of a sampler's mini-charts (their element ids and S.detailCharts entries): a number
    given the first time the page sees the name. It used to be built from the name itself
@@ -1337,37 +1661,31 @@ function collapseSamplerDetail(name){
    after one update the first drew the second's numbers (measured 2026-10-12). */
 var detailKeys=new Map();
 function detailKey(n){if(!detailKeys.has(n))detailKeys.set(n,'s'+(detailKeys.size+1));return detailKeys.get(n)}
-function initDetailCharts(name){
-    var h=detailKey(name),times=S.timestamps,idx=S.knownSamplers.indexOf(name),col=getColor(name,idx);
-    var theme=getTheme(),baseOpts={animation:false,grid:{left:10,right:10,top:10,bottom:25,containLabel:true},tooltip:{trigger:'axis',confine:true,textStyle:{fontSize:10}},xAxis:{type:'time',axisLabel:{color:theme.textColor,fontSize:9,formatter:fmtMiniTime},axisLine:{lineStyle:{color:theme.lineColor}},splitLine:{show:false}},dataZoom:[{type:'inside'}]};
-    // The mini-charts zoom together and freeze together, as the Timeline's charts do
-    // (DETAIL_GROUP): they are there to compare one period across KPIs and samplers. While
-    // zoomed they all hold still (refreshDetailCharts skips them); zoomed back out to the
-    // whole run they all follow live data again. A chart that opens while the others are
-    // zoomed takes their zoom.
-    function initMini(el,key,opts){
-        var held=Object.values(S.detailCharts).find(x=>x._userZoomed);
-        if(held){var hz=held.getOption().dataZoom[0];opts={...opts,dataZoom:[{type:'inside',start:hz.start,end:hz.end}]}}
-        var c=echarts.init(el);c.group=DETAIL_GROUP;S.detailCharts[key]=c;c._userZoomed=!!held;
-        // echarts.connect hands the zoom to every chart in the group, so each freezes itself
-        c.on('dataZoom',()=>{var z=c.getOption().dataZoom[0];c._userZoomed=!(z.start<=0&&z.end>=100)});
-        c.setOption(opts);return c;
+/* A sampler's three mini-charts as they are drawn now: [element id, option]. */
+function miniCharts(name){
+    var h=detailKey(name),times=S.timestamps,s=S.samplers[name]||{},w=S.samplerSamples[name]||[],metric=S.selectedMetric,col=getColor(name,S.knownSamplers.indexOf(name)),theme=getTheme();
+    function mini(kind,key,counts,yAxis,line){
+        return['detail-'+kind+'-'+h,{animation:false,grid:{left:10,right:10,top:10,bottom:25,containLabel:true},tooltip:{trigger:'axis',confine:true,textStyle:{fontSize:10}},
+            xAxis:{type:'time',axisLabel:{color:theme.textColor,fontSize:9,hideOverlap:true,formatter:fmtMiniTime},axisLine:{lineStyle:{color:theme.lineColor}},splitLine:{show:false}},dataZoom:[{type:'inside'}],
+            yAxis:{type:'value',min:0,...yAxis,axisLabel:{color:theme.textColor,fontSize:9,...yAxis.axisLabel},splitLine:{lineStyle:{color:theme.splitLineColor}}},
+            series:[{type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},...line,data:downsample(times,s[key]||[],key,counts,minuteOf(name,key)),itemStyle:{color:col}}]}];
     }
-    // RT
-    var w=S.samplerSamples[name]||[];
-    var el1=document.getElementById('detail-rt-'+h);if(el1){initMini(el1,'detail-rt-'+h,{...baseOpts,yAxis:{type:'value',min:0,minInterval:1,axisLabel:{color:theme.textColor,fontSize:9,formatter:fmtMsAxis},splitLine:{lineStyle:{color:theme.splitLineColor}}},series:[{type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},data:downsample(times,S.samplers[name]?.[S.selectedMetric]||[],S.selectedMetric,w,minuteOf(name,S.selectedMetric)),itemStyle:{color:col}}]})}
-    // TP
-    var el2=document.getElementById('detail-tp-'+h);if(el2){initMini(el2,'detail-tp-'+h,{...baseOpts,yAxis:{type:'value',min:0,axisLabel:{color:theme.textColor,fontSize:9},splitLine:{lineStyle:{color:theme.splitLineColor}}},series:[{type:'line',tooltip:{valueFormatter:tipRate},symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},data:downsample(times,S.samplers[name]?.throughput||[],'throughput',null,minuteOf(name,'throughput')),itemStyle:{color:col}}]})}
-    // ER
-    var el3=document.getElementById('detail-er-'+h);if(el3){initMini(el3,'detail-er-'+h,{...baseOpts,yAxis:{type:'value',min:0,axisLabel:{color:theme.textColor,fontSize:9},splitLine:{lineStyle:{color:theme.splitLineColor}}},series:[{type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},areaStyle:{opacity:.15},data:downsample(times,S.samplers[name]?.errorRate||[],'errorRate',w,minuteOf(name,'errorRate')),itemStyle:{color:col}}]})}
+    return[mini('rt',metric,w,{minInterval:1,axisLabel:{formatter:fmtMsAxis}},{}),mini('tp','throughput',null,{},{tooltip:{valueFormatter:tipRate}}),mini('er','errorRate',w,{},{areaStyle:{opacity:.15}})];
+}
+/* The mini-charts zoom together and freeze together, as the Timeline's charts do (DETAIL_GROUP, and one zoom in
+   `chosen`): they are there to compare one period across KPIs and samplers. While zoomed they all hold still, a chart
+   that opens then too (refreshDetailCharts); zoomed back out to the whole run they all follow live data again. */
+function initDetailCharts(name){
+    miniCharts(name).forEach(([id,option])=>{var el=document.getElementById(id);if(!el)return;
+        var c=S.detailCharts[id]=newChart(el,'mini');c.group=DETAIL_GROUP;drawChart(c,option)});
 }
 function reinitDetailCharts(){S.expandedSamplers.forEach(name=>{var h=detailKey(name);['detail-rt-','detail-tp-','detail-er-'].forEach(p=>{var c=S.detailCharts[p+h];if(c){c.dispose();delete S.detailCharts[p+h]}});initDetailCharts(name)})}
-function refreshDetailCharts(){
-    if(!S.testRunning&&S.timestamps.length>0)return; // Don't update after test ends
-    S.expandedSamplers.forEach(name=>{var h=detailKey(name),times=S.timestamps,w=S.samplerSamples[name]||[];
-        var c1=S.detailCharts['detail-rt-'+h];if(c1&&!c1._userZoomed)c1.setOption({series:[{data:downsample(times,S.samplers[name]?.[S.selectedMetric]||[],S.selectedMetric,w,minuteOf(name,S.selectedMetric))}]});
-        var c2=S.detailCharts['detail-tp-'+h];if(c2&&!c2._userZoomed)c2.setOption({series:[{data:downsample(times,S.samplers[name]?.throughput||[],'throughput',null,minuteOf(name,'throughput'))}]});
-        var c3=S.detailCharts['detail-er-'+h];if(c3&&!c3._userZoomed)c3.setOption({series:[{data:downsample(times,S.samplers[name]?.errorRate||[],'errorRate',w,minuteOf(name,'errorRate'))}]});
+/* `changed`: the tester changed what the charts show (Metric, Granularity, a colour). That reaches an ended run's and a
+   zoomed chart too, whole; an update only brings the open ones their new points (F-345). */
+function refreshDetailCharts(changed){
+    if(!changed&&(!S.testRunning&&S.timestamps.length>0||chosen.zoom.mini))return;
+    S.expandedSamplers.forEach(name=>{if(!S.detailCharts['detail-rt-'+detailKey(name)])return;
+        miniCharts(name).forEach(([id,option])=>{var c=S.detailCharts[id];if(changed)drawChart(c,option);else{c.setOption({series:[{data:option.series[0].data}]});c.shown=drawnZoom(null,option.series[0].data)}});
     });
 }
 
@@ -1378,7 +1696,7 @@ function renderErrorTable(){
     // Show the true total error count (unbounded), not the capped detail list
     // length — the recentErrors deque is trimmed to maxErrorSamples.
     var total=(S.cumulative&&S.cumulative.totalErrors!=null)?S.cumulative.totalErrors:errs.length;
-    if(!errs.length&&!total){tbody.innerHTML='<tr><td colspan="5" class="no-data">No errors</td></tr>';cE.textContent='';tC.textContent='';return}
+    if(!errs.length&&!total){tbody.innerHTML='<tr><td colspan="6" class="no-data">No errors</td></tr>';cE.textContent='';tC.textContent='';return}
     var shown=Math.min(errs.length,50); // the table body renders at most 50 rows
     var badge='('+fmtN(total)+(total>shown?', showing '+shown:'')+')';
     cE.textContent=badge;tC.textContent='('+fmtN(total)+')';
@@ -1386,6 +1704,7 @@ function renderErrorTable(){
         html+='<tr><td>'+fmtTime(e.timestamp)+'</td><td><span class="sampler-name-text" style="max-width:250px;display:inline-block;overflow:hidden;text-overflow:ellipsis" title="'+escH(e.sampler||'')+'">'+escH(e.sampler||'')+'</span></td>'+
             '<td><span class="error-code-badge">'+escH(e.responseCode||'')+'</span></td>'+
             '<td>'+escH((e.responseMessage||'').substring(0,60))+'</td>'+
+            '<td title="'+escH(e.failureMessage||'')+'">'+escH((e.failureMessage||'').substring(0,60))+'</td>'+
             '<td style="max-width:200px;overflow:hidden;text-overflow:ellipsis">'+escH((e.requestUrl||'').substring(0,60))+'</td></tr>';
     });tbody.innerHTML=html;
 }
@@ -1412,10 +1731,13 @@ function notifySLA(){
 /* ===== Controls ===== */
 function toggleDarkMode(){var dk=document.body.classList.toggle('dark-mode');localStorage.setItem('ld_darkMode',dk);document.getElementById('darkModeIcon').textContent=dk?'\u2600':'\u263E';buildFilterBar();renderSamplerTable();initCharts();refreshChartsForce();refreshErrorCharts();reinitDetailCharts()}
 function toggleColorblind(){var cb=document.body.classList.toggle('cb-mode');localStorage.setItem('ld_cbMode',cb);initCharts();refreshChartsForce();refreshErrorCharts();reinitDetailCharts()}
-function toggleTimeDisplay(){S.timeDisplay=S.timeDisplay==='clock'?'elapsed':'clock';localStorage.setItem('ld_timeDisplay',S.timeDisplay);document.getElementById('timeDisplayBtn').innerHTML=S.timeDisplay==='clock'?'&#128339; Clock':'&#9201; Elapsed';refreshChartsForce()}
+function toggleTimeDisplay(){S.timeDisplay=S.timeDisplay==='clock'?'elapsed':'clock';localStorage.setItem('ld_timeDisplay',S.timeDisplay);document.getElementById('timeDisplayBtn').innerHTML=S.timeDisplay==='clock'?'&#128339; Clock':'&#9201; Elapsed';refreshChartsForce();refreshDetailCharts(true)}
+/* From when the numbers on the page stand still: the press of Pause, or the last numbers when JMeter was gone before it. */
+function numbersStandStill(){S.pausedAt=S.lost?S.numbersAt:Date.now();S.pausedAfterEnd=!S.testRunning}
 function togglePause(){
     S.paused=!S.paused;var btn=document.getElementById('btnPause');
     if(S.paused){
+        numbersStandStill();
         btn.textContent='Resume Updates';btn.classList.add('paused-active');
     }else{
         // Replay what came meanwhile: a catch-up of the same run, then the buffered buckets
@@ -1443,14 +1765,23 @@ function updateConnectionUI(){
     if(S.connected&&!S.lost){ind.classList.remove('disconnected','ended','exploring');if(S.testRunning){lbl.textContent='LIVE'}else{ind.classList.add('ended');lbl.textContent='ENDED'}}
     else{ind.classList.add('disconnected');ind.classList.remove('ended','exploring');lbl.textContent=S.serverClosed?'CLOSED':'DISCONNECTED'}
 }
-/* The state of the run as far as this page knows it, in one word for the header, the exported
-   snapshot and the copied summary. An ended run stays Ended when JMeter goes. */
+/* The state of the run as far as this page knows it, in one word for the header. An ended run stays
+   Ended when JMeter goes. */
 function runState(){return !S.heardAt?'Connecting...':!S.testRunning?'Ended':S.lost?'Connection lost':S.stopRequested?'Stopping':'Running'}
+/* The same for the exported snapshot and the copied summary. The numbers of a paused page are those of
+   the moment it was paused, while the run goes on or ends: with "Ended" alone, whoever gets them reads
+   them, and their SLA badge, as final. A page paused after the end is whole, unless the run's last
+   update came after the press. */
+function savedState(){
+    var missing=S.paused&&(!S.pausedAfterEnd||S.pauseBuffer.length>0);
+    return runState()+(missing?', updates paused since '+fmtClock(S.pausedAt)+', not the final numbers':'');
+}
 var STATE_COLOR={'Running':'--color-success','Connection lost':'--badge-fail-text'};
 function fmtAgo(ms){var s=Math.max(0,Math.floor(ms/1e3)),n=s<60?s:s<3600?Math.floor(s/60):Math.floor(s/3600);return n+' '+(s<60?'second':s<3600?'minute':'hour')+(n===1?'':'s')+' ago'}
+function statusText(){var state=runState();return state==='Connection lost'?state+', last update '+fmtClock(S.numbersAt)+', '+fmtAgo(passedSince(S.numbersTick,S.numbersAt)):state}
 function renderTestStatus(){
     var st=document.getElementById('testStatus'),state=runState();
-    setText('testStatus',state==='Connection lost'?state+', last update '+fmtClock(S.heardAt)+', '+fmtAgo(silentFor()):state);
+    setText('testStatus',statusText());
     st.style.color='var('+(STATE_COLOR[state]||'--color-warning')+')';
     // Neither button reaches a JMeter the page cannot reach. A press stays pressed until a
     // catch-up says otherwise.
@@ -1458,7 +1789,7 @@ function renderTestStatus(){
     document.getElementById('btnStopNow').disabled=S.lost||S.shutdownRequested;
 }
 function updateTestStatusUI(){renderTestStatus();updateConnectionUI()}
-/* Running: start to now, or to the last sign of life. Ended: start to the server's end time, so a tab
+/* Running: start to now, or to the last numbers when JMeter is gone. Ended: start to the server's end time, so a tab
    opened after the run (no live update will ever come) and a tab that watched it end agree. */
 function renderElapsed(){if(!S.testStartTime)return;var el=document.getElementById('elapsed');if(S.testRunning)el.textContent=fmtDur(knownUntil()-S.testStartTime);else if(S.testEndTime>S.testStartTime)el.textContent=fmtDur(S.testEndTime-S.testStartTime)}
 function startElapsedTimer(){if(S.elapsedInterval)clearInterval(S.elapsedInterval);renderElapsed();S.elapsedInterval=setInterval(renderElapsed,1000)}
@@ -1482,6 +1813,20 @@ function saveLS(){try{localStorage.setItem('ld_palette',S.currentPalette);localS
 function loadLS(){try{var p=localStorage.getItem('ld_palette');if(p&&PALETTES[p])S.currentPalette=p;var l=localStorage.getItem('ld_line');if(l)S.lineThickness=parseInt(l)||2;var c=localStorage.getItem('ld_colors');if(c)S.customColors=JSON.parse(c);var td=localStorage.getItem('ld_timeDisplay');if(td)S.timeDisplay=td;var pr=localStorage.getItem('ld_presets');if(pr)S.presets=JSON.parse(pr);var hc=localStorage.getItem('ld_hiddenCols');if(hc)S.hiddenCols=JSON.parse(hc)}catch(e){}}
 
 /* ===== Error Breakdown Charts ===== */
+/* "Errors by Sampler" writes each name slanted up to its bar, so a long first name began outside the picture (F-282). The
+   plot moves to the right for it, by a fifth of the chart at most, and each name is cut to the room there is left of its
+   bar, 25 characters at most; the hover box has it whole. ECharts asks for the names at every layout, so this holds in a
+   window made narrower too. 14 px: what the shortest number of the value axis takes, with its gap. */
+function slantedNames(chart,names){
+    var slant=Math.cos(35*Math.PI/180),bar=(left,i)=>left+14+(i+.5)*(chart.getWidth()-left-34)/names.length;
+    var left=Math.max(10,Math.min(chart.getWidth()/5,Math.max(...names.map((n,i)=>10+Math.min(25,n.length)*5*slant+8-bar(10,i)))));
+    return{left:left,cut:(name,i)=>{
+        var letters=[...name],most=letters.length>25?22:letters.length,label=chart.getModel().getComponent('xAxis',0).getModel('axisLabel');
+        var text=k=>k<letters.length?letters.slice(0,k).join('')+'...':name;
+        while(most>1&&label.getTextRect(text(most)).width*slant>bar(left,i)-8)most--;
+        return text(most);
+    }};
+}
 function refreshErrorCharts(){
     var es=S.errorSummary;if(!es)return;
     // Pie: errors by type, named as in the Errors table of JMeter's HTML report (ErrorTypes.java): a code and
@@ -1490,7 +1835,7 @@ function refreshErrorCharts(){
     // name into a text template with String.replace, which reads "$&" and the like in it as commands.
     if(S.charts.errorPieChart){
         var byCode=es.byCode||{},pieData=[];for(var k in byCode)pieData.push({name:k,value:byCode[k]});
-        S.charts.errorPieChart.setOption({animation:false,color:sliceColors(),tooltip:{trigger:'item',confine:true,formatter:p=>escH(p.name)+': '+p.value+' ('+p.percent+'%)',extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:getTheme().textColor,fontSize:10},formatter:errLabel,tooltip:{show:true,formatter:p=>escH(p.name)}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:p=>errLabel(p.name)},emphasis:{itemStyle:{shadowBlur:10}}}]},true);
+        drawChart(S.charts.errorPieChart,{animation:false,color:sliceColors(),tooltip:{trigger:'item',confine:true,formatter:p=>escH(p.name)+': '+p.value+' ('+p.percent+'%)',extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:getTheme().textColor,fontSize:10},formatter:errLabel,tooltip:{show:true,formatter:p=>escH(p.name)}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:p=>errLabel(p.name)},emphasis:{itemStyle:{shadowBlur:10}}}]});
     }
     // Bar: errors by sampler
     if(S.charts.errorBarChart){
@@ -1498,34 +1843,40 @@ function refreshErrorCharts(){
         var sorted=Object.entries(bySampler).sort((a,b)=>b[1]-a[1]).slice(0,15);
         sorted.forEach(e=>{names.push(e[0]);vals.push(e[1])});
         var barColors=names.map(n=>{var idx=S.knownSamplers.indexOf(n);return getColor(n,idx)});
-        S.charts.errorBarChart.setOption({animation:false,tooltip:{trigger:'axis'},grid:{left:20,right:20,top:10,bottom:80},xAxis:{type:'category',data:names,axisLabel:{color:getTheme().textColor,fontSize:9,rotate:35,formatter:n=>n.length>25?n.substring(0,22)+'...':n}},yAxis:{type:'value',axisLabel:{color:getTheme().textColor,fontSize:10}},series:[{type:'bar',data:vals.map((v,i)=>({value:v,itemStyle:{color:barColors[i]}}))}]},true);
+        var fit=slantedNames(S.charts.errorBarChart,names);
+        drawChart(S.charts.errorBarChart,{animation:false,tooltip:{trigger:'axis'},grid:{left:fit.left,right:20,top:10,bottom:10,containLabel:true},xAxis:{type:'category',data:names,axisLabel:{color:getTheme().textColor,fontSize:9,rotate:35,formatter:fit.cut}},yAxis:{type:'value',minInterval:1,axisLabel:{color:getTheme().textColor,fontSize:10}},series:[{type:'bar',data:vals.map((v,i)=>({value:v,itemStyle:{color:barColors[i]}}))}]});
     }
 }
 
 /* ===== Chart Drag-and-Drop Reorder ===== */
+// Only the grip starts the drag of a card: with the whole card draggable the browser took every drag inside a chart for
+// one too, and a zoomed chart never panned (F-341).
 var dragSrc=null;
 function initDragDrop(){
     var container=document.getElementById('timelineContent');if(!container)return;
-    container.querySelectorAll('.chart-section[draggable]').forEach(sec=>{
-        sec.addEventListener('dragstart',e=>{dragSrc=sec;sec.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',sec.dataset.chartId)});
-        sec.addEventListener('dragend',()=>{dragSrc=null;sec.classList.remove('dragging');container.querySelectorAll('.chart-section').forEach(s=>s.classList.remove('drag-over'))});
+    container.querySelectorAll('.chart-section[data-chart-id]').forEach(sec=>{
+        var grip=sec.querySelector('.drag-grip');
+        grip.addEventListener('dragstart',e=>{dragSrc=sec;sec.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',sec.dataset.chartId);e.dataTransfer.setDragImage(sec,20,20)});
+        grip.addEventListener('dragend',()=>{dragSrc=null;sec.classList.remove('dragging');container.querySelectorAll('.chart-section').forEach(s=>s.classList.remove('drag-over'))});
         sec.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='move';if(sec!==dragSrc)sec.classList.add('drag-over')});
         sec.addEventListener('dragleave',()=>{sec.classList.remove('drag-over')});
         sec.addEventListener('drop',e=>{e.preventDefault();sec.classList.remove('drag-over');if(!dragSrc||dragSrc===sec)return;
-            var children=[...container.querySelectorAll('.chart-section[draggable]')];
+            var children=[...container.querySelectorAll('.chart-section[data-chart-id]')];
             var fromIdx=children.indexOf(dragSrc),toIdx=children.indexOf(sec);
             if(fromIdx<toIdx)sec.after(dragSrc);else sec.before(dragSrc);
             // Resize charts after DOM move
-            setTimeout(()=>{container.querySelectorAll('.chart-section[draggable]').forEach(s=>{var id=s.dataset.chartId;if(S.charts[id])S.charts[id].resize()});saveChartOrder()},50)});
+            setTimeout(()=>{container.querySelectorAll('.chart-section[data-chart-id]').forEach(s=>{var id=s.dataset.chartId;if(S.charts[id])S.charts[id].resize()});saveChartOrder()},50)});
     });
     restoreChartOrder();
 }
-function saveChartOrder(){var container=document.getElementById('timelineContent');if(!container)return;var order=[...container.querySelectorAll('.chart-section[draggable]')].map(s=>s.dataset.chartId);localStorage.setItem('ld_chartOrder',JSON.stringify(order))}
+function saveChartOrder(){var container=document.getElementById('timelineContent');if(!container)return;var order=[...container.querySelectorAll('.chart-section[data-chart-id]')].map(s=>s.dataset.chartId);localStorage.setItem('ld_chartOrder',JSON.stringify(order))}
 function restoreChartOrder(){try{var order=JSON.parse(localStorage.getItem('ld_chartOrder'));if(!order)return;var container=document.getElementById('timelineContent');if(!container)return;order.forEach(id=>{var el=container.querySelector('[data-chart-id="'+id+'"]');if(el)container.appendChild(el)})}catch(e){}}
 
 /* ===== Column Visibility ===== */
 var COL_DEFS=[{key:'samples',label:'# Samples'},{key:'errors',label:'Errors'},{key:'errorRate',label:'Error %'},{key:'avg',label:'Average'},{key:'p50',label:'Median'},{key:'p90',label:'90% Line'},{key:'p95',label:'95% Line'},{key:'p99',label:'99% Line'},{key:'min',label:'Min'},{key:'max',label:'Max'},{key:'throughput',label:'Throughput'},{key:'receivedKBs',label:'Received KB/sec'},{key:'sentKBs',label:'Sent KB/sec'}];
-function toggleColMenu(){var m=document.getElementById('colMenu');if(m.style.display==='none'){m.style.display='block';m.innerHTML='';COL_DEFS.forEach(c=>{var lbl=document.createElement('label');lbl.style.cssText='display:flex;align-items:center;gap:6px;font-size:.75rem;padding:2px 0;cursor:pointer';var cb=document.createElement('input');cb.type='checkbox';cb.checked=!S.hiddenCols[c.key];cb.addEventListener('change',()=>{if(cb.checked)delete S.hiddenCols[c.key];else S.hiddenCols[c.key]=true;localStorage.setItem('ld_hiddenCols',JSON.stringify(S.hiddenCols));applyColVisibility();renderSamplerTable()});lbl.appendChild(cb);lbl.appendChild(document.createTextNode(c.label));m.appendChild(lbl)});setTimeout(()=>{document.addEventListener('click',function h(e){if(!m.contains(e.target)&&!e.target.textContent.includes('Columns')){m.style.display='none';document.removeEventListener('click',h)}})},10)}else m.style.display='none'}
+/* The menu hangs under its button and is wider: it reaches out to the left, or to the right where the button stands at a
+   narrow window's left edge (F-252), as nobody can scroll to what is left of a page. */
+function toggleColMenu(){var m=document.getElementById('colMenu');if(m.style.display==='none'){m.style.display='block';m.innerHTML='';COL_DEFS.forEach(c=>{var lbl=document.createElement('label');lbl.style.cssText='display:flex;align-items:center;gap:6px;font-size:.75rem;padding:2px 0;cursor:pointer';var cb=document.createElement('input');cb.type='checkbox';cb.checked=!S.hiddenCols[c.key];cb.addEventListener('change',()=>{if(cb.checked)delete S.hiddenCols[c.key];else S.hiddenCols[c.key]=true;localStorage.setItem('ld_hiddenCols',JSON.stringify(S.hiddenCols));applyColVisibility();renderSamplerTable()});lbl.appendChild(cb);lbl.appendChild(document.createTextNode(c.label));m.appendChild(lbl)});var fits=m.parentNode.getBoundingClientRect().right>=m.offsetWidth+8;m.style.left=fits?'auto':'0';m.style.right=fits?'0':'auto';setTimeout(()=>{document.addEventListener('click',function h(e){if(!m.contains(e.target)&&!e.target.textContent.includes('Columns')){m.style.display='none';document.removeEventListener('click',h)}})},10)}else m.style.display='none'}
 function applyColVisibility(){var ths=document.querySelectorAll('#samplerTable thead th');ths.forEach((th,i)=>{if(i===0)return;var key=COL_DEFS[i-1]?.key;if(key)th.style.display=S.hiddenCols[key]?'none':''})}
 
 /* ===== Filter Presets ===== */
@@ -1550,6 +1901,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         document.addEventListener('click',askNotify,true);
     }
     initDragDrop();
+    oneTabStop(document.getElementById('samplerFilterList'),PILL_CONTROLS);oneTabStop(document.getElementById('samplerTableBody'),ROW_NAME);
+    showHeaderWhole(document.getElementById('samplerTable'));
     connectSSE();
     setInterval(checkLine,1000);
     loadEchartsSource();
@@ -1559,7 +1912,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 /* The button is passed in: window.event is gone by the time the write resolves. Reading
    it threw into .catch, whose plain-text fallback overwrote the table just written. */
 function copySummary(b){
-    var vals=[['Status when saved',runState()],['Total Samples',document.getElementById('valSamples').textContent],['Error Rate',document.getElementById('valErrorRate').textContent],['Duration',document.getElementById('valDuration').textContent],['Max Threads',document.getElementById('valThreads').textContent],['Average Response Time',document.getElementById('valAvgRT').textContent],['P95',document.getElementById('valP95').textContent],['Throughput',document.getElementById('valThroughput').textContent],['Total Errors',document.getElementById('valTotalErrors').textContent]];
+    var vals=[['Status when saved',savedState()],['Total Samples',document.getElementById('valSamples').textContent],['Error Rate',document.getElementById('valErrorRate').textContent],['Duration',document.getElementById('valDuration').textContent],['Max Threads',document.getElementById('valThreads').textContent],['Average Response Time',document.getElementById('valAvgRT').textContent],['P95',document.getElementById('valP95').textContent],['Throughput',document.getElementById('valThroughput').textContent],['Total Errors',document.getElementById('valTotalErrors').textContent]];
     var html='<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-family:sans-serif;font-size:13px"><caption style="font-weight:bold;font-size:15px;margin-bottom:8px">'+escH(S.testName)+' \u2014 Live Dashboard Summary</caption><tbody>';
     vals.forEach(r=>{html+='<tr><td style="font-weight:600;background:#f0f4ff">'+r[0]+'</td><td>'+escH(r[1])+'</td></tr>'});
     html+='</tbody></table>';
@@ -1574,8 +1927,8 @@ function exportTableCSV(type){
         rows.push(['Sampler','# Samples','Errors','Error %','Average (ms)','Median (ms)','90% Line (ms)','95% Line (ms)','99% Line (ms)','Min (ms)','Max (ms)','Throughput','Received KB/sec','Sent KB/sec']);
         Object.keys(S.samplerStats).sort().forEach(n=>{var s=S.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0),Math.round(s.p50||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),fmtRateCSV(s.throughput),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])});
     }else{
-        rows.push(['Time','Sampler','Response Code','Response Message','URL']);
-        S.recentErrors.forEach(e=>{rows.push([new Date(e.timestamp).toISOString(),e.sampler||'',e.responseCode||'',e.responseMessage||'',e.requestUrl||''])});
+        rows.push(['Time','Sampler','Response Code','Response Message','Failure Message','URL']);
+        S.recentErrors.forEach(e=>{rows.push([new Date(e.timestamp).toISOString(),e.sampler||'',e.responseCode||'',e.responseMessage||'',e.failureMessage||'',e.requestUrl||''])});
     }
     var csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
     var blob=new Blob([csv],{type:'text/csv'});var url=URL.createObjectURL(blob);
@@ -1615,7 +1968,7 @@ async function exportSnapshot(){
 
     // Gather current state — include all data for full offline report
     var snap={
-        testName:S.testName,testStartTime:S.testStartTime,status:runState(),
+        testName:S.testName,testStartTime:S.testStartTime,status:savedState(),
         elapsed:S.lastElapsed||knownUntil()-S.testStartTime,
         palette:S.currentPalette,lineThickness:S.lineThickness,metric:S.selectedMetric,
         knownSamplers:S.knownSamplers,samplerVisibility:{...S.samplerVisibility},
@@ -1650,9 +2003,9 @@ async function exportSnapshot(){
     snap.knownSamplers.forEach((n,i)=>{
         var isChecked=snap.samplerVisibility[n];
         var eName=escH(n).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
-        samplerChecks+='<div class="sampler-pill'+(isChecked?' checked':'')+'" data-sampler-name="'+escH(n.toLowerCase())+'" onclick="togglePill(this,\''+eName+'\')">'
-            +'<span class="sampler-checkbox-box">\u2713</span>'
-            +'<span style="position:relative;display:inline-block"><span class="sampler-color-dot" style="background:'+getColor(n,i)+'" onclick="event.stopPropagation();openCP(this.parentNode,\''+eName+'\','+i+',this)"></span></span>'
+        samplerChecks+='<div class="sampler-pill'+(isChecked?' checked':'')+'" data-sampler-name="'+escH(n.toLowerCase())+'" onclick="pressPill(event)">'
+            +'<input type="checkbox" class="sampler-checkbox-box" tabindex="-1" aria-label="'+escH(n)+'"'+(isChecked?' checked':'')+' onchange="togglePill(this,\''+eName+'\')">'
+            +'<span style="position:relative;display:inline-flex"><button type="button" class="sampler-color-dot" tabindex="-1" aria-label="Color of '+escH(n)+'" style="background:'+getColor(n,i)+'" onclick="event.stopPropagation();openCP(this,\''+eName+'\','+i+')"></button></span>'
             +'<span class="sampler-name" title="'+escH(n)+'">'+escH(n.length>25?n.substring(0,22)+'...':n)+'</span>'
             +'</div>';
     });
@@ -1707,47 +2060,52 @@ ${slaBadge}${apdexBadge}
 <label class="filter-label">Samplers:</label>
 <button class="filter-link-btn" onclick="selAll(true)">All</button>
 <button class="filter-link-btn" onclick="selAll(false)">None</button>
-<div class="filter-sampler-list" id="samplerFilters" role="group" aria-label="Samplers">${samplerChecks}</div>
+<div class="filter-sampler-list" id="samplerFilters" role="group" aria-label="Samplers" tabindex="-1">${samplerChecks}</div>
 <button class="filter-link-btn" id="samplerListMore" onclick="toggleSamplerList()" style="display:none"></button>
 </div>
 </div>
+${document.getElementById('chartHelp').outerHTML}
 <div class="tab-pane active" id="tab-summary"><div class="content">
 <div id="summaryCards"></div>
-<div class="chart-section"><div class="chart-section-header"><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFs('summaryRTChart',this)">Fullscreen</button></div></div><div class="chart-container" id="summaryRTChart"></div></div>
+<div class="chart-section"><div class="chart-section-header"><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('summaryRTChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFs('summaryRTChart',this)">Fullscreen</button></div></div><div class="chart-container" id="summaryRTChart"></div></div>
 </div></div>
 <div class="tab-pane" id="tab-timeline"><div class="content">
-<div class="chart-section"><div class="chart-section-header"><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFs('responseTimeChart',this)">Fullscreen</button></div></div><div class="chart-container" id="responseTimeChart"></div></div>
-<div class="chart-section"><div class="chart-section-header"><h2>Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFs('throughputChart',this)">Fullscreen</button></div></div><div class="chart-container" id="throughputChart"></div></div>
-<div class="chart-section"><div class="chart-section-header"><h2>Error Rate Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFs('errorRateChart',this)">Fullscreen</button></div></div><div class="chart-container" id="errorRateChart"></div></div>
-<div class="chart-section"><div class="chart-section-header"><h2>Bytes Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFs('bytesChart',this)">Fullscreen</button></div></div><div class="chart-container" id="bytesChart"></div></div>
-<div class="chart-section"><div class="chart-section-header"><h2>Connect Time &amp; Latency Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFs('connectLatencyChart',this)">Fullscreen</button></div></div><div class="chart-container" id="connectLatencyChart"></div></div>
+<div class="chart-section"><div class="chart-section-header"><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('responseTimeChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFs('responseTimeChart',this)">Fullscreen</button></div></div><div class="chart-container" id="responseTimeChart"></div></div>
+<div class="chart-section"><div class="chart-section-header"><h2>Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('throughputChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFs('throughputChart',this)">Fullscreen</button></div></div><div class="chart-container" id="throughputChart"></div></div>
+<div class="chart-section"><div class="chart-section-header"><h2>Error Rate Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('errorRateChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFs('errorRateChart',this)">Fullscreen</button></div></div><div class="chart-container" id="errorRateChart"></div></div>
+<div class="chart-section"><div class="chart-section-header"><h2>Bytes Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('bytesChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFs('bytesChart',this)">Fullscreen</button></div></div><div class="chart-container" id="bytesChart"></div></div>
+<div class="chart-section"><div class="chart-section-header"><h2>Connect Time &amp; Latency Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('connectLatencyChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFs('connectLatencyChart',this)">Fullscreen</button></div></div><div class="chart-container" id="connectLatencyChart"></div></div>
 </div></div>
 <div class="tab-pane" id="tab-samplers"><div class="content"><div class="table-section"><h2>Sampler Statistics</h2>
 <div class="table-toolbar"><input type="text" class="table-search" id="samplerSearch" placeholder="Filter samplers..." oninput="renderTable()"/>
 <button class="footer-btn" onclick="exportCSV('sampler')" style="font-size:.75rem;padding:4px 12px">Export CSV</button>
 <button class="footer-btn" onclick="copySummary()" style="font-size:.75rem;padding:4px 12px">Copy Summary</button></div>
 <div style="overflow-x:auto"><table class="stats-table" id="samplerTable"><thead><tr>
-<th onclick="doSort('name')">Sampler</th><th onclick="doSort('samples')"># Samples</th><th onclick="doSort('errors')">Errors</th><th onclick="doSort('errorRate')">Error %</th><th onclick="doSort('avg')">Average (ms)</th><th onclick="doSort('p50')">Median (ms)</th><th onclick="doSort('p90')">90% Line (ms)</th><th onclick="doSort('p95')">95% Line (ms)</th><th onclick="doSort('p99')">99% Line (ms)</th><th onclick="doSort('min')">Min (ms)</th><th onclick="doSort('max')">Max (ms)</th><th onclick="doSort('throughput')">Throughput</th><th onclick="doSort('receivedKBs')">Received KB/sec</th><th onclick="doSort('sentKBs')">Sent KB/sec</th>
+<th onclick="doSort('name')"><button type="button" class="cell-btn">Sampler</button></th><th onclick="doSort('samples')"><button type="button" class="cell-btn"># Samples</button></th><th onclick="doSort('errors')"><button type="button" class="cell-btn">Errors</button></th><th onclick="doSort('errorRate')"><button type="button" class="cell-btn">Error %</button></th><th onclick="doSort('avg')"><button type="button" class="cell-btn">Average (ms)</button></th><th onclick="doSort('p50')"><button type="button" class="cell-btn">Median (ms)</button></th><th onclick="doSort('p90')"><button type="button" class="cell-btn">90% Line (ms)</button></th><th onclick="doSort('p95')"><button type="button" class="cell-btn">95% Line (ms)</button></th><th onclick="doSort('p99')"><button type="button" class="cell-btn">99% Line (ms)</button></th><th onclick="doSort('min')"><button type="button" class="cell-btn">Min (ms)</button></th><th onclick="doSort('max')"><button type="button" class="cell-btn">Max (ms)</button></th><th onclick="doSort('throughput')"><button type="button" class="cell-btn">Throughput</button></th><th onclick="doSort('receivedKBs')"><button type="button" class="cell-btn">Received KB/sec</button></th><th onclick="doSort('sentKBs')"><button type="button" class="cell-btn">Sent KB/sec</button></th>
 </tr></thead><tbody id="samplerTableBody"></tbody></table></div></div></div></div>
 <div class="tab-pane" id="tab-errors"><div class="content">
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
+<div class="error-charts">
 <div class="chart-section"><div class="chart-section-header"><h2>Errors by Response Code</h2></div><div class="chart-container" id="errorPieChart" style="height:280px"></div></div>
 <div class="chart-section"><div class="chart-section-header"><h2>Errors by Sampler</h2></div><div class="chart-container" id="errorBarChart" style="height:280px"></div></div>
 </div>
 <div class="table-section"><div class="help-line" style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2>Recent Errors</h2><span class="help-tip"><button type="button" aria-label="About this table" aria-describedby="recentErrorsHelp" onclick="this.focus()" onkeydown="if(event.key==='Escape')this.blur()">&#9432;</button><span role="tooltip" id="recentErrorsHelp">The table shows up to 100 results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors.</span></span>
 <button class="footer-btn" onclick="exportCSV('error')" style="font-size:.75rem;padding:4px 12px">Export CSV</button></div>
-<div style="overflow-x:auto"><table class="stats-table"><thead><tr><th>Time</th><th>Sampler</th><th>Response Code</th><th>Response Message</th><th>URL</th></tr></thead><tbody id="errorTableBody"></tbody></table></div></div></div></div>
+<div style="overflow-x:auto" tabindex="0" role="region" aria-label="Recent Errors"><table class="stats-table"><thead><tr><th>Time</th><th>Sampler</th><th>Response Code</th><th>Response Message</th><th>Failure Message</th><th>URL</th></tr></thead><tbody id="errorTableBody"></tbody></table></div></div></div></div>
 <script>
 var D=${jsonForScript(snap)};
-var PALETTES=${JSON.stringify(PALETTES)};
+function bucketSpan(g){return g*${S.updateIntervalMs||2000}}
+function lastSlot(){return D.timestamps[D.timestamps.length-1]}
+var POINTS=D.timestamps.map(function(t){return[t]});
+var PALETTES=${JSON.stringify(PALETTES)},PICKER_COLORS=${JSON.stringify(PICKER_COLORS)};
 var COLORS=PALETTES[D.palette]||PALETTES['default'];
 var TOTAL_COLOR='${TOTAL_COLOR}',THREADS_COLOR='${THREADS_COLOR}';
 var LIGHT_SHADES=${JSON.stringify(LIGHT_SHADES)},DARK_SHADES=${JSON.stringify(DARK_SHADES)};
 var sortCol='name',sortAsc=true;
+var chosen={zoom:{},off:{},legendAt:{}},underMouse=null,askTimer=null,underKeys=null;
 
 /* ===== Utilities ===== */
 function gc(n,i){return D.customColors[n]||themeColor(COLORS[Math.max(0,i)%COLORS.length],darkMode())}
-function gT(){var dk=darkMode();return{card:dk?'#1e293b':'#ffffff',text:dk?'#94a3b8':'#64748b',line:dk?'#374151':'#e2e8f0',split:dk?'#1e293b':'#f1f5f9'}}
+function gT(){var dk=darkMode();return{text:dk?'#94a3b8':'#64748b',line:dk?'#374151':'#e2e8f0',split:dk?'#1e293b':'#f1f5f9'}}
 var NF_INT=new Intl.NumberFormat('en-US'),NF_1DP=new Intl.NumberFormat('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
 function fN(n){if(n==null||isNaN(n))return'0';return Number.isInteger(n)?NF_INT.format(n):NF_1DP.format(n)}
 var NF_2DP=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -1761,6 +2119,30 @@ ${sliceColors}
 ${fitSamplerList}
 ${toggleSamplerList}
 ${placeColorPicker}
+${oneTabStop}
+${showHeaderWhole}
+${pressPill}
+${markSorted}
+${openColorPicker}
+${closeColorPicker}
+${newChart}
+${drawChart}
+${zoomOf}
+${drawnZoom}
+${periodAt}
+${turnedTo}
+${linkByTime}
+${actionFromLinkedChart}
+${askAgainAfterZoom}
+${chartKeys}
+${nameButtons}
+${chartKey}
+${firstLine}
+${valueAt}
+${pointAtValue}
+${leaveChart}
+${slantedNames}
+${savePng}
 ${fmtRate}
 ${fmtRateCSV}
 ${tipRate}
@@ -1782,17 +2164,16 @@ var inited={};
 function initTab(t){if(inited[t])return;inited[t]=true;
 var ids={summary:['summaryRTChart'],timeline:['responseTimeChart','throughputChart','errorRateChart','bytesChart','connectLatencyChart'],errors:['errorPieChart','errorBarChart']};
 var list=ids[t];if(!list)return;
-list.forEach(function(id){var el=document.getElementById(id);if(!el)return;var c=echarts.init(el);renderChart(c,id)});
+list.forEach(function(id){var el=document.getElementById(id);if(!el)return;renderChart(newChart(el,id),id)}); // these charts are not linked: each has a zoom of its own
 window.addEventListener('resize',function(){document.querySelectorAll('.chart-container').forEach(function(el){var ci=echarts.getInstanceByDom(el);if(ci)ci.resize()})})}
 
 /* ===== Chart Rendering ===== */
 function commonOpts(yName){
 var th=gT();
 return{animation:false,grid:{left:65,right:30,top:45,bottom:80},
-toolbox:{show:true,right:8,top:0,feature:{saveAsImage:{type:'png',title:'Save PNG',pixelRatio:2,backgroundColor:th.card}},iconStyle:{borderColor:th.text}},
 tooltip:{trigger:'axis',backgroundColor:'rgba(0,0,0,.85)',borderWidth:0,textStyle:{color:'#fff',fontSize:11},confine:true},
 legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10},formatter:tL,tooltip:{show:true,formatter:function(p){return eH(p.name)}}},
-xAxis:{type:'time',axisLine:{lineStyle:{color:th.line}},axisLabel:{color:th.text,fontSize:11,formatter:function(v){return fT(v)}},splitLine:{show:false}},
+xAxis:{type:'time',min:D.timestamps[0],max:D.timestamps[D.timestamps.length-1],axisLine:{lineStyle:{color:th.line}},axisLabel:{color:th.text,fontSize:11,hideOverlap:true,formatter:function(v){return fT(v)}},splitLine:{show:false}},
 yAxis:{type:'value',name:yName,min:0,nameTextStyle:{color:th.text,fontSize:11},axisLine:{show:false},axisLabel:{color:th.text,fontSize:11,formatter:yName.indexOf('ms')>=0?fMsAxis:undefined},splitLine:{lineStyle:{color:th.split}}},
 dataZoom:[{type:'inside',xAxisIndex:0},{type:'slider',xAxisIndex:0,bottom:38,height:18,left:65,right:60,labelFormatter:function(v){return fT(v)}}]}}
 
@@ -1809,7 +2190,7 @@ series.push({name:'\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectN
 var opts=commonOpts((mLabels[metric]||'P95')+' (ms)');opts.series=series;
 // SLA markline
 if(D.slaConfig.p95&&(metric==='p95'||metric==='p99')&&series.length){series[0].markLine={silent:true,data:[{yAxis:D.slaConfig.p95,label:{formatter:'SLA',position:'insideEndTop'},lineStyle:{color:'#ef4444',type:'dashed',width:1}}]}}
-chart.setOption(opts,true)}
+drawChart(chart,opts,POINTS)}
 
 else if(id==='throughputChart'){
 var series=[];names.forEach(function(n){var data=D.samplers[n]?.throughput||[];series.push({name:n,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,data[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))},yAxisIndex:0})});
@@ -1820,66 +2201,53 @@ series.forEach(function(s){s.tooltip={valueFormatter:tipRate}});
 series.push({name:'Active Threads',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:1,type:'dashed',color:themeColor(THREADS_COLOR,darkMode())},data:ts.map(function(t,i){return[t,(D.overall.activeThreads||[])[i]]}),itemStyle:{color:themeColor(THREADS_COLOR,darkMode())},yAxisIndex:1});
 var opts=commonOpts('req/s');opts.grid.right=80;opts.dataZoom[1].right=80;
 opts.yAxis=[{type:'value',name:'req/s',min:0,nameTextStyle:{color:th.text,fontSize:11},axisLine:{show:false},axisLabel:{color:th.text,fontSize:11},splitLine:{lineStyle:{color:th.split}}},{type:'value',name:'threads',min:0,nameTextStyle:{color:th.text,fontSize:11},axisLine:{show:false},axisLabel:{color:th.text,fontSize:11},splitLine:{show:false}}];
-opts.series=series;chart.setOption(opts,true)}
+opts.series=series;drawChart(chart,opts,POINTS)}
 
 else if(id==='errorRateChart'){
 var series=[];names.forEach(function(n){var data=D.samplers[n]?.errorRate||[];series.push({name:n,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},areaStyle:{opacity:.1},data:ts.map(function(t,j){return[t,data[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))}})});
 if(D.slaConfig.errorRate&&series.length){series[0].markLine={silent:true,data:[{yAxis:D.slaConfig.errorRate,label:{formatter:'SLA',position:'insideEndTop'},lineStyle:{color:'#ef4444',type:'dashed',width:1}}]}}
-var opts=commonOpts('Error Rate (%)');opts.series=series;chart.setOption(opts,true)}
+var opts=commonOpts('Error Rate (%)');opts.series=series;drawChart(chart,opts,POINTS)}
 
 else if(id==='bytesChart'){
 var series=[];names.forEach(function(n){var data=D.samplers[n]?.receivedBytesPerSec||[];var kbData=data.map(function(v){return v!=null?v/1024:null});
 series.push({name:n+' (Received)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,kbData[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))}})});
-var opts=commonOpts('KB/sec');opts.series=series;chart.setOption(opts,true)}
+var opts=commonOpts('KB/sec');opts.series=series;drawChart(chart,opts,POINTS)}
 
 else if(id==='connectLatencyChart'){
 var series=[];names.forEach(function(n){var ct=D.samplers[n]?.avgConnectTime||[],lt=D.samplers[n]?.avgLatency||[];var col=gc(n,D.knownSamplers.indexOf(n));
 series.push({name:n+' (latency)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,lt[j]]}),itemStyle:{color:col}});
 series.push({name:n+' (connect)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:Math.max(1,D.lineThickness-1),type:'dashed'},data:ts.map(function(t,j){return[t,ct[j]]}),itemStyle:{color:col}})});
-var opts=commonOpts('Connect / Latency (ms)');opts.series=series;chart.setOption(opts,true)}
+var opts=commonOpts('Connect / Latency (ms)');opts.series=series;drawChart(chart,opts,POINTS)}
 
 else if(id==='errorPieChart'){
 var es=D.errorSummary;if(!es||!es.byCode)return;
 var pieData=[];for(var k in es.byCode)pieData.push({name:k,value:es.byCode[k]});
-chart.setOption({animation:false,color:sliceColors(),tooltip:{trigger:'item',confine:true,formatter:function(p){return eH(p.name)+': '+p.value+' ('+p.percent+'%)'},extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10},formatter:errLabel,tooltip:{show:true,formatter:function(p){return eH(p.name)}}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:function(p){return errLabel(p.name)}},emphasis:{itemStyle:{shadowBlur:10}}}]},true)}
+drawChart(chart,{animation:false,color:sliceColors(),tooltip:{trigger:'item',confine:true,formatter:function(p){return eH(p.name)+': '+p.value+' ('+p.percent+'%)'},extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10},formatter:errLabel,tooltip:{show:true,formatter:function(p){return eH(p.name)}}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:function(p){return errLabel(p.name)}},emphasis:{itemStyle:{shadowBlur:10}}}]})}
 
 else if(id==='errorBarChart'){
 var es=D.errorSummary;if(!es||!es.bySampler)return;
 var bNames=[],bVals=[];var sorted=Object.entries(es.bySampler).sort(function(a,b){return b[1]-a[1]}).slice(0,15);
 sorted.forEach(function(e){bNames.push(e[0]);bVals.push(e[1])});
 var barCols=bNames.map(function(n){var idx=D.knownSamplers.indexOf(n);return gc(n,idx)});
-chart.setOption({animation:false,tooltip:{trigger:'axis'},grid:{left:20,right:20,top:10,bottom:80},xAxis:{type:'category',data:bNames,axisLabel:{color:th.text,fontSize:9,rotate:35,formatter:function(n){return n.length>25?n.substring(0,22)+'...':n}}},yAxis:{type:'value',axisLabel:{color:th.text,fontSize:10}},series:[{type:'bar',data:bVals.map(function(v,i){return{value:v,itemStyle:{color:barCols[i]}}})}]},true)}
+var fit=slantedNames(chart,bNames);
+drawChart(chart,{animation:false,tooltip:{trigger:'axis'},grid:{left:fit.left,right:20,top:10,bottom:10,containLabel:true},xAxis:{type:'category',data:bNames,axisLabel:{color:th.text,fontSize:9,rotate:35,formatter:fit.cut}},yAxis:{type:'value',minInterval:1,axisLabel:{color:th.text,fontSize:10}},series:[{type:'bar',data:bVals.map(function(v,i){return{value:v,itemStyle:{color:barCols[i]}}})}]})}
 }
 
 /* ===== Toggle Controls ===== */
 function toggleDark(){var dk=document.body.classList.toggle('dark-mode');document.getElementById('dkIcon').textContent=dk?String.fromCharCode(9728):String.fromCharCode(9790);reRenderAll()}
 function toggleCb(){document.body.classList.toggle('cb-mode');reRenderAll()}
 function toggleTime(){D.timeDisplay=D.timeDisplay==='clock'?'elapsed':'clock';document.getElementById('timeBtn').innerHTML=D.timeDisplay==='clock'?'&#128339; Clock':'&#9201; Elapsed';reRenderAll()}
-function toggleFs(id,btn){var el=document.getElementById(id);if(!el)return;var sec=el.closest('.chart-section');if(!sec)return;sec.classList.toggle('chart-fullscreen');btn.textContent=sec.classList.contains('chart-fullscreen')?'Exit Fullscreen':'Fullscreen';setTimeout(function(){var ci=echarts.getInstanceByDom(el);if(ci)ci.resize()},50)}
+function toggleFs(id,btn){var el=document.getElementById(id);if(!el)return;var sec=el.closest('.chart-section');if(!sec)return;sec.classList.toggle('chart-fullscreen');btn.textContent=sec.classList.contains('chart-fullscreen')?'Exit Fullscreen':'Fullscreen';nameButtons(sec);setTimeout(function(){var ci=echarts.getInstanceByDom(el);if(ci)ci.resize()},50)}
 
 function setActive(parent,val){parent.querySelectorAll('.filter-toggle-btn').forEach(function(b){b.classList.remove('active')});parent.querySelector('[onclick*=\"'+val+'\"]').classList.add('active')}
 function setPalette(p){D.palette=p;COLORS=PALETTES[p]||PALETTES['default'];setActive(document.getElementById('paletteToggle'),"'"+p+"'");reRenderAll()}
 function setLine(w){D.lineThickness=w;setActive(document.getElementById('lineToggle'),w);reRenderAll()}
 function setMetric(m){D.metric=m;setActive(document.getElementById('metricToggle'),"'"+m+"'");reRenderAll()}
-function togglePill(pill,name){D.samplerVisibility[name]=!D.samplerVisibility[name];pill.classList.toggle('checked',D.samplerVisibility[name]);reRenderAll()}
-function selAll(on){D.knownSamplers.forEach(function(n){D.samplerVisibility[n]=on});document.querySelectorAll('#samplerFilters .sampler-pill').forEach(function(el){el.classList.toggle('checked',on)});reRenderAll()}
+function togglePill(box,name){D.samplerVisibility[name]=box.checked;box.parentNode.classList.toggle('checked',box.checked);reRenderAll()}
+function selAll(on){D.knownSamplers.forEach(function(n){D.samplerVisibility[n]=on});document.querySelectorAll('#samplerFilters .sampler-pill').forEach(function(el){el.classList.toggle('checked',on);el.querySelector('.sampler-checkbox-box').checked=on});reRenderAll()}
 
-function openCP(parent,name,idx,dotEl){
-document.querySelectorAll('.color-picker-popup.open').forEach(function(p){p.classList.remove('open')});
-var existing=parent.querySelector('.color-picker-popup');if(existing){existing.classList.add('open');placeColorPicker();return}
-var popup=document.createElement('div');popup.className='color-picker-popup open';
-var allColors=[];for(var k in PALETTES)allColors=allColors.concat(PALETTES[k]);
-allColors=allColors.concat(['#000000','#333333','#666666','#999999','#CCCCCC','#FF0000','#FF4444','#FF8800','#FFCC00','#00FF00','#00CC66','#0088FF','#0000FF','#8800FF','#FF00FF']);
-var seen={};allColors=allColors.filter(function(c){var k=c.toUpperCase();if(seen[k])return false;seen[k]=true;return true});
-allColors.forEach(function(color){var sw=document.createElement('div');sw.className='color-swatch';sw.style.background=color;
-if((D.customColors[name]||COLORS[idx%COLORS.length]).toUpperCase()===color.toUpperCase())sw.classList.add('selected');
-sw.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();D.customColors[name]=color;dotEl.style.background=color;popup.classList.remove('open');reRenderAll()});popup.appendChild(sw)});
-var row=document.createElement('div');row.style.cssText='grid-column:1/-1;display:flex;align-items:center;gap:6px;margin-top:4px';
-var ci=document.createElement('input');ci.type='color';ci.value=gc(name,idx);ci.style.cssText='width:28px;height:28px;border:none;cursor:pointer;padding:0';
-ci.addEventListener('input',function(){D.customColors[name]=ci.value;dotEl.style.background=ci.value;reRenderAll()});
-row.appendChild(ci);var cl=document.createElement('span');cl.textContent='Custom...';cl.style.cssText='font-size:.75rem;color:#64748b';row.appendChild(cl);popup.appendChild(row);
-parent.appendChild(popup);placeColorPicker();
-setTimeout(function(){document.addEventListener('click',function h(e){if(!popup.contains(e.target)&&e.target!==dotEl){popup.classList.remove('open');document.removeEventListener('click',h)}})},10)}
+function openCP(dot,name,idx){
+openColorPicker(dot,name,PICKER_COLORS,D.customColors[name]||COLORS[idx%COLORS.length],gc(name,idx),function(color){D.customColors[name]=color;reRenderAll()})}
 
 function reRenderAll(){
 inited={};
@@ -1926,15 +2294,16 @@ h+='<tr><td><div class="sampler-name-cell" style="'+indent+'"><span style="displ
 '<td>'+fN(s.samples||0)+'</td><td>'+fN(s.errors||0)+'</td><td class="'+(er>0?'cell-error':'')+'">'+fPct(er)+'</td>'+
 '<td>'+fCellMs(s.avgResponseTime)+'</td><td>'+fCellMs(s.p50)+'</td><td>'+fCellMs(s.p90)+'</td><td>'+fCellMs(s.p95)+'</td><td>'+fCellMs(s.p99)+'</td>'+
 '<td>'+fCellMs(s.minResponseTime)+'</td><td>'+fCellMs(s.maxResponseTime)+'</td><td>'+fmtRate(s.throughput)+'</td><td>'+fKB(s.receivedKBs)+'</td><td>'+fKB(s.sentKBs)+'</td></tr>'});
-document.getElementById('samplerTableBody').innerHTML=h}
+document.getElementById('samplerTableBody').innerHTML=h;markSorted(sortCol,sortAsc)}
 
 function doSort(col){if(sortCol===col)sortAsc=!sortAsc;else{sortCol=col;sortAsc=col==='name'}renderTable()}
 
 /* ===== Error Table ===== */
 function renderErrors(){
-var errs=D.recentErrors;if(!errs.length){document.getElementById('errorTableBody').innerHTML='<tr><td colspan="5" class="no-data">No errors</td></tr>';return}
+var errs=D.recentErrors;if(!errs.length){document.getElementById('errorTableBody').innerHTML='<tr><td colspan="6" class="no-data">No errors</td></tr>';return}
 var h='';errs.forEach(function(e){h+='<tr><td>'+fT(e.timestamp)+'</td><td style="max-width:250px;overflow:hidden;text-overflow:ellipsis" title="'+eH(e.sampler||'')+'">'+eH(e.sampler||'')+'</td>'+
 '<td><span class="error-code-badge">'+eH(e.responseCode||'')+'</span></td><td>'+eH((e.responseMessage||'').substring(0,60))+'</td>'+
+'<td title="'+eH(e.failureMessage||'')+'">'+eH((e.failureMessage||'').substring(0,60))+'</td>'+
 '<td style="max-width:200px;overflow:hidden;text-overflow:ellipsis">'+eH((e.requestUrl||'').substring(0,60))+'</td></tr>'});
 document.getElementById('errorTableBody').innerHTML=h}
 
@@ -1944,8 +2313,8 @@ var rows=[],ts=new Date().toISOString().replace(/[:.]/g,'-').substring(0,19);
 if(type==='sampler'){
 rows.push(['Sampler','# Samples','Errors','Error %','Average (ms)','Median (ms)','90% Line (ms)','95% Line (ms)','99% Line (ms)','Min (ms)','Max (ms)','Throughput','Received KB/sec','Sent KB/sec']);
 Object.keys(D.samplerStats).sort().forEach(function(n){var s=D.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0),Math.round(s.p50||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),fmtRateCSV(s.throughput),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])})}
-else{rows.push(['Time','Sampler','Response Code','Response Message','URL']);
-D.recentErrors.forEach(function(e){rows.push([new Date(e.timestamp).toISOString(),e.sampler||'',e.responseCode||'',e.responseMessage||'',e.requestUrl||''])})}
+else{rows.push(['Time','Sampler','Response Code','Response Message','Failure Message','URL']);
+D.recentErrors.forEach(function(e){rows.push([new Date(e.timestamp).toISOString(),e.sampler||'',e.responseCode||'',e.responseMessage||'',e.failureMessage||'',e.requestUrl||''])})}
 var csv=rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(',')}).join('\\n');
 var blob=new Blob([csv],{type:'text/csv'});var url=URL.createObjectURL(blob);
 var a=document.createElement('a');a.href=url;a.download='snapshot-'+type+'s_'+ts+'.csv';a.click();URL.revokeObjectURL(url)}
@@ -1962,6 +2331,8 @@ try{navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{t
 
 /* ===== Init ===== */
 window.addEventListener('resize',fitSamplerList);window.addEventListener('scroll',placeColorPicker,true);
+oneTabStop(document.getElementById('samplerFilters'),${JSON.stringify(PILL_CONTROLS)});
+showHeaderWhole(document.getElementById('samplerTable'));
 renderCards();renderTable();renderErrors();fitSamplerList();initTab('summary');
 <\/script></body></html>`;
 

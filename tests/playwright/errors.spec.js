@@ -46,14 +46,14 @@ test.describe('Errors Tab', () => {
   });
 });
 
-// Export CSV of the errors (docs/Tutorial/05-Errors-Tab.md "CSV Export"): live-errors_<timestamp>.csv, the five
-// columns Time, Sampler, Response Code, Response Message and URL, every record the page holds (the server keeps up to 100; the
+// Export CSV of the errors (docs/Tutorial/05-Errors-Tab.md "CSV Export"): live-errors_<timestamp>.csv, the six
+// columns Time, Sampler, Response Code, Response Message, Failure Message and URL, every record the page holds (the server keeps up to 100; the
 // table shows 50), quoted, in UTF-8. Written out here from the records themselves: the time as ISO 8601 in UTC,
 // the order the server sent (newest first), the message whole (the table cuts it at 60), a missing field empty,
 // an inner quote doubled, a comma and a line break kept inside the quotes.
 test.describe('Errors CSV', () => {
   const q = (v) => '"' + String(v).replace(/"/g, '""') + '"';
-  const line = (e) => [new Date(e.timestamp).toISOString(), e.sampler || '', e.responseCode || '', e.responseMessage || '', e.requestUrl || '']
+  const line = (e) => [new Date(e.timestamp).toISOString(), e.sampler || '', e.responseCode || '', e.responseMessage || '', e.failureMessage || '', e.requestUrl || '']
     .map(q).join(',');
   async function exportErrors(page) {
     await page.click('.tab-btn[data-tab="errors"]');
@@ -67,7 +67,7 @@ test.describe('Errors CSV', () => {
     expect(m, `the file name ${f.name}`).not.toBeNull();
     const stamp = `${m[1]}:${m[2]}:${m[3]}`;
     expect(stamp >= f.before && stamp <= f.after, `its time ${stamp}, UTC, between ${f.before} and ${f.after}`).toBe(true);
-    expect(f.text).toBe(['"Time","Sampler","Response Code","Response Message","URL"', ...records.map(line)].join('\n'));
+    expect(f.text).toBe(['"Time","Sampler","Response Code","Response Message","Failure Message","URL"', ...records.map(line)].join('\n'));
   }
 
   test('the fixture\'s records (data set 1)', async ({ page }) => {
@@ -87,6 +87,7 @@ test.describe('Errors CSV', () => {
       { sampler: 'Ünïcode — ok', responseCode: 'Non HTTP response code: java.net.SocketTimeoutException',
         responseMessage: 'Non HTTP response message: Read timed out' },
       { sampler: 'JSR223 Sampler', responseMessage: '=1+1' },
+      { sampler: 'POST /order', responseCode: '200', responseMessage: 'OK', failureMessage: 'Test failed: text expected to contain /"paid", or/' },
     ];
     const records = [];
     for (let i = 0; i < 100; i++) {

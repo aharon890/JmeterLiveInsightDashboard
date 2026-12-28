@@ -1,6 +1,7 @@
 package com.jmeterinsight.livedashboard.engine;
 
 import org.apache.jmeter.samplers.SampleResult;
+import org.apache.jmeter.visualizers.SamplingStatCalculator;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -591,6 +592,54 @@ class LiveAggregatorTest {
         assertEquals(20, status.get("maxThreads"), "the peak survives a ramp-down");
     }
 
+    private static SampleResult threadsAt(long end, int threads) {
+        SampleResult r = new SampleResult();
+        r.setSampleLabel("GET /api/test");
+        r.setStampAndTime(end - 100, 0);
+        r.setEndTime(end);
+        r.setSuccessful(true);
+        r.setAllThreads(threads);
+        return r;
+    }
+
+    /**
+     * JMeter's DiskStore sender holds an engine's samples until its end and then sends them all.
+     * Engines of 3 and 2 threads ran side by side for 27 s; the second one's samples came first and
+     * its end with them, so the dashboard never held both and Max Threads read 3 (F-300).
+     */
+    @Test
+    void testMaxThreadsCountsEnginesThatRanTogetherAndReportOneAfterTheOther() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long t0 = clockMs.get() - 60_000;
+        for (int s = 1; s <= 27; s++) agg.addSample(threadsAt(t0 + s * 1000L, 2), "engine-2");
+        assertEquals(2, agg.getStatus("Test").get("maxThreads"));
+        agg.engineFinished("engine-2");
+        // The first engine's samples, one every 7 s: it has its threads between them too
+        for (int s = 2; s <= 30; s += 7) agg.addSample(threadsAt(t0 + s * 1000L + 500, 3), "engine-1");
+
+        assertEquals(5, agg.getStatus("Test").get("maxThreads"));
+        assertEquals(3, agg.getStatus("Test").get("activeThreads"), "only the one that has not finished");
+        agg.testEnded();
+        assertEquals(5, catchupCumulative(agg).get("maxThreads"));
+    }
+
+    @Test
+    void testMaxThreadsDoesNotAddEnginesThatRanOneAfterTheOther() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long t0 = clockMs.get() - 60_000;
+        for (int s = 1; s <= 10; s++) agg.addSample(threadsAt(t0 + s * 1000L, 2), "engine-2");
+        agg.engineFinished("engine-2");
+        for (int s = 12; s <= 20; s++) agg.addSample(threadsAt(t0 + s * 1000L, 3), "engine-1");
+        assertEquals(3, agg.getStatus("Test").get("maxThreads"));
+
+        // Its ramp-down counts: 5 threads until second 12, then 1, and 4 of another engine from second 15
+        LiveAggregator ramp = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        for (int s = 1; s <= 20; s++) ramp.addSample(threadsAt(t0 + s * 1000L, s <= 12 ? 5 : 1), "engine-2");
+        ramp.engineFinished("engine-2");
+        for (int s = 15; s <= 20; s++) ramp.addSample(threadsAt(t0 + s * 1000L, 4), "engine-1");
+        assertEquals(5, ramp.getStatus("Test").get("maxThreads"));
+    }
+
     @Test
     void testFinishedEngineNoLongerCountsTowardActiveThreads() {
         LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
@@ -774,6 +823,54 @@ class LiveAggregatorTest {
         assertEquals(2 / 5.0, (Double) ((Map<String, Object>) rows.get("GET /api")).get("throughput"), 1e-9);
         agg.testEnded();
         assertEquals(5000L, catchupCumulative(agg).get("elapsedTime"), "the Duration card");
+    }
+
+    /**
+     * A transaction that leaves its pauses out of its time (JMeter's default) has them as idle
+     * time and ends after them. The windows ended at start + elapsed, so the last pass's pause was
+     * missing and the rates read too high: 3 / 3.6 s = 0.83/s here, and 3 / 4.6 s = 0.65/s in the
+     * Aggregate Report (F-759). The expected values are JMeter's own calculator's, fed the same results.
+     */
+    @Test
+    void testATransactionsPausesAreInTheRateWindows() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        SamplingStatCalculator jmeterTotal = new SamplingStatCalculator("TOTAL");
+        SamplingStatCalculator jmeterStep = new SamplingStatCalculator("Pay");
+        long base = clockMs.get() - 60_000;
+        for (int pass = 0; pass < 3; pass++) {
+            SampleResult tx = withPause("Checkout", base + pass * 1500L, 600, 1000);
+            SampleResult step = withPause("Pay", tx.getStartTime(), 300, 400);   // a transaction of its own inside it
+            tx.addSubResult(step, false);
+            agg.addSample(tx);
+            jmeterTotal.addSample(tx);
+            jmeterStep.addSample(step);
+        }
+        assertEquals(3 / 4.6, jmeterTotal.getRate(), 1e-9, "the run as planned above");
+
+        agg.testEnded();
+        Map<String, Object> total = catchupCumulative(agg);
+        assertEquals(jmeterTotal.getRate(), num(total, "overallThroughput"), 1e-9);
+        assertEquals(jmeterTotal.getKBPerSecond(), num(total, "receivedKBs"), 1e-9);
+        assertEquals(jmeterTotal.getSentKBPerSecond(), num(total, "sentKBs"), 1e-9);
+        assertEquals(4600, num(total, "elapsedTime"), 0.0, "the Duration card");
+        assertEquals(600, num(total, "avgResponseTime"), 0.0, "the pause is in no response time");
+        assertEquals(jmeterTotal.getRate(), num(samplerRow(agg, "Checkout"), "throughput"), 1e-9);
+        assertEquals(jmeterTotal.getKBPerSecond(), num(samplerRow(agg, "Checkout"), "receivedKBs"), 1e-9);
+        assertEquals(jmeterStep.getRate(), num(samplerRow(agg, "Pay"), "throughput"), 1e-9);
+    }
+
+    /** A real result as a Transaction Controller makes it: {@code pause} ms of timers that are not in its time. */
+    private static SampleResult withPause(String label, long start, long elapsed, long pause) {
+        SampleResult r = new SampleResult();
+        r.setSampleLabel(label);
+        r.setStampAndTime(start, 0);
+        r.setIdleTime(pause);
+        r.setEndTime(start + elapsed + pause);
+        r.setSuccessful(true);
+        r.setBytes(2048L);
+        r.setSentBytes(512);
+        assertEquals(elapsed, r.getTime(), "JMeter works the time out without the pause");
+        return r;
     }
 
     /**
