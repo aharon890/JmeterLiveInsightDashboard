@@ -17,7 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const { test, expect } = require('./fixtures');
 const { AxeBuilder } = require('@axe-core/playwright');
-const { openDashboard, settled } = require('./setup/dashboard');
+const { openDashboard, settled, openSnapshot } = require('./setup/dashboard');
 const { loadRun, manySamplersCatchup } = require('./setup/run-data');
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
@@ -207,7 +207,8 @@ test.describe('axe: the known violations, one test a candidate (each fails until
 /**
  * Reflow (WCAG 1.4.10): in a narrow window the page must not scroll sideways, and every control of the header, the
  * tab bar and the footer must be inside the window. Tables and charts may scroll in their own box (1.4.10's
- * exception for content that needs two dimensions). The two wide sizes hold the check itself: it passes there.
+ * exception for content that needs two dimensions). 320 px is the criterion's own width: a 1280x1024 window at 400 %
+ * is 320x256. There, and only there, the header and the footer scroll with the page, or nothing would be left between.
  */
 async function outsideTheWindow(page) {
   return page.evaluate(() => {
@@ -231,11 +232,41 @@ test.describe('Reflow: the header, the tab bar and the footer fit the window', (
       expect(await outsideTheWindow(page)).toEqual([]);
     });
   }
-  test('C-0205: 390x844, a phone: nothing outside the window', async ({ page }) => {
-    test.fail(true, 'C-0205 records it (M-LID-USABILITY-01): the tab bar and the fixed footer do not wrap');
-    await openInMode(page, MODES[0], SIZES[2], DATA[0]);
-    expect(await outsideTheWindow(page)).toEqual([]);
-  });
+
+  const LONG_TITLE = 'Black Friday checkout, 400 concurrent users, all regions, release candidate 7, second try after the database index was added';
+  const ONE_WORD = 'BlackFriday_checkout_and_stress_400_concurrent_users_all_regions_release-candidate-7';
+  const NARROW = [
+    { size: SIZES[2], name: LONG_TITLE }, { size: SIZES[2], name: ONE_WORD },
+    { size: { name: '320x568', width: 320, height: 568 }, name: LONG_TITLE },
+    { size: { name: '320x256, a laptop at 400 %', width: 320, height: 256 }, name: LONG_TITLE },
+  ];
+  for (const where of ['the page', 'an exported snapshot']) for (const { size, name } of NARROW) {
+    test(`F-252, ${where}, ${size.name}, "${name.slice(0, 20)}...": every tab fits the window, and the header leaves room`, async ({ page }, testInfo) => {
+      await openInMode(page, MODES[0], size, { load: (p) => loadRun(p, { ...manySamplersCatchup(), testName: name }) });
+      const view = where === 'the page' ? page : await openSnapshot(page, testInfo, 'narrow');
+      await view.setViewportSize({ width: size.width, height: size.height });
+      for (const tab of ['summary', 'timeline', 'samplers', 'errors']) {
+        await view.locator(`.tab-btn[data-tab=${tab}]`).click();
+        if (view === page) await settled(page);
+        await view.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        expect(await outsideTheWindow(view), tab).toEqual([]);
+        // The charts and what is above a table are no tables: they fit too
+        expect(await view.evaluate(() => [...document.querySelectorAll('.tab-pane.active :is(.summary-card,.chart-container,.chart-section-header,.table-toolbar), .filter-btn-group, .report-header h1')]
+          .filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.left < 0 || r.right > innerWidth + 0.5); }).map((e) => e.id || e.className)), tab).toEqual([]);
+      }
+      const low = size.height < 500;
+      const kept = await view.evaluate(() => ['.report-header', '.dashboard-footer'].map((s) => document.querySelector(s)).filter((e) => e && getComputedStyle(e).position !== 'static')
+        .reduce((sum, e) => sum + e.getBoundingClientRect().height, 0));
+      expect(kept, 'px the header and the footer keep of the window').toBeLessThan(low ? 1 : size.height * 0.5);
+      if (where !== 'the page') return;
+      // The button that was out of reach, with a tap in its middle: over nothing else
+      const button = page.getByRole('button', { name: 'Export Snapshot' });
+      await button.scrollIntoViewIfNeeded();
+      await expect(button).toBeInViewport({ ratio: 1 });
+      const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
+      expect(download.suggestedFilename()).toMatch(/\.html$/);
+    });
+  }
 });
 
 test.describe('Long names and 300 pills', () => {

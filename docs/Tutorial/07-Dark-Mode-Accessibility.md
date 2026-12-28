@@ -89,6 +89,10 @@ Tab goes from control to control, in the dashboard and in an exported snapshot. 
 
 A chart shows its keys when Tab reaches it. A screen reader reads the chart's name and its keys, then each value as the hover box shows it, the time a zoom shows, and whether a line is shown or hidden. After a click on a chart its keys are off, so that the arrow keys go on scrolling the page.
 
+## Narrow Windows
+
+The dashboard and an exported snapshot fit a window down to 320 px wide: a phone, or a laptop zoomed to 400 %. Up to 600 px the header, the tabs, the filter bar and the footer wrap, and the Errors tab's two charts stand one under the other. Only a table scrolls sideways, in its own box. In a window that is also under 500 px high, the header and the footer scroll with the page.
+
 ## Color Palettes
 
 Chart line colors are controlled separately from semantic colors:

@@ -305,6 +305,12 @@ Toggle via the eye icon in the header. Swaps semantic green/red colors to blue/o
 - Persists in localStorage
 - Chart line palettes are not affected -- use the Okabe-Ito palette option separately for colorblind-friendly chart colors
 
+### Keyboard and Screen Reader
+Everything in the filter bar, the Samplers table and the charts works without a mouse, in the dashboard and in an exported snapshot; only moving a Timeline card takes one. The keys: [Keyboard](Tutorial/07-Dark-Mode-Accessibility.md#keyboard).
+
+### Narrow Windows
+Down to 320 px wide (a phone, or a laptop zoomed to 400 %) the header, the tabs, the filter bar and the footer wrap, and only a table scrolls sideways, in its own box. In a window that is also under 500 px high, the header and the footer scroll with the page.
+
 ---
 
 ## SLA and Apdex

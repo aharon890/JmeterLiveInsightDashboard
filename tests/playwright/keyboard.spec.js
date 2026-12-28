@@ -227,8 +227,6 @@ async function keyboardToTab(page, tab) {
 const KNOWN_WALK = [
   // C-0204: Tab scrolls the next control into view at the window's bottom edge, under the fixed footer
   { candidate: 'C-0204', match: (p) => /: not visible, covered by the fixed footer/.test(p) },
-  // C-0205: in a phone-sized window the tab bar and the footer run past the right edge
-  { candidate: 'C-0205', match: (p, w) => /390x844/.test(w.mode) && /^(button\[data-tab=|#btnStop|#btnStopNow|#btnPause|button\[onclick=(copySummary|exportSnapshot))/.test(p) && /outside the 390x844 window/.test(p) },
   // C-9024: Firefox and Safari 26 draw a toggle's ring outside the button only, where the group's overflow: hidden cuts it off
   { candidate: 'C-9024', match: (p) => /^button\[data-(palette|thickness|metric|gran|window)=[\w-]+\]: focus not visible.*; its group's box cuts the ring off/.test(p) },
 ];
