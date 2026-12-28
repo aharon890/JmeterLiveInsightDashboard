@@ -36,9 +36,9 @@ Every chart has these controls:
 |---------|----------|----------|
 | **Drag handle** | Left of title | Drag to reorder charts; order saved to localStorage |
 | **Fullscreen** | Chart header | Expands chart to full viewport; header with Exit stays visible |
-| **PNG export** | Chart toolbox (top-right) | Downloads chart as PNG at 2x pixel ratio |
+| **Save PNG** | Chart header | Downloads that chart as PNG at 2x pixel ratio |
 
-![A chart card: drag grip and title at the left, Fullscreen at the right, the PNG download icon below it](../images/chart-card.png)
+![A chart card: drag grip and title at the left, Save PNG and Fullscreen at the right](../images/chart-card.png)
 
 ## Drag-and-Drop Reorder
 

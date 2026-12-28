@@ -160,6 +160,7 @@ function makeDocument(options) {
         blur() { if (focused === this) this.ownerBlur.call(null); }
         /** A click, as the mouse or a script gives it: a check box changes and says so. */
         click() {
+            if (this.localName === 'a' && this.hasAttribute('download')) document.downloads.push({ name: this.download, href: this.href });
             const box = this.localName === 'input' && this.getAttribute('type') === 'checkbox';
             if (box) this.checked = !this.checked;
             if (this.dispatchEvent({ type: 'click' })) { if (box) { this.dispatchEvent({ type: 'input' }); this.dispatchEvent({ type: 'change' }); } } else if (box) this.checked = !this.checked;
@@ -203,6 +204,7 @@ function makeDocument(options) {
 
     let focused = null;
     const document = new Node0();
+    document.downloads = []; // { name, href }: what a script's link saved
     Object.defineProperties(document, {
         activeElement: { get: () => focused || document.body },
         body: { get: () => document.querySelector('body') },

@@ -98,16 +98,16 @@ Two CSV export buttons are available:
 
 ## PNG Chart Export
 
-The Summary response time chart and the five Timeline charts include a **save-as-image button** (download icon) in the ECharts toolbox, at the top right of the chart.
+The Summary response time chart and the five Timeline charts have a **Save PNG** button on their card, beside Fullscreen.
 
-![A chart card with the download icon at its top right](../images/chart-card.png)
+![A chart card with Save PNG and Fullscreen at its top right](../images/chart-card.png)
 
 | Property | Value |
 |----------|-------|
 | Format | PNG |
 | Filename | `echarts.png` for every chart, with no time in it: rename the file if you save several |
 | Resolution | 2x pixel ratio (retina quality) |
-| Scope | The individual chart, including legend and axis labels |
+| Scope | The individual chart, including legend and axis labels; on the Timeline too, where the charts are linked |
 
 Available on all Timeline charts and the Summary response time chart, in the live dashboard and in a snapshot. The error charts and the per-sampler mini-charts have no PNG export.
 

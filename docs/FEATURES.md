@@ -97,7 +97,7 @@ All Timeline charts share:
 - **Legend truncation** -- sampler names capped at 30 characters with hover tooltip for the full name
 - **Smooth lines** -- all series use smooth interpolation
 - **Fullscreen** -- expand any chart to full viewport; header with Exit button stays visible on top
-- **PNG export** -- save-as-image button in the chart toolbox (2x pixel ratio for retina)
+- **PNG export** -- Save PNG button on the chart's card (that chart alone, 2x pixel ratio for retina)
 - **Cross-chart zoom sync** -- all five Timeline charts are connected via `echarts.connect()`; zooming or panning one chart synchronizes all others, and the Summary tab's Response Time chart shows the same part of the run
 - **Drag-and-drop reorder** -- drag charts by the grip handle to rearrange (a drag inside a chart pans it); order persisted in localStorage
 - **Adaptive time formatting** -- X-axis labels use wall-clock (HH:MM:SS) or elapsed (+HH:MM:SS) depending on the time display toggle
@@ -490,7 +490,7 @@ Two CSV export buttons:
 CSV files use UTF-8 encoding with quoted fields and escaped double quotes.
 
 ### PNG Chart Export
-The Summary response time chart and the five Timeline charts include a save-as-image button in the ECharts toolbox (download icon; hover shows "Save PNG"). Downloads a PNG at 2x pixel ratio for retina clarity, on the chart card's background: white in the light theme, dark in the dark one. The error charts and the per-sampler mini-charts have none.
+The Summary response time chart and the five Timeline charts have a Save PNG button on their card, beside Fullscreen. It downloads a PNG of that chart alone at 2x pixel ratio for retina clarity, on the chart card's background: white in the light theme, dark in the dark one. The error charts and the per-sampler mini-charts have none.
 
 ### Copy Summary as HTML
 The "Copy Summary" button in the footer copies an HTML table to the clipboard containing the state of the run ("Status when saved: Running", as in the snapshot) and all 8 metric card values, formatted for pasting into:

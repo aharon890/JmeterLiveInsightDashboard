@@ -274,7 +274,6 @@ needs a check of the actual effect instead.
   shows in error table" looks for a 500 the opening data already has.
 - `samplers`: "search filters rows" checks text that is there before searching. The
   snapshot's sort test only counts rows.
-- `timeline`: "charts have PNG export toolbox" only checks the chart is visible.
 - `sla` / `samplers`: the per-row SLA badge tests run on data with no SLA results, so
   every row says OK (the "fixture has WARN" comment is wrong).
 - `filters`: "sampler filter pills rendered" expects 3 or more where there are 4.

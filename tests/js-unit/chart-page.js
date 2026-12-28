@@ -36,7 +36,7 @@ function run(html, script, options) {
         URL: { createObjectURL: (blob) => { page.saved.push(blob.text); return 'blob:'; }, revokeObjectURL() { } }, saved: [],
         localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) },
         EventSource: class { addEventListener() { } close() { } }, fetch: () => Promise.resolve({ ok: true, text: () => Promise.resolve('/* ECharts */') }),
-        getComputedStyle: (e) => e.style, alert: (text) => { throw new Error('the page says: ' + text); },
+        getComputedStyle: (e) => ({ ...e.style, getPropertyValue: () => '' }), alert: (text) => { throw new Error('the page says: ' + text); },
         addEventListener: (type, fn) => { (listeners[type] || (listeners[type] = [])).push(fn); }, removeEventListener() { }
     };
     page.window = page.globalThis = page;

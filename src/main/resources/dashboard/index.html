@@ -338,7 +338,7 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
         <div class="summary-card" id="cardTotalErrors"><div class="card-value" id="valTotalErrors">0</div><div class="card-label">Total Errors</div><div class="card-trend" id="trendErrors"></div></div>
     </div>
     <div class="chart-section">
-        <div class="chart-section-header"><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('summaryRTChart',this)">Fullscreen</button></div></div>
+        <div class="chart-section-header"><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('summaryRTChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFullscreen('summaryRTChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="summaryRTChart"></div>
     </div>
 </div>
@@ -348,23 +348,23 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
 <div class="tab-pane" id="tab-timeline">
 <div class="content" id="timelineContent">
     <div class="chart-section" data-chart-id="responseTimeChart">
-        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('responseTimeChart',this)">Fullscreen</button></div></div>
+        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('responseTimeChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFullscreen('responseTimeChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="responseTimeChart"></div>
     </div>
     <div class="chart-section" data-chart-id="throughputChart">
-        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('throughputChart',this)">Fullscreen</button></div></div>
+        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('throughputChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFullscreen('throughputChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="throughputChart"></div>
     </div>
     <div class="chart-section" data-chart-id="errorRateChart">
-        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Error Rate Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('errorRateChart',this)">Fullscreen</button></div></div>
+        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Error Rate Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('errorRateChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFullscreen('errorRateChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="errorRateChart"></div>
     </div>
     <div class="chart-section" data-chart-id="bytesChart">
-        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Bytes Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('bytesChart',this)">Fullscreen</button></div></div>
+        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Bytes Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('bytesChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFullscreen('bytesChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="bytesChart"></div>
     </div>
     <div class="chart-section" data-chart-id="connectLatencyChart">
-        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Connect Time &amp; Latency Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('connectLatencyChart',this)">Fullscreen</button></div></div>
+        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Connect Time &amp; Latency Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('connectLatencyChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFullscreen('connectLatencyChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="connectLatencyChart"></div>
     </div>
 </div>
@@ -1101,8 +1101,6 @@ function refreshCharts(){
 
     var commonOpts=function(yName){
         var o={animation:false,grid:{left:65,right:30,top:45,bottom:80},
-            // Without a background ECharts saves on white, where the dark theme's light lines and text would vanish
-            toolbox:{show:true,right:8,top:0,feature:{saveAsImage:{type:'png',title:'Save PNG',pixelRatio:2,backgroundColor:getTheme().cardColor}},iconStyle:{borderColor:getTheme().textColor}},
             tooltip:{trigger:'axis',backgroundColor:'rgba(0,0,0,.85)',borderWidth:0,textStyle:{color:'#fff',fontSize:11},confine:true},
             // The tooltip shows the full name where truncLegend cut it. ECharts 5.5.0 writes that
             // text into the tooltip as HTML, so the name goes through escH (a formatter's result is used as is).
@@ -1184,7 +1182,7 @@ function refreshCharts(){
     }
 }
 
-function getTheme(){var dk=darkMode();return{cardColor:dk?'#1e293b':'#ffffff',textColor:dk?'#94a3b8':'#64748b',lineColor:dk?'#374151':'#e2e8f0',splitLineColor:dk?'#1e293b':'#f1f5f9'}}
+function getTheme(){var dk=darkMode();return{textColor:dk?'#94a3b8':'#64748b',lineColor:dk?'#374151':'#e2e8f0',splitLineColor:dk?'#1e293b':'#f1f5f9'}}
 
 /* ===== Live / Explore Mode ===== */
 function returnToLive(){S.liveMode=true;delete chosen.zoom.run;updateExploreUI();refreshChartsForce()}
@@ -1192,6 +1190,15 @@ function updateExploreUI(){
     var ind=document.getElementById('liveIndicator'),lbl=document.getElementById('liveLabel');
     if(!S.liveMode&&S.connected&&!S.lost&&S.testRunning){ind.classList.add('exploring');ind.classList.remove('ended','disconnected');lbl.textContent='EXPLORING';document.getElementById('returnLiveBtn').classList.add('visible')}
     else{ind.classList.remove('exploring');document.getElementById('returnLiveBtn').classList.remove('visible');updateConnectionUI()}
+}
+
+/* Save PNG: that chart alone at twice its size, on the card's colour (ECharts saves on white, where the dark theme's light
+   lines and text would vanish). The button is the card's and not ECharts' own: that one saves every linked chart into one
+   picture, so all five of the Timeline (F-222), and only a mouse reaches it (F-261). */
+function savePng(id){
+    var a=document.createElement('a');a.download='echarts.png';
+    a.href=echarts.getInstanceByDom(document.getElementById(id)).getDataURL({type:'png',pixelRatio:2,backgroundColor:getComputedStyle(document.body).getPropertyValue('--color-bg-card').trim()});
+    a.click();
 }
 
 /* ===== Fullscreen ===== */
@@ -1812,14 +1819,14 @@ ${slaBadge}${apdexBadge}
 </div>
 <div class="tab-pane active" id="tab-summary"><div class="content">
 <div id="summaryCards"></div>
-<div class="chart-section"><div class="chart-section-header"><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFs('summaryRTChart',this)">Fullscreen</button></div></div><div class="chart-container" id="summaryRTChart"></div></div>
+<div class="chart-section"><div class="chart-section-header"><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('summaryRTChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFs('summaryRTChart',this)">Fullscreen</button></div></div><div class="chart-container" id="summaryRTChart"></div></div>
 </div></div>
 <div class="tab-pane" id="tab-timeline"><div class="content">
-<div class="chart-section"><div class="chart-section-header"><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFs('responseTimeChart',this)">Fullscreen</button></div></div><div class="chart-container" id="responseTimeChart"></div></div>
-<div class="chart-section"><div class="chart-section-header"><h2>Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFs('throughputChart',this)">Fullscreen</button></div></div><div class="chart-container" id="throughputChart"></div></div>
-<div class="chart-section"><div class="chart-section-header"><h2>Error Rate Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFs('errorRateChart',this)">Fullscreen</button></div></div><div class="chart-container" id="errorRateChart"></div></div>
-<div class="chart-section"><div class="chart-section-header"><h2>Bytes Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFs('bytesChart',this)">Fullscreen</button></div></div><div class="chart-container" id="bytesChart"></div></div>
-<div class="chart-section"><div class="chart-section-header"><h2>Connect Time &amp; Latency Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFs('connectLatencyChart',this)">Fullscreen</button></div></div><div class="chart-container" id="connectLatencyChart"></div></div>
+<div class="chart-section"><div class="chart-section-header"><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('responseTimeChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFs('responseTimeChart',this)">Fullscreen</button></div></div><div class="chart-container" id="responseTimeChart"></div></div>
+<div class="chart-section"><div class="chart-section-header"><h2>Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('throughputChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFs('throughputChart',this)">Fullscreen</button></div></div><div class="chart-container" id="throughputChart"></div></div>
+<div class="chart-section"><div class="chart-section-header"><h2>Error Rate Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('errorRateChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFs('errorRateChart',this)">Fullscreen</button></div></div><div class="chart-container" id="errorRateChart"></div></div>
+<div class="chart-section"><div class="chart-section-header"><h2>Bytes Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('bytesChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFs('bytesChart',this)">Fullscreen</button></div></div><div class="chart-container" id="bytesChart"></div></div>
+<div class="chart-section"><div class="chart-section-header"><h2>Connect Time &amp; Latency Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('connectLatencyChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFs('connectLatencyChart',this)">Fullscreen</button></div></div><div class="chart-container" id="connectLatencyChart"></div></div>
 </div></div>
 <div class="tab-pane" id="tab-samplers"><div class="content"><div class="table-section"><h2>Sampler Statistics</h2>
 <div class="table-toolbar"><input type="text" class="table-search" id="samplerSearch" placeholder="Filter samplers..." oninput="renderTable()"/>
@@ -1847,7 +1854,7 @@ var chosen={zoom:{},off:{},legendAt:{}},underMouse=null,askTimer=null;
 
 /* ===== Utilities ===== */
 function gc(n,i){return D.customColors[n]||themeColor(COLORS[Math.max(0,i)%COLORS.length],darkMode())}
-function gT(){var dk=darkMode();return{card:dk?'#1e293b':'#ffffff',text:dk?'#94a3b8':'#64748b',line:dk?'#374151':'#e2e8f0',split:dk?'#1e293b':'#f1f5f9'}}
+function gT(){var dk=darkMode();return{text:dk?'#94a3b8':'#64748b',line:dk?'#374151':'#e2e8f0',split:dk?'#1e293b':'#f1f5f9'}}
 var NF_INT=new Intl.NumberFormat('en-US'),NF_1DP=new Intl.NumberFormat('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
 function fN(n){if(n==null||isNaN(n))return'0';return Number.isInteger(n)?NF_INT.format(n):NF_1DP.format(n)}
 var NF_2DP=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -1868,6 +1875,7 @@ ${drawnZoom}
 ${linkByTime}
 ${actionFromLinkedChart}
 ${askAgainAfterZoom}
+${savePng}
 ${fmtRate}
 ${fmtRateCSV}
 ${tipRate}
@@ -1896,7 +1904,6 @@ window.addEventListener('resize',function(){document.querySelectorAll('.chart-co
 function commonOpts(yName){
 var th=gT();
 return{animation:false,grid:{left:65,right:30,top:45,bottom:80},
-toolbox:{show:true,right:8,top:0,feature:{saveAsImage:{type:'png',title:'Save PNG',pixelRatio:2,backgroundColor:th.card}},iconStyle:{borderColor:th.text}},
 tooltip:{trigger:'axis',backgroundColor:'rgba(0,0,0,.85)',borderWidth:0,textStyle:{color:'#fff',fontSize:11},confine:true},
 legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10},formatter:tL,tooltip:{show:true,formatter:function(p){return eH(p.name)}}},
 xAxis:{type:'time',axisLine:{lineStyle:{color:th.line}},axisLabel:{color:th.text,fontSize:11,formatter:function(v){return fT(v)}},splitLine:{show:false}},
