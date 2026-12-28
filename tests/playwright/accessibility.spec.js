@@ -110,7 +110,6 @@ const KNOWN = [
         (STATUS.includes(c.fg) || STATUS.includes(c.bg));
     } },
   { candidate: 'C-0197', rule: 'select-name', what: 'the Preset select has no name', match: (n) => n.target === '#presetSelect' },
-  { candidate: 'C-0198', rule: 'label', what: "the colour picker's custom colour box has no label", match: (n) => n.target === 'input[type="color"]' },
   { candidate: 'C-0198', rule: 'color-contrast', what: "the colour picker's \"Custom...\" text, a fixed grey, on the dark theme",
     match: (n, w) => DARK(w) && n.html.includes('>Custom...</span>') && colours(n).fg === '#64748b' },
   { candidate: 'C-0199', rule: 'scrollable-region-focusable', what: "a narrow window: the Samplers and Errors tables' sideways scroll box takes no focus (WebKit; Chromium and Firefox focus it themselves)",

@@ -73,6 +73,15 @@ Dark mode and colorblind mode work independently — all 4 combinations are supp
 | Dark + Standard | `dark-mode` |
 | Dark + Colorblind | `dark-mode cb-mode` |
 
+## Keyboard
+
+Tab goes from control to control, in the dashboard and in an exported snapshot. A list that can hold hundreds is one stop: inside it the arrow keys, Home and End move.
+
+| Where | Keys |
+|-------|------|
+| **Samplers in the filter bar** | Arrow keys: the checkboxes and color dots. Space: tick or untick. Enter on a dot: its color picker |
+| **Color picker** | Arrow keys: the swatches. Enter: pick. Escape: close |
+
 ## Color Palettes
 
 Chart line colors are controlled separately from semantic colors:

@@ -121,7 +121,7 @@ Each sampler appears as a pill-shaped label with:
 
 The pills take up to three rows, so the metric cards and charts stay on the first screen. When there are more samplers than that:
 
-- The list gets its own scroll bar. With the keyboard, tab to the list and use the arrow keys, Page Up/Down, Home and End
+- The list gets its own scroll bar. With the keyboard, tab to the list and use the arrow keys, Home and End: see [Keyboard](07-Dark-Mode-Accessibility.md#keyboard)
 - **Show all (N)** under the list opens it to its full height, where N is the number of samplers; **Show fewer** folds it again
 
 ### All / None Buttons

@@ -214,13 +214,15 @@ A persistent filter bar. The sampler pills choose which samplers the charts draw
 
 ### Checkbox Pills
 Each sampler appears as a pill-shaped label with:
-- A checkbox (hidden native input, styled custom box with checkmark)
+- A checkbox (a native one, styled as a box with checkmark)
 - A color dot matching the chart series color
 - A truncated sampler name (max 200px) with hover tooltip
 
 A checked pill has its checkbox filled in the primary color. An unchecked pill shows an empty box and a grey name, still readable (4.5:1 or more), and keeps its color dot.
 
 The pills take up to three rows. When there are more samplers than that, or a larger minimum font size set in the browser makes the rows too high, the list gets its own scroll bar and a **Show all (N)** link under it, where N is the number of samplers; the link opens the whole list, and **Show fewer** folds it again. The exported snapshot does the same.
+
+With the keyboard the whole list is one stop of the Tab key, whatever its size: the arrow keys, Home and End move between the checkboxes and the color dots, Space ticks, Enter on a dot opens its color picker. The exported snapshot does the same.
 
 ### Select All / None
 Quick toggle links to check or uncheck all samplers at once, including the Sigma Total.
@@ -260,6 +262,7 @@ Click the color dot next to any sampler name in the filter bar to open a color p
 - Native color input (`<input type="color">`) for any custom color
 - Custom colors persist in localStorage across page reloads
 - Color dot updates immediately; charts refresh after a debounce
+- With the keyboard: Enter on the dot opens it, the arrow keys move between the swatches, Enter picks, Escape closes it
 
 ### Line Thickness
 Toggle between three widths for all chart lines:

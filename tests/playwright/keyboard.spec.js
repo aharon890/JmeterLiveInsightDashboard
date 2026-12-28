@@ -18,7 +18,7 @@
  * checks skip only the stops a candidate explains. Added 2026-12-21 (M-LID-USABILITY-01).
  */
 const { test, expect } = require('./fixtures');
-const { openDashboard, settled } = require('./setup/dashboard');
+const { openDashboard, settled, openSnapshot } = require('./setup/dashboard');
 const { loadRun, manySamplersCatchup } = require('./setup/run-data');
 
 const DATA = [
@@ -36,21 +36,23 @@ async function open(page, data, { dark = false, cb = false, width = 1280, height
   }, { dark, cb });
   await data.load(page);
   await page.mouse.move(1, 1); // no hover colour in any screenshot
-  await page.evaluate(() => {
-    // A stable name for an element, the same on every pass: its id, its data-* key, or its text.
-    window.__kbKey = (e) => {
-      if (!e || e === document.body || e === document.documentElement) return 'BODY';
-      if (e.id) return '#' + e.id;
-      for (const a of ['data-tab', 'data-palette', 'data-thickness', 'data-metric', 'data-gran', 'data-window', 'data-sampler-name', 'data-chart-id']) {
-        if (e.hasAttribute(a)) return `${e.tagName.toLowerCase()}[${a}=${e.getAttribute(a)}]`;
-      }
-      const on = e.getAttribute('onclick');
-      if (on) return `${e.tagName.toLowerCase()}[onclick=${on.slice(0, 60)}]`;
-      const sec = e.closest('[data-chart-id]');
-      return `${e.tagName.toLowerCase()}.${(e.className && e.className.baseVal === undefined ? e.className : '').split(' ')[0]}` +
-        (sec ? ` in ${sec.dataset.chartId}` : '') + ` "${(e.textContent || '').trim().slice(0, 30)}"`;
-    };
-  });
+  await page.evaluate(KEYS);
+}
+/** Gives the page __kbKey. Runs in the page, so it must stay self-contained. */
+function KEYS() {
+  // A stable name for an element, the same on every pass: its id, its data-* key, or its text.
+  window.__kbKey = (e) => {
+    if (!e || e === document.body || e === document.documentElement) return 'BODY';
+    if (e.id) return '#' + e.id;
+    for (const a of ['data-tab', 'data-palette', 'data-thickness', 'data-metric', 'data-gran', 'data-window', 'data-sampler-name', 'data-chart-id']) {
+      if (e.hasAttribute(a)) return `${e.tagName.toLowerCase()}[${a}=${e.getAttribute(a)}]`;
+    }
+    const on = e.getAttribute('onclick');
+    if (on) return `${e.tagName.toLowerCase()}[onclick=${on.slice(0, 60)}]`;
+    const sec = e.closest('[data-chart-id]');
+    return `${e.tagName.toLowerCase()}.${(e.className && e.className.baseVal === undefined ? e.className : '').split(' ')[0]}` +
+      (sec ? ` in ${sec.dataset.chartId}` : '') + ` "${(e.textContent || '').trim().slice(0, 30)}"`;
+  };
 }
 
 /**
@@ -286,10 +288,15 @@ function mouseTargets(page) {
   });
 }
 
-/** Mouse targets that are neither a Tab stop nor hold one nor sit inside one. */
+/**
+ * Mouse targets that are neither a Tab stop nor hold one nor sit inside one. The sampler list is one stop, and
+ * the arrow keys move inside it (C-0200 below walks it): what they stop at counts while one of it is Tab's.
+ */
+const BY_ARROWS = { list: '.filter-sampler-list', controls: '.sampler-checkbox-box,button.sampler-color-dot' };
 async function unreachable(page) {
-  return page.evaluate(() => {
-    const focusable = (e) => e.tabIndex >= 0 && !e.disabled && e.getClientRects().length > 0 &&
+  return page.evaluate(({ list, controls }) => {
+    const byArrows = (e) => e.matches(controls) && !!e.closest(list) && [...e.closest(list).querySelectorAll(controls)].some((x) => x.tabIndex === 0);
+    const focusable = (e) => (e.tabIndex >= 0 || byArrows(e)) && !e.disabled && e.getClientRects().length > 0 &&
       (e.matches('a[href],button,input,select,textarea,summary') || e.hasAttribute('tabindex'));
     const out = [];
     const isTarget = (e) => { const c = getComputedStyle(e).cursor; return c === 'pointer' || c === 'grab' || c === 'help'; };
@@ -302,12 +309,11 @@ async function unreachable(page) {
       if (!reached) out.push(window.__kbKey(e));
     }
     return out;
-  });
+  }, BY_ARROWS);
 }
 
 /** Which candidate explains an unreachable mouse target. Filled from the first run. */
 const KNOWN_MOUSE_ONLY = [
-  { candidate: 'C-0200', what: 'the sampler pills (and their colour dots inside them)', match: (k) => /^div\[data-sampler-name=/.test(k) },
   { candidate: 'C-0201', what: "the Samplers table's sortable headers and its rows that open the detail charts",
     match: (k) => /^th\[onclick=doSort\(/.test(k) || /^tr\[onclick=toggleSamplerDetail\(/.test(k) },
   { candidate: 'C-0202', what: "the Timeline cards' drag grips (dragging is the only way to reorder)", match: (k) => /^span\.drag-grip in /.test(k) },
@@ -409,18 +415,58 @@ async function tabTo(page, re, max = 80) {
   return null;
 }
 
-test.describe('The known keyboard faults, one test a candidate (each fails until its fault is fixed)', () => {
-  test('C-0200: a pill is a Tab stop, a checkbox that Space toggles; its colour dot opens the picker with Enter; a swatch picks with Enter', async ({ page }) => {
-    test.fail(true, 'C-0200 records it (M-LID-USABILITY-01): the pills, dots and swatches are mouse-only');
+// The page and an exported snapshot, which is a copy of its own.
+for (const where of ['the page', 'an exported snapshot']) {
+  /** The dashboard, or its snapshot with the same means to read the focus. */
+  async function view(page, testInfo) {
     await open(page, DATA[0]);
-    const f = await tabTo(page, /^div\[data-sampler-name=post \/api\/cart\]$|sampler-color-dot|post \/api\/cart/);
-    expect(f, 'Tab reaches the pill of POST /api/cart').not.toBeNull();
-    const pill = page.locator('#samplerFilterList .sampler-pill[data-sampler-name="post /api/cart"]');
-    await expect(pill).toHaveAttribute('role', 'checkbox');
-    await expect(pill).toHaveAttribute('aria-checked', 'true');
-    await page.keyboard.press('Space');
-    await expect(pill).not.toHaveClass(/checked/);
+    if (where === 'the page') return page;
+    const snap = await openSnapshot(page, testInfo, 'keyboard');
+    await snap.setViewportSize({ width: 1280, height: 720 });
+    await snap.evaluate(KEYS);
+    return snap;
+  }
+
+  test(`F-236, ${where}: Tab reaches the samplers, the arrows move, Space ticks; a dot opens its colours with Enter, and one picks with Enter`, async ({ page, context }, testInfo) => {
+    const v = await view(page, testInfo), decoder = await context.newPage();
+    expect(await tabTo(v, /^input\.sampler-checkbox-box/), 'Tab reaches the first sampler').not.toBeNull();
+    const box = v.getByRole('checkbox', { name: 'POST /api/cart', exact: true }), dot = v.getByRole('button', { name: 'Color of POST /api/cart', exact: true });
+    for (let i = 0; i < 20 && !(await box.evaluate((e) => e === document.activeElement)); i++) await v.keyboard.press('ArrowRight');
+    await expect(box).toBeFocused();
+    for (const what of [box, dot]) {
+      const f = await focused(v);
+      expect(await focusPixels(v, decoder, f), `the focus on ${f.key} is seen`).toBeGreaterThanOrEqual(visibleEnough(f.rect));
+      if (what === box) await v.keyboard.press('ArrowRight');
+    }
+    await expect(dot).toBeFocused();
+    await v.keyboard.press('ArrowLeft');
+    await expect(box).toBeChecked();
+    await v.keyboard.press('Space');
+    await expect(box).not.toBeChecked();
+    await expect(v.locator('.sampler-pill:has(input:focus)')).not.toHaveClass(/checked/);
+    await v.keyboard.press('Space');
+    await v.keyboard.press('ArrowRight');
+    await v.keyboard.press('Enter');
+    const picker = v.getByRole('dialog', { name: 'Color of POST /api/cart' });
+    await expect(picker).toBeVisible();
+    await expect(picker.locator('.color-swatch.selected')).toBeFocused();
+    await v.keyboard.press('Escape');
+    await expect(picker).toHaveCount(0);
+    await expect(dot).toBeFocused();
+    await v.keyboard.press('Space');
+    await v.keyboard.press('End'); // #FF00FF, the last of the swatches
+    const swatch = await focused(v);
+    expect(await focusPixels(v, decoder, swatch), 'the focus on a colour is seen').toBeGreaterThanOrEqual(visibleEnough(swatch.rect));
+    await v.keyboard.press('Enter');
+    await expect(picker).toHaveCount(0);
+    await expect(dot).toHaveCSS('background-color', 'rgb(255, 0, 255)');
+    // One stop: the next Tab leaves the list.
+    await pressTab(v);
+    expect(await v.evaluate(() => !!document.activeElement.closest('.filter-sampler-list')), 'Tab leaves the list').toBe(false);
   });
+}
+
+test.describe('The known keyboard faults, one test a candidate (each fails until its fault is fixed)', () => {
 
   test('C-0201: a column header sorts with Enter, and a row opens its detail charts with Enter', async ({ page }) => {
     test.fail(true, 'C-0201 records it (M-LID-USABILITY-01): sorting and the detail charts are mouse-only');
