@@ -116,7 +116,7 @@ The detail panel has 3 chart slots:
 
 ### Behavior
 
-- Charts update in real-time alongside the main charts
+- Charts update in real-time alongside the main charts, and follow the filter bar (Metric, Granularity, Palette, a sampler's own color) at once, after the run and while zoomed too
 - Any number of samplers can be expanded at once
 - Charts are arranged in a 3-column grid below the sampler row
 - Mini-chart time labels count from the start of the test (30s, 2:15); after two hours they switch to the main charts' Clock/Elapsed format

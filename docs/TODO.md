@@ -19,21 +19,6 @@ every call (each catch-up, reconnect and theme toggle) and never removes the old
 a long-lived tab resizes its charts several times per window resize. Harmless until a tab
 has reconnected many times.
 
-### Open mini-charts ignore Palette, Metric and Granularity changes
-
-Found 2026-10-19 in 1.6.2, reproduced, not fixed. The filter controls redraw the main
-charts and the Samplers table (`debouncedRefresh`), not an expanded sampler's mini-charts,
-and switching tabs doesn't redraw them either:
-- Metric and Granularity: while the test runs they reach the mini-charts at the next
-  update; after it ends, never (`refreshDetailCharts` skips an ended run), until the row
-  is collapsed and re-expanded.
-- Palette and custom colours: applied only when a mini-chart is built, so an open one
-  keeps its old colour.
-
-FEATURES.md and the Timeline tutorial describe the intended behaviour. Candidate: redraw
-the expanded rows from `debouncedRefresh`, forced past the ended-run guard as
-`refreshAfterBucket` does, and set the series colour on each redraw.
-
 ### The Clock/Elapsed toggle doesn't redraw the Errors table
 
 Found 2026-10-19 in 1.6.2, reproduced, not fixed. `toggleTimeDisplay` redraws the charts

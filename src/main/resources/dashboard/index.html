@@ -1259,7 +1259,7 @@ function buildSamplerLabel(name,idx,isTotal){
     return pill;
 }
 var refreshTimer=null;
-function debouncedRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{refreshChartsForce();renderSamplerTable()},150)}
+function debouncedRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{refreshChartsForce();renderSamplerTable();refreshDetailCharts(true)},150)}
 
 /* ===== Color Picker ===== */
 var PICKER_COLORS=(function(){var all=[];for(var k in PALETTES)all=all.concat(PALETTES[k]);all=all.concat(['#000000','#333333','#666666','#999999','#CCCCCC','#FF0000','#FF4444','#FF8800','#FFCC00','#00FF00','#00CC66','#0088FF','#0000FF','#8800FF','#FF00FF']);var seen={};return all.filter(function(c){var k=c.toUpperCase();if(seen[k])return false;seen[k]=true;return true})})();
@@ -1374,6 +1374,7 @@ function collapseSamplerDetail(name){
     S.expandedSamplers.delete(name);
     var dr=document.querySelector('tr[data-detail-for="'+CSS.escape(name)+'"]');
     var h=detailKey(name);['detail-rt-','detail-tp-','detail-er-'].forEach(p=>{var c=S.detailCharts[p+h];if(c){c.dispose();delete S.detailCharts[p+h]}});
+    if(!Object.keys(S.detailCharts).length)delete chosen.zoom.mini; // the next row opened starts whole
     if(dr)dr.remove();delete S.detailRows[name];
 }
 /* The key of a sampler's mini-charts (their element ids and S.detailCharts entries): a number
@@ -1384,37 +1385,31 @@ function collapseSamplerDetail(name){
    after one update the first drew the second's numbers (measured 2026-10-12). */
 var detailKeys=new Map();
 function detailKey(n){if(!detailKeys.has(n))detailKeys.set(n,'s'+(detailKeys.size+1));return detailKeys.get(n)}
-function initDetailCharts(name){
-    var h=detailKey(name),times=S.timestamps,idx=S.knownSamplers.indexOf(name),col=getColor(name,idx);
-    var theme=getTheme(),baseOpts={animation:false,grid:{left:10,right:10,top:10,bottom:25,containLabel:true},tooltip:{trigger:'axis',confine:true,textStyle:{fontSize:10}},xAxis:{type:'time',axisLabel:{color:theme.textColor,fontSize:9,formatter:fmtMiniTime},axisLine:{lineStyle:{color:theme.lineColor}},splitLine:{show:false}},dataZoom:[{type:'inside'}]};
-    // The mini-charts zoom together and freeze together, as the Timeline's charts do
-    // (DETAIL_GROUP): they are there to compare one period across KPIs and samplers. While
-    // zoomed they all hold still (refreshDetailCharts skips them); zoomed back out to the
-    // whole run they all follow live data again. A chart that opens while the others are
-    // zoomed takes their zoom.
-    function initMini(el,key,opts){
-        var held=Object.values(S.detailCharts).find(x=>x._userZoomed);
-        if(held){var hz=held.getOption().dataZoom[0];opts={...opts,dataZoom:[{type:'inside',start:hz.start,end:hz.end}]}}
-        var c=echarts.init(el);c.group=DETAIL_GROUP;S.detailCharts[key]=c;c._userZoomed=!!held;
-        // echarts.connect hands the zoom to every chart in the group, so each freezes itself
-        c.on('dataZoom',()=>{var z=c.getOption().dataZoom[0];c._userZoomed=!(z.start<=0&&z.end>=100)});
-        c.setOption(opts);return c;
+/* A sampler's three mini-charts as they are drawn now: [element id, option]. */
+function miniCharts(name){
+    var h=detailKey(name),times=S.timestamps,s=S.samplers[name]||{},w=S.samplerSamples[name]||[],metric=S.selectedMetric,col=getColor(name,S.knownSamplers.indexOf(name)),theme=getTheme();
+    function mini(kind,key,counts,yAxis,line){
+        return['detail-'+kind+'-'+h,{animation:false,grid:{left:10,right:10,top:10,bottom:25,containLabel:true},tooltip:{trigger:'axis',confine:true,textStyle:{fontSize:10}},
+            xAxis:{type:'time',axisLabel:{color:theme.textColor,fontSize:9,formatter:fmtMiniTime},axisLine:{lineStyle:{color:theme.lineColor}},splitLine:{show:false}},dataZoom:[{type:'inside'}],
+            yAxis:{type:'value',min:0,...yAxis,axisLabel:{color:theme.textColor,fontSize:9,...yAxis.axisLabel},splitLine:{lineStyle:{color:theme.splitLineColor}}},
+            series:[{type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},...line,data:downsample(times,s[key]||[],key,counts,minuteOf(name,key)),itemStyle:{color:col}}]}];
     }
-    // RT
-    var w=S.samplerSamples[name]||[];
-    var el1=document.getElementById('detail-rt-'+h);if(el1){initMini(el1,'detail-rt-'+h,{...baseOpts,yAxis:{type:'value',min:0,minInterval:1,axisLabel:{color:theme.textColor,fontSize:9,formatter:fmtMsAxis},splitLine:{lineStyle:{color:theme.splitLineColor}}},series:[{type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},data:downsample(times,S.samplers[name]?.[S.selectedMetric]||[],S.selectedMetric,w,minuteOf(name,S.selectedMetric)),itemStyle:{color:col}}]})}
-    // TP
-    var el2=document.getElementById('detail-tp-'+h);if(el2){initMini(el2,'detail-tp-'+h,{...baseOpts,yAxis:{type:'value',min:0,axisLabel:{color:theme.textColor,fontSize:9},splitLine:{lineStyle:{color:theme.splitLineColor}}},series:[{type:'line',tooltip:{valueFormatter:tipRate},symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},data:downsample(times,S.samplers[name]?.throughput||[],'throughput',null,minuteOf(name,'throughput')),itemStyle:{color:col}}]})}
-    // ER
-    var el3=document.getElementById('detail-er-'+h);if(el3){initMini(el3,'detail-er-'+h,{...baseOpts,yAxis:{type:'value',min:0,axisLabel:{color:theme.textColor,fontSize:9},splitLine:{lineStyle:{color:theme.splitLineColor}}},series:[{type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},areaStyle:{opacity:.15},data:downsample(times,S.samplers[name]?.errorRate||[],'errorRate',w,minuteOf(name,'errorRate')),itemStyle:{color:col}}]})}
+    return[mini('rt',metric,w,{minInterval:1,axisLabel:{formatter:fmtMsAxis}},{}),mini('tp','throughput',null,{},{tooltip:{valueFormatter:tipRate}}),mini('er','errorRate',w,{},{areaStyle:{opacity:.15}})];
+}
+/* The mini-charts zoom together and freeze together, as the Timeline's charts do (DETAIL_GROUP, and one zoom in
+   `chosen`): they are there to compare one period across KPIs and samplers. While zoomed they all hold still, a chart
+   that opens then too (refreshDetailCharts); zoomed back out to the whole run they all follow live data again. */
+function initDetailCharts(name){
+    miniCharts(name).forEach(([id,option])=>{var el=document.getElementById(id);if(!el)return;
+        var c=S.detailCharts[id]=newChart(el,'mini');c.group=DETAIL_GROUP;drawChart(c,option)});
 }
 function reinitDetailCharts(){S.expandedSamplers.forEach(name=>{var h=detailKey(name);['detail-rt-','detail-tp-','detail-er-'].forEach(p=>{var c=S.detailCharts[p+h];if(c){c.dispose();delete S.detailCharts[p+h]}});initDetailCharts(name)})}
-function refreshDetailCharts(){
-    if(!S.testRunning&&S.timestamps.length>0)return; // Don't update after test ends
-    S.expandedSamplers.forEach(name=>{var h=detailKey(name),times=S.timestamps,w=S.samplerSamples[name]||[];
-        var c1=S.detailCharts['detail-rt-'+h];if(c1&&!c1._userZoomed)c1.setOption({series:[{data:downsample(times,S.samplers[name]?.[S.selectedMetric]||[],S.selectedMetric,w,minuteOf(name,S.selectedMetric))}]});
-        var c2=S.detailCharts['detail-tp-'+h];if(c2&&!c2._userZoomed)c2.setOption({series:[{data:downsample(times,S.samplers[name]?.throughput||[],'throughput',null,minuteOf(name,'throughput'))}]});
-        var c3=S.detailCharts['detail-er-'+h];if(c3&&!c3._userZoomed)c3.setOption({series:[{data:downsample(times,S.samplers[name]?.errorRate||[],'errorRate',w,minuteOf(name,'errorRate'))}]});
+/* `changed`: the tester changed what the charts show (Metric, Granularity, a colour). That reaches an ended run's and a
+   zoomed chart too, whole; an update only brings the open ones their new points (F-345). */
+function refreshDetailCharts(changed){
+    if(!changed&&(!S.testRunning&&S.timestamps.length>0||chosen.zoom.mini))return;
+    S.expandedSamplers.forEach(name=>{if(!S.detailCharts['detail-rt-'+detailKey(name)])return;
+        miniCharts(name).forEach(([id,option])=>{var c=S.detailCharts[id];if(changed)drawChart(c,option);else c.setOption({series:[{data:option.series[0].data}]})});
     });
 }
 
@@ -1460,7 +1455,7 @@ function notifySLA(){
 /* ===== Controls ===== */
 function toggleDarkMode(){var dk=document.body.classList.toggle('dark-mode');localStorage.setItem('ld_darkMode',dk);document.getElementById('darkModeIcon').textContent=dk?'\u2600':'\u263E';buildFilterBar();renderSamplerTable();initCharts();refreshChartsForce();refreshErrorCharts();reinitDetailCharts()}
 function toggleColorblind(){var cb=document.body.classList.toggle('cb-mode');localStorage.setItem('ld_cbMode',cb);initCharts();refreshChartsForce();refreshErrorCharts();reinitDetailCharts()}
-function toggleTimeDisplay(){S.timeDisplay=S.timeDisplay==='clock'?'elapsed':'clock';localStorage.setItem('ld_timeDisplay',S.timeDisplay);document.getElementById('timeDisplayBtn').innerHTML=S.timeDisplay==='clock'?'&#128339; Clock':'&#9201; Elapsed';refreshChartsForce()}
+function toggleTimeDisplay(){S.timeDisplay=S.timeDisplay==='clock'?'elapsed':'clock';localStorage.setItem('ld_timeDisplay',S.timeDisplay);document.getElementById('timeDisplayBtn').innerHTML=S.timeDisplay==='clock'?'&#128339; Clock':'&#9201; Elapsed';refreshChartsForce();refreshDetailCharts(true)}
 /* From when the numbers on the page stand still: the press of Pause, or the last numbers when JMeter was gone before it. */
 function numbersStandStill(){S.pausedAt=S.lost?S.numbersAt:Date.now();S.pausedAfterEnd=!S.testRunning}
 function togglePause(){
