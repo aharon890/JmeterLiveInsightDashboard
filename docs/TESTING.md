@@ -171,7 +171,7 @@ drift had three different totals in three files. Everything else links here.
 | The package, LID suite L90 (on demand, after a release) | 40 checks (LID-L90-001 to -071, numbered by group) in 7 groups: the released jar against GitHub's digest and a build of its tag (9), the licences inside it (4), the README's install on a clean JMeter (12, 14 or more real JMeter runs), `build.sh` from the source archive (3), the README's Docker command (6, 2 runs in a container), GitHub's side and every link (4), the documentation site in headless Chromium (2); each check judged again with its own fact spoiled and the 5 known differences as if repaired (`--self-test <dir>`); added 2026-12-24 | `node scripts/suite/l90-package.mjs` |
 | Versions and systems, LID suite L91 (on demand) | 14 checks (LID-L91-001 to -014) over one cell a version: 8 on a gate cell (`java-<n>`, `installed`), 7 on a `plain-<n>` cell, 3 on a browser cell; each check shown failing on its own planted fault (`--self-test`); added 2026-12-24 | `node scripts/suite/l91-versions.mjs` |
 | Coverage and mutation testing of `engine` and `server` (on demand only, like the perf harness) | JaCoCo's lines and branches per class, and PIT's mutants: killed, survived and not covered, per class; every engine mutant that survives has its reading in the design notes ("Coverage and mutation testing"); added 2026-12-23 | `node scripts/mutation-test.mjs` |
-| **Total automated** | **848** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
+| **Total automated** | **949** | the page's functions + Java full + Playwright full; the Docker checks are counted in their own row |
 
 Measured 2026-11-21; the page's functions added 2026-12-20, when Java and
 Playwright were counted again (unchanged); `StartLineContractTest` (4) added
@@ -916,7 +916,7 @@ idle-timeout tests, and the four of `BrokenOffRunTest`. The waits of the eight
 *are* the assertion: the behaviour under test is how long the server takes to
 give up. The four each start a small JMeter in a JVM of its own and wait for it to
 exit, because what they test is whether it does after a test that JMeter broke off.
-So none can be mocked away, and the twelve cost ~TO FILL IN s.
+So none can be mocked away, and the twelve take as long as those waits do.
 Smoke skips them; regression runs them. They guard the path that decides
 whether a headless JMeter run ever exits, so don't delete them to save time.
 
