@@ -52,7 +52,7 @@ Eight cards arranged in a 4x2 grid, each updating in real-time from cumulative s
 | Total Samples | Running count, exact and grouped (12,345). Every number on the page prints this way on any machine, whatever its language, as in JMeter's report |
 | Error Rate | Percentage with 2 decimal places |
 | Duration | HH:MM:SS elapsed time |
-| Max Threads | Peak concurrent thread count; on a distributed run, of all engines together |
+| Max Threads | Peak concurrent thread count; on a distributed run, of all engines together. There it goes by the second, so it can read too high when one engine ends threads and another starts some within the same second |
 | Average Response Time | Average response time in ms/s/min |
 | P95 | The exact 95th percentile of all samples (the Aggregate Report's TOTAL row) |
 | Throughput | Overall request rate, in the units and format of JMeter's Aggregate Report: "49.8/sec", "46.3/min", ".5/hour" |

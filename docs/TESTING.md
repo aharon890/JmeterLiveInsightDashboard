@@ -903,10 +903,12 @@ the stop is sent in the click handler, so the record is complete once the click 
 — its tests share one exported snapshot built once in `beforeAll`, which
 only makes sense within a single worker.
 
-**`@Tag("slow")`** marks the four of `BrokenOffRunTest`, a JVM of its own each, and
-eight tests in `DashboardServerTest`, five of them idle-timeout tests.
-Their waits *are* the assertion — the behaviour under test is how long the
-server takes to give up — so they cannot be mocked away, and they cost ~42s.
+**`@Tag("slow")`** marks eight tests in `DashboardServerTest`, five of them
+idle-timeout tests, and the four of `BrokenOffRunTest`. The waits of the eight
+*are* the assertion: the behaviour under test is how long the server takes to
+give up. The four each start a small JMeter in a JVM of its own and wait for it to
+exit, because what they test is whether it does after a test that JMeter broke off.
+So none can be mocked away, and the twelve cost ~TO FILL IN s.
 Smoke skips them; regression runs them. They guard the path that decides
 whether a headless JMeter run ever exits, so don't delete them to save time.
 
@@ -926,8 +928,9 @@ node scripts/mutation-test.mjs --packages server --threads 6               # abo
 
 It writes `test-results/mutation/`: `coverage.json` and `mutation.json` per class, `survivors.md` (every mutant
 that survived or was not covered), and the tools' own reports. `--skip-slow` leaves the `@Tag("slow")` tests
-out of the mutation run: they test the idle timeout, and they cost about 28 s for every engine mutant they reach. For
-`server` keep them: they are its only tests of the idle timeout. PIT runs six test JVMs at once, and
+out of the mutation run: those of `DashboardServerTest` test the idle timeout, and they cost about 28 s for every engine
+mutant they reach. For `server` keep them: they are its only tests of the idle timeout. `BrokenOffRunTest` counts for
+nothing here: its JVMs run the code without PIT's changes. PIT runs six test JVMs at once, and
 `DashboardServerTest` binds ports that `findFreePort` found free a moment before, so another of those JVMs can take one
 first: a test then fails for that reason, and PIT counts its mutant killed. A survivor is always real; a kill by a
 server test is checked before it is believed.

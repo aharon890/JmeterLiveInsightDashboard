@@ -139,7 +139,10 @@ One pair of 4,200 s runs at the same time, the live window at its default of 1 h
 
 ### Not measured yet
 - Runs longer than 3 h (12, 24 h). Memory is bounded by design (fixed 1 h live
-  window, 1-minute whole-run tier); 3 h runs at 30 and 100 samplers met every
+  window, 1-minute whole-run tier), with one exception on a distributed run: for Max
+  Threads each engine keeps an entry for every second in which a sample of its ended,
+  until the test ends (worked out, not measured: about 300 KB an hour an engine, so
+  about 70 MB for 10 engines in 24 h). 3 h runs at 30 and 100 samplers met every
   criterion (2026-10-03, 1.4.0), but nothing longer has completed.
 - Update size at 1,000 samplers is ~10.5% of the old size at p50 (84 KB on the
   wire), just above the 10% target; max 130 KB (1.4.0).

@@ -14,7 +14,7 @@
 //     project's own JUnit version. Mutated: the classes of the named packages under target/classes. --threads (default
 //     4, at most 6, so other work on the machine keeps running). --unit-size (default 10) is how many mutants one
 //     test process takes, so one large class (LiveAggregator) is shared among the threads instead of taking one.
-//     --skip-slow leaves the @Tag("slow") tests out of the mutation run (coverage still runs them): the six waits of
+//     --skip-slow leaves the @Tag("slow") tests out of the mutation run (coverage still runs them): the waits of
 //     DashboardServerTest cost about 28 s for every mutant they reach, and they test the idle timeout, not the
 //     numbers. Use it for engine; for server they are the only tests of the idle timeout, so keep them.
 // The time, measured 2026-12-23 on 6 threads: engine with --skip-slow about 8 minutes, server about

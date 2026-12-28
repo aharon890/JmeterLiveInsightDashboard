@@ -15,7 +15,10 @@ import java.util.TreeSet;
  * 3 and 2 threads ran together (F-300). The samples carry the time, so this sum goes by that.
  *
  * <p>An engine counts from its first sample's end to its last one's, with its latest count in a
- * second without a sample. To the second, which keeps an hour of an engine in about 300 KB.
+ * second without a sample. To the second, which keeps an hour of an engine in about 300 KB; within
+ * one second it adds each engine's most, whichever came first. No second can be left out because its
+ * count is that of the one before: samples that ended around the turn of a second can arrive the other
+ * way round, and the sum then needs to know what the earlier second held.
  */
 final class EngineThreads {
 
