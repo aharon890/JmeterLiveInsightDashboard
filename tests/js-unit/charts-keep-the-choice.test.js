@@ -72,6 +72,30 @@ test('F-285: Return to Live shows the whole run again, after the run\'s end too;
     assert.ok(!page.document.getElementById('returnLiveBtn').classList.contains('visible'));
 });
 
+/** Three ways a zoomed chart, or one linked to it, has no line to draw. */
+const names = (chart) => chart.getModel().getComponent('legend', 0).getData().map((m) => m.get('name')).filter(Boolean);
+const NO_LINE = [
+    ['the Samplers of the filter bar at None', 'timeline', 'throughputChart', (page) => { page.selectAllSamplers(false); return page.settled(); }, () => { }],
+    ['every line of Connect Time & Latency switched off', 'timeline', 'responseTimeChart', (page) => { const c = page.chart('connectLatencyChart'); names(c).forEach((name) => c.dispatchAction({ type: 'legendToggleSelect', name })); }, () => { }],
+    ['every line of the zoomed chart switched off, and one on again', 'summary', 'summaryRTChart', (page) => { const c = page.chart('summaryRTChart'); names(c).forEach((name) => c.dispatchAction({ type: 'legendToggleSelect', name })); },
+        (page) => page.chart('summaryRTChart').dispatchAction({ type: 'legendToggleSelect', name: 'GET /search' })]
+];
+for (const [what, tab, id, before, after] of NO_LINE) {
+    test('F-285: a zoom stays with ' + what, async () => {
+        const page = openPage(runCatchup(LIVE)), first = page.S.timestamps[0], last = page.S.timestamps[page.S.timestamps.length - 1];
+        await openTab(page, tab);
+        await before(page);
+        page.chart(id).dispatchAction({ type: 'dataZoom', start: 30, end: 60 });
+        after(page);
+        const want = [first + .3 * (last - first), first + .6 * (last - first)], all = tab === 'summary' ? SUMMARY : TIMELINE;
+        assert.deepStrictEqual(elsewhere(page, all, want), []);
+        press('[data-metric="p99"]')(page);
+        await page.settled();
+        assert.deepStrictEqual(elsewhere(page, all, want), [], 'after Metric');
+        assert.strictEqual(page.document.getElementById('liveLabel').textContent, 'EXPLORING');
+    });
+}
+
 test('F-285: a zoom narrower than two points of a longer Granularity still shows a line, and is itself again at 2s', async () => {
     const page = openPage(runCatchup(LIVE));
     const chart = page.chart('summaryRTChart'), first = page.S.timestamps[0];
@@ -125,6 +149,15 @@ test('F-264: a slice of the error pie stays off, while the charts are zoomed too
     for (let i = 0; i < 3; i++) { update(page); await page.settled(); }
     assert.deepStrictEqual(hiddenOn(page.chart('errorPieChart')), ['503/Service Unavailable']);
     assert.strictEqual(page.chart('errorPieChart').getModel().getComponent('legend', 0).option.scrollDataIndex, 1);
+});
+
+test('F-285: in the snapshot too a zoom made with every line switched off stays', async () => {
+    const snap = await openSnapshot(openPage(runCatchup({ minutes: 5 }))), chart = snap.chart('summaryRTChart');
+    names(chart).forEach((name) => chart.dispatchAction({ type: 'legendToggleSelect', name }));
+    chart.dispatchAction({ type: 'dataZoom', start: 30, end: 60 });
+    snap.document.querySelector('button[onclick="setMetric(\'p99\')"]').click();
+    await snap.settled();
+    assert.deepStrictEqual(zoomOf(snap.chart('summaryRTChart')).share.map(Math.round), [30, 60]);
 });
 
 test('F-285, F-264: the snapshot keeps a zoom and a switched-off line through each of its controls, each chart its own', async () => {

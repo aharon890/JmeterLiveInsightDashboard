@@ -1001,7 +1001,7 @@ function getWindowStart(){
 var chosen={zoom:{},off:{},legendAt:{}};
 function newChart(el,zoom){
     var chart=echarts.init(el),id=el.id;chart.zoomName=zoom;
-    chart.on('datazoom',()=>{var z=zoomOf(chart);if(z)chosen.zoom[zoom]=z;else delete chosen.zoom[zoom]});
+    chart.on('datazoom',e=>{if(e.handedOn)return;var z=zoomOf(chart);if(z)chosen.zoom[zoom]=z;else delete chosen.zoom[zoom]});
     ['legendselectchanged','legendselected','legendunselected'].forEach(t=>chart.on(t,e=>{Object.assign(chosen.off[id]||(chosen.off[id]={}),e.selected)}));
     chart.on('legendscroll',e=>{chosen.legendAt[id]=e.scrollDataIndex});
     linkByTime(chart);askAgainAfterZoom(chart);chartKeys(el);
@@ -1010,7 +1010,7 @@ function newChart(el,zoom){
 /* The one way a chart is drawn: its option, with what the tester chose on it. */
 function drawChart(chart,option){
     var id=chart.getDom().id,zoom=option.dataZoom&&chosen.zoom[chart.zoomName];
-    zoom=zoom&&option.series.length&&drawnZoom(zoom,option.series[0].data);
+    zoom=zoom&&drawnZoom(zoom,option.series.length?option.series[0].data:[],option.xAxis);
     if(zoom)option.dataZoom.forEach(z=>{z.startValue=zoom.start;z.endValue=zoom.end});
     option.tooltip.className='chart-tip';
     if(option.legend){option.legend.selected=chosen.off[id]||{};option.legend.scrollDataIndex=chosen.legendAt[id]||0}
@@ -1024,17 +1024,19 @@ function zoomOf(chart){
 }
 /* A zoom as these points can show it. A line needs two of them: where a longer Granularity leaves fewer inside, it takes in
    the next one on each side. None of it is in a Window that begins later: that is drawn whole, and the zoom waits. */
-function drawnZoom(zoom,points){
-    var last=points.length-1;
-    if(last<0||zoom.end<=points[0][0]||zoom.start>=points[last][0])return null;
+function drawnZoom(zoom,points,axis){
+    var last=points.length-1,from=last<0?axis.min:points[0][0],to=last<0?axis.max:points[last][0];
+    if(!(zoom.end>from&&zoom.start<to))return null;
+    if(last<1)return zoom;
     var a=points.findIndex(p=>p[0]>=zoom.start),b=last;while(points[b][0]>zoom.end)b--;
     return b>a?zoom:{start:points[Math.max(0,a-1)][0],end:points[Math.min(last,b+1)][0]};
 }
 /* What linked charts hand each other is a time, never a place. echarts.connect hands a hover on as "the 40th point of the
    first line": in another chart that is a line with no value there when the first request did not run then, and its box
    stayed shut. With users who log in once, "Log in" being the first, that was 58 of 61 points (F-749). So the chart acted
-   on marks what it hands on, and the one that receives it looks for the time on its own axis. A zoom and a name in the
-   legend mean the same in both and pass as they are; an item by its place, or a pixel, is dropped. */
+   on marks what it hands on, and the one that receives it looks for the time on its own axis. A name in the legend means
+   the same in both and passes as it is, and so does a zoom, the charts of a group drawing the same times: it says that it
+   was handed on, as the chart acted on is the one that keeps it (newChart). An item by its place, or a pixel, is dropped. */
 function linkByTime(chart){
     var makeActionFromEvent=chart.makeActionFromEvent,dispatchAction=chart.dispatchAction;
     chart.makeActionFromEvent=function(){var action=makeActionFromEvent.apply(chart,arguments);action.linkedFrom=chart;return action}; // asked for only to hand it on
@@ -1052,6 +1054,10 @@ function actionFromLinkedChart(action,chart){
         if(!axis||!grid)return{type:'updateAxisPointer',axesInfo:[]}; // the mouse left the plot
         var plot=grid.coordinateSystem.getRect();
         return{type:'updateAxisPointer',x:chart.convertToPixel({xAxisIndex:0},axis.value),y:plot.y+plot.height/2,axesInfo:[{axisDim:'x',axisIndex:0,value:axis.value}]};
+    }
+    if(action.type==='dataZoom'){
+        var share=action.linkedFrom.getModel().getComponent('dataZoom',0).getPercentRange();
+        return{type:'dataZoom',start:share[0],end:share[1],handedOn:true};
     }
     if(action.type==='showTip'||action.seriesIndex!=null||action.dataIndex!=null)return null;
     var here={};for(var k in action)if(k!=='linkedFrom')here[k]=action[k];
@@ -1220,13 +1226,16 @@ function refreshCharts(){
         return series;
     }
 
+    // Every line has a point at each of these times. The axis is told them: with no line to draw, or each switched off in
+    // the legend, it would be today from midnight to midnight, and a zoom there no time of the run (F-285)
+    var points=downsample(times,wSlice(S.overall.throughput),'throughput',null,minuteOf(null,'throughput')),ends=points.length?{min:points[0][0],max:points[points.length-1][0]}:{};
     var commonOpts=function(yName){
         var o={animation:false,grid:{left:65,right:30,top:45,bottom:80},
             tooltip:{trigger:'axis',backgroundColor:'rgba(0,0,0,.85)',borderWidth:0,textStyle:{color:'#fff',fontSize:11},confine:true},
             // The tooltip shows the full name where truncLegend cut it. ECharts 5.5.0 writes that
             // text into the tooltip as HTML, so the name goes through escH (a formatter's result is used as is).
             legend:{bottom:5,type:'scroll',textStyle:{color:getTheme().textColor,fontSize:10},formatter:truncLegend,tooltip:{show:true,formatter:p=>escH(p.name)}},
-            xAxis:{type:'time',axisLine:{lineStyle:{color:getTheme().lineColor}},axisLabel:{color:getTheme().textColor,fontSize:11,formatter:v=>fmtTime(v)},splitLine:{show:false}},
+            xAxis:{type:'time',...ends,axisLine:{lineStyle:{color:getTheme().lineColor}},axisLabel:{color:getTheme().textColor,fontSize:11,formatter:v=>fmtTime(v)},splitLine:{show:false}},
             yAxis:{type:'value',name:yName,min:0,minInterval:yName.includes('ms')?1:undefined,nameTextStyle:{color:getTheme().textColor,fontSize:11},axisLine:{show:false},axisLabel:{color:getTheme().textColor,fontSize:11,formatter:yName.includes('ms')||yName.includes('Response')?fmtMsAxis:undefined},splitLine:{lineStyle:{color:getTheme().splitLineColor}}},
             dataZoom:[{type:'inside',xAxisIndex:0},{type:'slider',xAxisIndex:0,bottom:38,height:18,left:65,right:60,labelFormatter:v=>fmtTime(v)}]};
         // minInterval: fmtMsAxis prints whole ms, so ticks closer than 1 ms repeated their
@@ -2084,7 +2093,7 @@ var th=gT();
 return{animation:false,grid:{left:65,right:30,top:45,bottom:80},
 tooltip:{trigger:'axis',backgroundColor:'rgba(0,0,0,.85)',borderWidth:0,textStyle:{color:'#fff',fontSize:11},confine:true},
 legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10},formatter:tL,tooltip:{show:true,formatter:function(p){return eH(p.name)}}},
-xAxis:{type:'time',axisLine:{lineStyle:{color:th.line}},axisLabel:{color:th.text,fontSize:11,formatter:function(v){return fT(v)}},splitLine:{show:false}},
+xAxis:{type:'time',min:D.timestamps[0],max:D.timestamps[D.timestamps.length-1],axisLine:{lineStyle:{color:th.line}},axisLabel:{color:th.text,fontSize:11,formatter:function(v){return fT(v)}},splitLine:{show:false}},
 yAxis:{type:'value',name:yName,min:0,nameTextStyle:{color:th.text,fontSize:11},axisLine:{show:false},axisLabel:{color:th.text,fontSize:11,formatter:yName.indexOf('ms')>=0?fMsAxis:undefined},splitLine:{lineStyle:{color:th.split}}},
 dataZoom:[{type:'inside',xAxisIndex:0},{type:'slider',xAxisIndex:0,bottom:38,height:18,left:65,right:60,labelFormatter:function(v){return fT(v)}}]}}
 
