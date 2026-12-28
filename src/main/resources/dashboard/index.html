@@ -602,6 +602,7 @@ function fmtSpan(ms){var s=ms/1000;if(s<60)return(Math.round(s*10)/10)+'s';var m
 function labelGranularity(){var iv=S.updateIntervalMs||2000;document.querySelectorAll('#granularityToggle .filter-toggle-btn').forEach(b=>{var n=parseInt(b.dataset.gran);if(!n)return;b.textContent=fmtSpan(n*iv);b.title=n===1?'Raw data: one point per update ('+fmtSpan(iv)+')':'One point per '+fmtSpan(n*iv)+' of clock time: rates, means, error % and max are exact for that period; percentiles are '+(n*iv===S.overviewInterval?'exact for each closed minute (the newest, still open, is an average of the '+fmtSpan(iv)+' values)':'an average of the '+fmtSpan(iv)+' values, an approximation')})}
 function getGranularity(){if(S.granularity>0)return S.granularity;var pts=S.timestamps.length-getWindowStart();if(pts<150)return 1;if(pts<300)return 3;if(pts<600)return 5;if(pts<1500)return 15;return 30}
 function bucketSpan(g){return g*(S.updateIntervalMs||2000)}
+function lastSlot(){return S.timestamps[S.timestamps.length-1]}
 /* A coarser chart point, built the way JMeter's over-time graphs build theirs
    (TimeStampKeysSelector: time - time % granularity): the fixed clock period
    [kG, (k+1)G), G being g updates, holding the slots that START in it. The server
@@ -1007,10 +1008,11 @@ function newChart(el,zoom){
     linkByTime(chart);askAgainAfterZoom(chart);chartKeys(el);
     return chart;
 }
-/* The one way a chart is drawn: its option, with what the tester chose on it. */
-function drawChart(chart,option){
+/* The one way a chart is drawn: its option, with what the tester chose on it. `points`: the times drawn, where it can be
+   without a line that has them. */
+function drawChart(chart,option,points){
     var id=chart.getDom().id,zoom=option.dataZoom&&chosen.zoom[chart.zoomName];
-    zoom=zoom&&drawnZoom(zoom,option.series.length?option.series[0].data:[],option.xAxis);
+    zoom=zoom&&drawnZoom(zoom,points||(option.series.length?option.series[0].data:[[option.xAxis.min],[option.xAxis.max]]));
     if(zoom)option.dataZoom.forEach(z=>{z.startValue=zoom.start;z.endValue=zoom.end});
     chart.drawnZoom=zoom;
     option.tooltip.className='chart-tip';
@@ -1025,13 +1027,13 @@ function zoomOf(chart){
 }
 /* A zoom as these points can show it, `part` being what is chosen of it. A point stands at its period's start: from a
    Granularity longer than an update on, the zoom begins at the start of the period it begins in, or that period would be
-   gone. A line needs two points: where fewer are inside, the zoom takes in the next one. A Window that begins inside the
-   zoom cuts it; one that begins after it is drawn whole. The zoom chosen stays as it is through all of this. */
-function drawnZoom(zoom,points,axis){
-    var last=points.length-1,from=last<0?axis.min:points[0][0],to=last<0?axis.max:points[last][0];
-    if(!(zoom.end>from&&zoom.start<to))return null;
+   gone. A line needs two points: where fewer are inside, the zoom takes in the next one, or the one before it in the last
+   period, which goes on to the run's last update and not to its point. A Window that begins inside the zoom cuts it; one
+   that begins after it is drawn whole. The zoom chosen stays as it is through all of this. */
+function drawnZoom(zoom,points){
+    var last=points.length-1,from=points[0][0],to=points[last][0];
+    if(last<1||!(zoom.end>from&&zoom.start<lastSlot()))return null;
     var part={start:Math.max(from,zoom.start),end:Math.min(to,zoom.end)},shown={start:part.start,end:part.end,part:part},a=0,b=last;
-    if(last<1)return shown;
     while(a<last-1&&points[a+1][0]<=part.start)a++;
     while(points[b][0]>part.end)b--;
     if(b-a<2||points[a+1][0]-points[a][0]>bucketSpan(1))shown.start=points[a][0];
@@ -1131,7 +1133,9 @@ function chartKey(chart,key,shift){
         // Around the value the keyboard is at, or the middle; never to less than two points
         if(by)from=share[0]+(width-to)*(el.at>=time[0]&&el.at<=time[1]&&time[1]>time[0]?(el.at-time[0])/(time[1]-time[0]):.5);
         from=Math.max(0,Math.min(100-to,from));
-        if((from!==share[0]||to!==width)&&!(by<1&&line.getData().count()<4))chart.dispatchAction({type:'dataZoom',start:from,end:from+to});
+        // A zoom with too few points for a line can show the whole run: 0 and - end it there too
+        var over=to===100&&!step&&chosen.zoom[chart.zoomName];
+        if((from!==share[0]||to!==width||over)&&!(by<1&&line.getData().count()<4))chart.dispatchAction({type:'dataZoom',start:from,end:from+to});
         time=zoomOf(chart)||{start:zoom.getValueRange()[0],end:zoom.getValueRange()[1]};
         if(underKeys===el&&el.at>=time.start&&el.at<=time.end)pointAtValue(chart);else leaveChart(el);
         var label=model.getComponent('xAxis',0).get(['axisLabel','formatter']);
@@ -1274,8 +1278,8 @@ function refreshCharts(){
     rtOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null)h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+fmtMs(p.value[1])+'</span></div>'});return h};
     // SLA markline
     if(S.slaConfig.p95&&(metric==='p95'||metric==='p99')){rtOpts.series.length&&(rtOpts.series[0].markLine={silent:true,data:[{yAxis:S.slaConfig.p95,label:{formatter:'SLA',position:'insideEndTop'},lineStyle:{color:'#ef4444',type:'dashed',width:1}}]})}
-    if(shown('summaryRTChart'))drawChart(S.charts.summaryRTChart,rtOpts);
-    if(shown('responseTimeChart'))drawChart(S.charts.responseTimeChart,rtOpts);
+    if(shown('summaryRTChart'))drawChart(S.charts.summaryRTChart,rtOpts,points);
+    if(shown('responseTimeChart'))drawChart(S.charts.responseTimeChart,rtOpts,points);
     }
 
     // Throughput
@@ -1288,7 +1292,7 @@ function refreshCharts(){
     tpOpts.yAxis=[{type:'value',name:'req/s',min:0,nameTextStyle:{color:getTheme().textColor,fontSize:11},axisLine:{show:false},axisLabel:{color:getTheme().textColor,fontSize:11},splitLine:{lineStyle:{color:getTheme().splitLineColor}}},{type:'value',name:'threads',min:0,nameTextStyle:{color:getTheme().textColor,fontSize:11},axisLine:{show:false},axisLabel:{color:getTheme().textColor,fontSize:11},splitLine:{show:false}}];
     tpOpts.series=tpSeries;
     tpOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null){var v=p.seriesName==='Active Threads'?Math.round(p.value[1]):fmtRate(p.value[1]);h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+v+'</span></div>'}});return h};
-    drawChart(S.charts.throughputChart,tpOpts);
+    drawChart(S.charts.throughputChart,tpOpts,points);
     }
 
     // Error Rate
@@ -1298,7 +1302,7 @@ function refreshCharts(){
     var erOpts=commonOpts('Error Rate (%)');erOpts.series=erSeries;
     erOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null)h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+fmtPct(p.value[1])+'</span></div>'});return h};
     if(S.slaConfig.errorRate){erSeries.length&&(erSeries[0].markLine={silent:true,data:[{yAxis:S.slaConfig.errorRate,label:{formatter:'SLA',position:'insideEndTop'},lineStyle:{color:'#ef4444',type:'dashed',width:1}}]})}
-    drawChart(S.charts.errorRateChart,erOpts);
+    drawChart(S.charts.errorRateChart,erOpts,points);
     }
 
     // Bytes Throughput
@@ -1314,7 +1318,7 @@ function refreshCharts(){
     });
     var byOpts=commonOpts('KB/sec');byOpts.series=bySeries;
     byOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null)h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+fmtN(p.value[1])+' KB/sec</span></div>'});return h};
-    drawChart(S.charts.bytesChart,byOpts);
+    drawChart(S.charts.bytesChart,byOpts,points);
     }
 
     // Connect Time & Latency
@@ -1328,7 +1332,7 @@ function refreshCharts(){
     });
     var clOpts=commonOpts('Connect / Latency (ms)');clOpts.series=clSeries;
     clOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null)h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+fmtMs(p.value[1])+'</span></div>'});return h};
-    drawChart(S.charts.connectLatencyChart,clOpts);
+    drawChart(S.charts.connectLatencyChart,clOpts,points);
     }
 }
 
@@ -2059,6 +2063,7 @@ ${document.getElementById('chartHelp').outerHTML}
 <script>
 var D=${jsonForScript(snap)};
 function bucketSpan(g){return g*${S.updateIntervalMs||2000}}
+function lastSlot(){return D.timestamps[D.timestamps.length-1]}
 var PALETTES=${JSON.stringify(PALETTES)},PICKER_COLORS=${JSON.stringify(PICKER_COLORS)};
 var COLORS=PALETTES[D.palette]||PALETTES['default'];
 var TOTAL_COLOR='${TOTAL_COLOR}',THREADS_COLOR='${THREADS_COLOR}';
