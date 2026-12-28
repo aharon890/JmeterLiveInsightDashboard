@@ -129,6 +129,17 @@ for (const where of ['the page', 'a snapshot']) {
         assert.strictEqual(page.document.getElementById('chartSays').textContent, '10:00:04, GET /search, 12 ms');
     });
 
+    test('F-261: on ' + where + ' Enter is the browser\'s once the chart names no entry of its legend any more', async () => {
+        const page = await open('summary'), { el, chart, press } = on(page, 'summaryRTChart');
+        const leave = async () => { page.document.querySelector('.tab-btn').focus(); await page.settled(); el.focus(); };
+        for (const [what, how] of [['the keyboard left and came back', leave], ['Right', () => press('ArrowRight')], ['+', () => press('+')], ['Escape', () => press('Escape')]]) {
+            press('ArrowDown');
+            await how();
+            assert.doesNotMatch(el.dataset.keys || '', /Enter hides it/, what);
+            assert.deepStrictEqual([el.press('Enter'), el.press(' '), Array.from(hiddenOn(chart))], [true, true, []], 'after ' + what);
+        }
+    });
+
     test('F-261: on ' + where + ' the keys of a chart that was clicked, and those with Ctrl, stay the browser\'s', async () => {
         const page = await open('summary'), el = page.document.getElementById('summaryRTChart');
         el.dispatchEvent({ type: 'pointerdown' });

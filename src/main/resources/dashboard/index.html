@@ -1084,13 +1084,14 @@ function chartKeys(el){
     el.setAttribute('aria-describedby',keys.id);el.dataset.keys=keys.textContent;
     el.addEventListener('pointerdown',()=>{byMouse=byMouse||document.activeElement!==el});
     // An update builds the Samplers table anew and takes the focus from its small charts for a moment: that is no leaving
-    el.addEventListener('blur',()=>{setTimeout(()=>{if(document.activeElement!==el){byMouse=false;leaveChart(el);el.dataset.keys=keys.textContent}},0)});
+    el.addEventListener('blur',()=>{setTimeout(()=>{if(document.activeElement!==el){byMouse=false;el.entry=null;leaveChart(el);el.dataset.keys=keys.textContent}},0)});
     el.addEventListener('keydown',e=>{
         var chart=echarts.getInstanceByDom(el);
         if(byMouse||e.ctrlKey||e.altKey||e.metaKey||!chart||!chart.getModel())return;
         var said=chartKey(chart,e.key,e.shiftKey);if(said==null)return;
         e.preventDefault();underMouse=null;
-        if(e.key==='Escape')el.dataset.keys=keys.textContent;else if(/^(Arrow(Up|Down)|Enter| )$/.test(e.key))el.dataset.keys=said;else el.removeAttribute('data-keys');
+        if(/^(Arrow(Up|Down)|Enter| )$/.test(e.key))el.dataset.keys=said;
+        else{el.entry=null;if(e.key==='Escape')el.dataset.keys=keys.textContent;else el.removeAttribute('data-keys')} // Enter goes by what is named here
         document.getElementById('chartSays').textContent=said.slice(0,1000);
     });
 }
