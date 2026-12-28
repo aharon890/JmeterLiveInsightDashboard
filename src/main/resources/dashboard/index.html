@@ -960,13 +960,14 @@ function getWindowStart(){
    switched off in a legend, and how far a long legend is scrolled. Kept here and not in the chart: a redraw hands a chart
    its whole option anew and a theme makes the chart itself anew, so a zoom was over at the next tab, filter or at the run's
    end, and a line switched off was back at the next update (F-285, F-264). The charts made with one `zoom` name share one
-   zoom. The snapshot runs these four functions as they are. */
+   zoom. The snapshot runs these functions, and those of the hover below, as they are. */
 var chosen={zoom:{},off:{},legendAt:{}};
 function newChart(el,zoom){
     var chart=echarts.init(el),id=el.id;chart.zoomName=zoom;
     chart.on('datazoom',()=>{var z=zoomOf(chart);if(z)chosen.zoom[zoom]=z;else delete chosen.zoom[zoom]});
     ['legendselectchanged','legendselected','legendunselected'].forEach(t=>chart.on(t,e=>{Object.assign(chosen.off[id]||(chosen.off[id]={}),e.selected)}));
     chart.on('legendscroll',e=>{chosen.legendAt[id]=e.scrollDataIndex});
+    linkByTime(chart);askAgainAfterZoom(chart);
     return chart;
 }
 /* The one way a chart is drawn: its option, with what the tester chose on it. */
@@ -989,6 +990,46 @@ function drawnZoom(zoom,points){
     if(last<0||zoom.end<=points[0][0]||zoom.start>=points[last][0])return null;
     var a=points.findIndex(p=>p[0]>=zoom.start),b=last;while(points[b][0]>zoom.end)b--;
     return b>a?zoom:{start:points[Math.max(0,a-1)][0],end:points[Math.min(last,b+1)][0]};
+}
+/* What linked charts hand each other is a time, never a place. echarts.connect hands a hover on as "the 40th point of the
+   first line": in another chart that is a line with no value there when the first request did not run then, and its box
+   stayed shut. With users who log in once, "Log in" being the first, that was 58 of 61 points (F-749). So the chart acted
+   on marks what it hands on, and the one that receives it looks for the time on its own axis. A zoom and a name in the
+   legend mean the same in both and pass as they are; an item by its place, or a pixel, is dropped. */
+function linkByTime(chart){
+    var makeActionFromEvent=chart.makeActionFromEvent,dispatchAction=chart.dispatchAction;
+    chart.makeActionFromEvent=function(){var action=makeActionFromEvent.apply(chart,arguments);action.linkedFrom=chart;return action}; // asked for only to hand it on
+    chart.dispatchAction=function(action){
+        if(!action||!action.linkedFrom)return dispatchAction.apply(chart,arguments);
+        var here=actionFromLinkedChart(action,chart);
+        if(here)dispatchAction.call(chart,here);
+    };
+}
+/* A linked chart's action as it reads on `chart`; null when it means nothing there. A pointer comes at half the height of
+   the plot, so that the box opens beside its line: the other's place on the y axis is another unit. */
+function actionFromLinkedChart(action,chart){
+    if(action.type==='updateAxisPointer'){
+        var axis=(action.axesInfo||[]).find(a=>a.axisDim==='x'),grid=chart.getModel().getComponent('grid',0);
+        if(!axis||!grid)return{type:'updateAxisPointer',axesInfo:[]}; // the mouse left the plot
+        var plot=grid.coordinateSystem.getRect();
+        return{type:'updateAxisPointer',x:chart.convertToPixel({xAxisIndex:0},axis.value),y:plot.y+plot.height/2,axesInfo:[{axisDim:'x',axisIndex:0,value:axis.value}]};
+    }
+    if(action.type==='showTip'||action.seriesIndex!=null||action.dataIndex!=null)return null;
+    var here={};for(var k in action)if(k!=='linkedFrom')here[k]=action[k];
+    return here;
+}
+/* After a zoom the hover box says what is under the mouse now. ECharts opens its last box again once a chart is redrawn, by
+   the places its points had before (apache/echarts #20991): the zoom had cut points off at the left, so with the mouse at
+   rest the box named a later time and that time's values (F-723). So a zoom closes the box on every chart it reaches, and
+   when all have followed the chart under the mouse is asked again, by the mouse's place; the linked ones follow it. */
+var underMouse=null,askTimer=null; // {chart,x,y}; null when the mouse is on no chart
+function askAgainAfterZoom(chart){
+    chart.getZr().on('mousemove',e=>{underMouse={chart:chart,x:e.offsetX,y:e.offsetY}});
+    chart.getZr().on('globalout',()=>{underMouse=null});
+    chart.on('datazoom',()=>{
+        chart.dispatchAction({type:'hideTip',escapeConnect:true});clearTimeout(askTimer);
+        askTimer=setTimeout(()=>{if(underMouse&&!underMouse.chart.isDisposed())underMouse.chart.dispatchAction({type:'showTip',x:underMouse.x,y:underMouse.y})},0);
+    });
 }
 var TAB_CHARTS={summary:['summaryRTChart'],timeline:['responseTimeChart','throughputChart','errorRateChart','bytesChart','connectLatencyChart'],errors:['errorPieChart','errorBarChart']};
 function initCharts(){
@@ -1802,7 +1843,7 @@ var COLORS=PALETTES[D.palette]||PALETTES['default'];
 var TOTAL_COLOR='${TOTAL_COLOR}',THREADS_COLOR='${THREADS_COLOR}';
 var LIGHT_SHADES=${JSON.stringify(LIGHT_SHADES)},DARK_SHADES=${JSON.stringify(DARK_SHADES)};
 var sortCol='name',sortAsc=true;
-var chosen={zoom:{},off:{},legendAt:{}};
+var chosen={zoom:{},off:{},legendAt:{}},underMouse=null,askTimer=null;
 
 /* ===== Utilities ===== */
 function gc(n,i){return D.customColors[n]||themeColor(COLORS[Math.max(0,i)%COLORS.length],darkMode())}
@@ -1824,6 +1865,9 @@ ${newChart}
 ${drawChart}
 ${zoomOf}
 ${drawnZoom}
+${linkByTime}
+${actionFromLinkedChart}
+${askAgainAfterZoom}
 ${fmtRate}
 ${fmtRateCSV}
 ${tipRate}

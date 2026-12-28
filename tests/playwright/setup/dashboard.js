@@ -7,6 +7,8 @@
  * on a quiet machine and too short on a busy one, where a regression timed out in this step.
  * Waiting for the data itself is both.
  */
+const fs = require('fs');
+const path = require('path');
 
 /** Resolves once the page is connected and the catch-up's slots are in it. */
 async function dashboardReady(page) {
@@ -99,4 +101,15 @@ function clipboardOfItsOwn() {
   } });
 }
 
-module.exports = { openDashboard, dashboardReady, sendToPage, countShortTimers, settled, allowClipboard, clipboardOfItsOwn };
+/** Exports the page's snapshot and opens the file in a tab of its own. `name`: the file's, one a spec; a worker keeps its own. */
+async function openSnapshot(page, testInfo, name) {
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Export Snapshot")')]);
+  const file = path.join(__dirname, '..', 'tmp', `${name}-w${testInfo.workerIndex}.html`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  await download.saveAs(file);
+  const view = await page.context().newPage();
+  await view.goto('file://' + file);
+  return view;
+}
+
+module.exports = { openDashboard, dashboardReady, sendToPage, countShortTimers, settled, allowClipboard, clipboardOfItsOwn, openSnapshot };

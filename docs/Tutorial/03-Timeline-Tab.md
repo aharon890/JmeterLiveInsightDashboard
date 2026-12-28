@@ -52,7 +52,7 @@ All charts support these interactions via ECharts:
 
 | Interaction | How | Effect |
 |-------------|-----|--------|
-| **Hover tooltip** | Mouse over data point | Shows exact values with sampler name and color dots |
+| **Hover tooltip** | Mouse over data point | Shows exact values with sampler name and color dots; the other Timeline charts show theirs of the same moment |
 | **Zoom and pan** | Mouse wheel to zoom, drag inside the chart to pan | Changes the visible time range |
 | **Time range slider** | Drag handles at bottom | Adjusts visible time range |
 | **Legend toggle** | Click legend item | Shows/hides that series, through updates and filters too |

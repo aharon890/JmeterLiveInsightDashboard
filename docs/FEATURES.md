@@ -90,7 +90,7 @@ Per-sampler latency (solid lines) and connect time (dashed lines with reduced th
 
 ### Common Chart Features
 All Timeline charts share:
-- **Hover tooltips** -- exact values at any data point with sampler name truncation and color dots
+- **Hover tooltips** -- exact values at any data point with sampler name truncation and color dots; the other Timeline charts show theirs of the same moment, and after a zoom the box names the moment under the mouse
 - **Zoom and pan** -- mouse wheel to zoom, drag inside the chart to pan, via dataZoom
 - **Time range slider** -- draggable slider at the bottom of each chart
 - **Legend toggle** -- click legend items to show/hide individual series; a hidden one stays hidden through updates and filters, until you click it again or another run starts
