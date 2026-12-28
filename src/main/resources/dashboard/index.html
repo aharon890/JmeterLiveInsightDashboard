@@ -1601,7 +1601,7 @@ function refreshErrorCharts(){
         var sorted=Object.entries(bySampler).sort((a,b)=>b[1]-a[1]).slice(0,15);
         sorted.forEach(e=>{names.push(e[0]);vals.push(e[1])});
         var barColors=names.map(n=>{var idx=S.knownSamplers.indexOf(n);return getColor(n,idx)});
-        drawChart(S.charts.errorBarChart,{animation:false,tooltip:{trigger:'axis'},grid:{left:20,right:20,top:10,bottom:80},xAxis:{type:'category',data:names,axisLabel:{color:getTheme().textColor,fontSize:9,rotate:35,formatter:n=>n.length>25?n.substring(0,22)+'...':n}},yAxis:{type:'value',axisLabel:{color:getTheme().textColor,fontSize:10}},series:[{type:'bar',data:vals.map((v,i)=>({value:v,itemStyle:{color:barColors[i]}}))}]});
+        drawChart(S.charts.errorBarChart,{animation:false,tooltip:{trigger:'axis'},grid:{left:10,right:20,top:10,bottom:10,containLabel:true},xAxis:{type:'category',data:names,axisLabel:{color:getTheme().textColor,fontSize:9,rotate:35,formatter:n=>n.length>25?n.substring(0,22)+'...':n}},yAxis:{type:'value',minInterval:1,axisLabel:{color:getTheme().textColor,fontSize:10}},series:[{type:'bar',data:vals.map((v,i)=>({value:v,itemStyle:{color:barColors[i]}}))}]});
     }
 }
 
@@ -1962,7 +1962,7 @@ var es=D.errorSummary;if(!es||!es.bySampler)return;
 var bNames=[],bVals=[];var sorted=Object.entries(es.bySampler).sort(function(a,b){return b[1]-a[1]}).slice(0,15);
 sorted.forEach(function(e){bNames.push(e[0]);bVals.push(e[1])});
 var barCols=bNames.map(function(n){var idx=D.knownSamplers.indexOf(n);return gc(n,idx)});
-drawChart(chart,{animation:false,tooltip:{trigger:'axis'},grid:{left:20,right:20,top:10,bottom:80},xAxis:{type:'category',data:bNames,axisLabel:{color:th.text,fontSize:9,rotate:35,formatter:function(n){return n.length>25?n.substring(0,22)+'...':n}}},yAxis:{type:'value',axisLabel:{color:th.text,fontSize:10}},series:[{type:'bar',data:bVals.map(function(v,i){return{value:v,itemStyle:{color:barCols[i]}}})}]})}
+drawChart(chart,{animation:false,tooltip:{trigger:'axis'},grid:{left:10,right:20,top:10,bottom:10,containLabel:true},xAxis:{type:'category',data:bNames,axisLabel:{color:th.text,fontSize:9,rotate:35,formatter:function(n){return n.length>25?n.substring(0,22)+'...':n}}},yAxis:{type:'value',minInterval:1,axisLabel:{color:th.text,fontSize:10}},series:[{type:'bar',data:bVals.map(function(v,i){return{value:v,itemStyle:{color:barCols[i]}}})}]})}
 }
 
 /* ===== Toggle Controls ===== */
