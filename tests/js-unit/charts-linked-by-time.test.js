@@ -32,6 +32,8 @@ function askedOf(page, ids) {
         const axis = e.dataByCoordSys && e.dataByCoordSys[0].dataByAxis[0];
         asked.push({ id, what, x: e.x, y: e.y, at: axis ? axis.value : null, lines: axis ? axis.seriesDataIndices.length : 0 });
     })));
+    /* The box is asked for as a movement of the mouse asks it; what ECharts makes of that needs a browser (chart-hover.spec.js). */
+    ids.forEach((id) => { page.chart(id).getZr().handler.dispatch = (what, e) => asked.push({ id, what, x: e.zrX, y: e.zrY }); });
     asked.of = (id, what) => asked.filter((a) => a.id === id && a.what === what);
     return asked;
 }
@@ -98,8 +100,23 @@ for (const where of ['the page', 'a snapshot']) {
         assert.ok(asked.of('responseTimeChart', 'hidetip').length >= 2, 'a box was left to open again');
         assert.ok(!linked || asked.of('throughputChart', 'hidetip').length >= 2, 'the linked chart\'s box was left to open again');
         await page.settled();
-        assert.deepStrictEqual(asked.of('responseTimeChart', 'showtip').map((a) => [a.x, a.y]), [[400, 150]]);
-        assert.strictEqual(asked[asked.length - 1].what, 'showtip', 'asked before the other chart had followed');
+        assert.deepStrictEqual(asked.of('responseTimeChart', 'mousemove').map((a) => [a.x, a.y]), [[400, 150]]);
+        assert.strictEqual(asked[asked.length - 1].what, 'mousemove', 'asked before the other chart had followed');
+    });
+
+    test('F-723: on ' + where + ' a drag is left alone while the button is held, and the box is asked for when it is let go', async () => {
+        const live = await timeline(), page = where === 'the page' ? live : await openSnapshot(live);
+        await openTab(page, 'timeline');
+        const chart = page.chart('responseTimeChart'), asked = askedOf(page, ['responseTimeChart', 'throughputChart']);
+        const press = { offsetX: 400, offsetY: 150, event: { zrX: 400, zrY: 150 } };
+        chart.getZr().trigger('mousemove', { offsetX: 400, offsetY: 150 });
+        chart.getZr().trigger('mousedown', press);
+        chart.dispatchAction({ type: 'dataZoom', start: 20, end: 60 });
+        await page.settled();
+        assert.strictEqual(asked.of('responseTimeChart', 'mousemove').length, 0, 'a movement made up in the middle of a drag');
+        chart.getZr().trigger('mouseup', press);
+        await page.settled();
+        assert.deepStrictEqual(asked.of('responseTimeChart', 'mousemove').map((a) => [a.x, a.y]), [[400, 150]]);
     });
 }
 
@@ -111,7 +128,7 @@ test('F-723: with the mouse on no chart a zoom opens no box, and a live update o
     page.returnToLive();
     page.receive(slot(page.S.timestamps[page.S.timestamps.length - 1] + 2000, { names: NAMES }));
     await page.settled();
-    assert.strictEqual(asked.filter((a) => a.what === 'showtip').length, 0);
+    assert.strictEqual(asked.filter((a) => a.what === 'showtip' || a.what === 'mousemove').length, 0);
 });
 
 // made with love for performance testing

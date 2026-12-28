@@ -156,6 +156,7 @@ function makeDocument(options) {
         get offsetWidth() { return this.clientWidth; }
         get offsetHeight() { return this.clientHeight; }
         get scrollHeight() { return this.clientHeight; }
+        scrollIntoView() { document.shown = this; }   // nothing has a place here: the last one asked for is remembered
         focus() {
             if (focused === this || !this.isConnected) return;
             this.ownerBlur();

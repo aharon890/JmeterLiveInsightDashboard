@@ -190,7 +190,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .stats-table thead th.sorted-asc .cell-btn::after{content:" \25B2";content:" \25B2" / "";font-size:.7em;color:var(--color-primary)}
 .stats-table thead th.sorted-desc .cell-btn::after{content:" \25BC";content:" \25BC" / "";font-size:.7em;color:var(--color-primary)}
 /* a header's or a row's name as a button for the keyboard and a screen reader, which looks like the text it is */
-.cell-btn{border:0;background:none;padding:0;font:inherit;letter-spacing:inherit;color:inherit;text-align:inherit;white-space:inherit;cursor:pointer}
+.cell-btn{border:0;background:none;padding:0;font:inherit;letter-spacing:inherit;color:inherit;text-align:inherit;white-space:inherit;cursor:pointer;scroll-margin:0 6px}
 .sampler-name-cell .cell-btn{display:flex;flex:1;min-width:0}
 .cell-btn:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
 .stats-table tbody td{padding:8px 8px;border-bottom:1px solid var(--color-border);white-space:nowrap}
@@ -1105,15 +1105,19 @@ function actionFromLinkedChart(action,chart){
 /* After a zoom the hover box says what is under the mouse now. ECharts opens its last box again once a chart is redrawn, by
    the places its points had before (apache/echarts #20991): the zoom had cut points off at the left, so with the mouse at
    rest the box named a later time and that time's values (F-723). So a zoom closes the box on every chart it reaches, and
-   when all have followed the chart under the mouse is asked again, by the mouse's place; the linked ones follow it. */
+   when all have followed the chart under the mouse is asked again, as a movement of the mouse there asks it; the linked ones
+   follow it. (For the action showTip ECharts closes theirs.) While a button is held a drag zooms by its own movements: then
+   the box is asked for when the button is let go. */
 var underMouse=null,askTimer=null; // {chart,x,y}; null when the mouse is on no chart, or keys were used since it moved
 function askAgainAfterZoom(chart){
     chart.getZr().on('mousemove',e=>{underMouse={chart:chart,x:e.offsetX,y:e.offsetY};underKeys=null});
     chart.getZr().on('globalout',()=>{underMouse=null});
-    chart.on('datazoom',()=>{
-        chart.dispatchAction({type:'hideTip',escapeConnect:true});clearTimeout(askTimer);
-        askTimer=setTimeout(()=>{if(underMouse&&!underMouse.chart.isDisposed())underMouse.chart.dispatchAction({type:'showTip',x:underMouse.x,y:underMouse.y})},0);
-    });
+    var ask=()=>{clearTimeout(askTimer);askTimer=setTimeout(()=>{
+        if(underMouse&&!underMouse.chart.mouseHeld&&!underMouse.chart.isDisposed())underMouse.chart.getZr().handler.dispatch('mousemove',{zrX:underMouse.x,zrY:underMouse.y});
+    },0)};
+    chart.getZr().on('mousedown',()=>{chart.mouseHeld=true});
+    chart.getZr().on('mouseup',()=>{chart.mouseHeld=false;ask()});
+    chart.on('datazoom',()=>{chart.dispatchAction({type:'hideTip',escapeConnect:true});ask()});
 }
 /* The keyboard on a chart. ECharts draws its values, its zoom and its legend into a picture that only a mouse can use
    (F-261). So the chart's element takes the focus, has the card's heading as its name, and the keys do what the mouse does,
@@ -1457,6 +1461,11 @@ function oneTabStop(list,controls,perRow){
         var all=[...list.querySelectorAll(controls)];
         e.preventDefault();all[Math.max(0,Math.min(all.length-1,all.indexOf(e.target)+step))].focus();
     });
+}
+/* A column's header that the Tab key comes to is brought into view whole: browsers leave one alone of which an edge shows
+   (at 390 px, 5 of the 37 pixels of "Sent KB/sec"). The snapshot runs it as it is. */
+function showHeaderWhole(table){
+    table.querySelector('thead').addEventListener('focusin',e=>e.target.scrollIntoView({block:'nearest',inline:'nearest'}));
 }
 /* The link under the list, only while the samplers need more than the closed list shows. Its height is measured and not
    its rows counted: where the browser has a larger minimum font size, two or three rows are already too high for it. An open list is held against the height it had while closed, and not folded for a
@@ -1892,6 +1901,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     initDragDrop();
     oneTabStop(document.getElementById('samplerFilterList'),PILL_CONTROLS);oneTabStop(document.getElementById('samplerTableBody'),ROW_NAME);
+    showHeaderWhole(document.getElementById('samplerTable'));
     connectSSE();
     setInterval(checkLine,1000);
     loadEchartsSource();
@@ -2109,6 +2119,7 @@ ${fitSamplerList}
 ${toggleSamplerList}
 ${placeColorPicker}
 ${oneTabStop}
+${showHeaderWhole}
 ${pressPill}
 ${markSorted}
 ${openColorPicker}
@@ -2320,6 +2331,7 @@ try{navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{t
 /* ===== Init ===== */
 window.addEventListener('resize',fitSamplerList);window.addEventListener('scroll',placeColorPicker,true);
 oneTabStop(document.getElementById('samplerFilters'),${JSON.stringify(PILL_CONTROLS)});
+showHeaderWhole(document.getElementById('samplerTable'));
 renderCards();renderTable();renderErrors();fitSamplerList();initTab('summary');
 <\/script></body></html>`;
 

@@ -73,6 +73,24 @@ test.describe('Chart hover', () => {
     });
   }
 
+  test('a drag of a zoomed chart goes through without an error, and the box is back when the button is let go (F-723)', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await pointAt(page, 'responseTimeChart', 31);
+    for (let turn = 0; turn < 3; turn++) { await page.mouse.wheel(0, -120); await settled(page); }
+    const chart = await page.locator('#responseTimeChart').boundingBox();
+    const start = () => page.evaluate(() => echarts.getInstanceByDom(document.getElementById('responseTimeChart')).getModel().getComponent('dataZoom', 0).getPercentRange()[0]);
+    const before = await start(), y = chart.y + chart.height / 2;
+    await page.mouse.move(chart.x + chart.width * 0.5, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i++) { await page.mouse.move(chart.x + chart.width * 0.5 + i * 8, y); await page.waitForTimeout(40); }
+    await page.mouse.up();
+    await settled(page);
+    expect(await start(), 'the drag moved the part shown').toBeLessThan(before);
+    await expect.poll(async () => (await boxes(page)).filter(Boolean).length, { message: 'charts with a box after the drag' }).toBe(5);
+    expect(errors).toEqual([]);
+  });
+
   test('a zoom with the mouse on no chart opens no box (F-723)', async ({ page }) => {
     await pointAt(page, 'responseTimeChart', 31);
     await expect.poll(async () => (await boxes(page))[0]).not.toBe('');

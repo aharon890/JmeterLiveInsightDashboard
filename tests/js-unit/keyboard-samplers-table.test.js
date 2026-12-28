@@ -29,6 +29,7 @@ for (const where of ['the page', 'a snapshot']) {
             const ways = [];
             for (const turn of [1, 2]) {
                 button.focus();
+                assert.ok(page.document.shown === button, 'the header was not brought into view whole');
                 button.press('Enter');
                 const now = sorted(page);
                 assert.deepStrictEqual([now.length, now[0][0], now[0][2]], [1, COLUMNS[i], now[0][1] === 'ascending' ? 'sorted-asc' : 'sorted-desc'], 'turn ' + turn);
