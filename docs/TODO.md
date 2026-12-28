@@ -34,14 +34,6 @@ live page, which leaves it out. The snapshot's Response Time chart follows the s
 Candidate: give the snapshot's Throughput builder the same `samplerVisibility` check its
 Response Time builder has.
 
-### Dragging inside a Timeline chart moves the card instead of panning
-
-Found 2026-10-19 in 1.6.2, reproduced in Chromium and Firefox, not fixed. The whole
-Timeline card is `draggable` so cards can be reordered, and the browser starts that drag
-as soon as the mouse moves inside the chart, so a zoomed chart never pans. The same drag
-pans the Summary chart, whose card is not draggable. The Timeline tutorial describes
-drag-to-pan. Candidate: let only the drag grip (left of the title) start the reorder.
-
 ### Distributed runs: the timeline is distorted under JMeter's default sample sender
 - Totals, percentiles, errors and thread counts are correct across engines
   (Docker D9–D11). The *per-interval* charts are not, by default: remote engines

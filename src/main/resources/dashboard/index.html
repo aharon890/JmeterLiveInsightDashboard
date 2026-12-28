@@ -347,24 +347,24 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
 <!-- Timeline Tab -->
 <div class="tab-pane" id="tab-timeline">
 <div class="content" id="timelineContent">
-    <div class="chart-section" draggable="true" data-chart-id="responseTimeChart">
-        <div class="chart-section-header"><span class="drag-grip" title="Drag to reorder">&#10495;</span><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('responseTimeChart',this)">Fullscreen</button></div></div>
+    <div class="chart-section" data-chart-id="responseTimeChart">
+        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('responseTimeChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="responseTimeChart"></div>
     </div>
-    <div class="chart-section" draggable="true" data-chart-id="throughputChart">
-        <div class="chart-section-header"><span class="drag-grip" title="Drag to reorder">&#10495;</span><h2>Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('throughputChart',this)">Fullscreen</button></div></div>
+    <div class="chart-section" data-chart-id="throughputChart">
+        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('throughputChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="throughputChart"></div>
     </div>
-    <div class="chart-section" draggable="true" data-chart-id="errorRateChart">
-        <div class="chart-section-header"><span class="drag-grip" title="Drag to reorder">&#10495;</span><h2>Error Rate Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('errorRateChart',this)">Fullscreen</button></div></div>
+    <div class="chart-section" data-chart-id="errorRateChart">
+        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Error Rate Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('errorRateChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="errorRateChart"></div>
     </div>
-    <div class="chart-section" draggable="true" data-chart-id="bytesChart">
-        <div class="chart-section-header"><span class="drag-grip" title="Drag to reorder">&#10495;</span><h2>Bytes Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('bytesChart',this)">Fullscreen</button></div></div>
+    <div class="chart-section" data-chart-id="bytesChart">
+        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Bytes Throughput Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('bytesChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="bytesChart"></div>
     </div>
-    <div class="chart-section" draggable="true" data-chart-id="connectLatencyChart">
-        <div class="chart-section-header"><span class="drag-grip" title="Drag to reorder">&#10495;</span><h2>Connect Time &amp; Latency Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('connectLatencyChart',this)">Fullscreen</button></div></div>
+    <div class="chart-section" data-chart-id="connectLatencyChart">
+        <div class="chart-section-header"><span class="drag-grip" draggable="true" title="Drag to reorder">&#10495;</span><h2>Connect Time &amp; Latency Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="toggleFullscreen('connectLatencyChart',this)">Fullscreen</button></div></div>
         <div class="chart-container" id="connectLatencyChart"></div>
     </div>
 </div>
@@ -1558,24 +1558,27 @@ function refreshErrorCharts(){
 }
 
 /* ===== Chart Drag-and-Drop Reorder ===== */
+// Only the grip starts the drag of a card: with the whole card draggable the browser took every drag inside a chart for
+// one too, and a zoomed chart never panned (F-341).
 var dragSrc=null;
 function initDragDrop(){
     var container=document.getElementById('timelineContent');if(!container)return;
-    container.querySelectorAll('.chart-section[draggable]').forEach(sec=>{
-        sec.addEventListener('dragstart',e=>{dragSrc=sec;sec.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',sec.dataset.chartId)});
-        sec.addEventListener('dragend',()=>{dragSrc=null;sec.classList.remove('dragging');container.querySelectorAll('.chart-section').forEach(s=>s.classList.remove('drag-over'))});
+    container.querySelectorAll('.chart-section[data-chart-id]').forEach(sec=>{
+        var grip=sec.querySelector('.drag-grip');
+        grip.addEventListener('dragstart',e=>{dragSrc=sec;sec.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',sec.dataset.chartId);e.dataTransfer.setDragImage(sec,20,20)});
+        grip.addEventListener('dragend',()=>{dragSrc=null;sec.classList.remove('dragging');container.querySelectorAll('.chart-section').forEach(s=>s.classList.remove('drag-over'))});
         sec.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='move';if(sec!==dragSrc)sec.classList.add('drag-over')});
         sec.addEventListener('dragleave',()=>{sec.classList.remove('drag-over')});
         sec.addEventListener('drop',e=>{e.preventDefault();sec.classList.remove('drag-over');if(!dragSrc||dragSrc===sec)return;
-            var children=[...container.querySelectorAll('.chart-section[draggable]')];
+            var children=[...container.querySelectorAll('.chart-section[data-chart-id]')];
             var fromIdx=children.indexOf(dragSrc),toIdx=children.indexOf(sec);
             if(fromIdx<toIdx)sec.after(dragSrc);else sec.before(dragSrc);
             // Resize charts after DOM move
-            setTimeout(()=>{container.querySelectorAll('.chart-section[draggable]').forEach(s=>{var id=s.dataset.chartId;if(S.charts[id])S.charts[id].resize()});saveChartOrder()},50)});
+            setTimeout(()=>{container.querySelectorAll('.chart-section[data-chart-id]').forEach(s=>{var id=s.dataset.chartId;if(S.charts[id])S.charts[id].resize()});saveChartOrder()},50)});
     });
     restoreChartOrder();
 }
-function saveChartOrder(){var container=document.getElementById('timelineContent');if(!container)return;var order=[...container.querySelectorAll('.chart-section[draggable]')].map(s=>s.dataset.chartId);localStorage.setItem('ld_chartOrder',JSON.stringify(order))}
+function saveChartOrder(){var container=document.getElementById('timelineContent');if(!container)return;var order=[...container.querySelectorAll('.chart-section[data-chart-id]')].map(s=>s.dataset.chartId);localStorage.setItem('ld_chartOrder',JSON.stringify(order))}
 function restoreChartOrder(){try{var order=JSON.parse(localStorage.getItem('ld_chartOrder'));if(!order)return;var container=document.getElementById('timelineContent');if(!container)return;order.forEach(id=>{var el=container.querySelector('[data-chart-id="'+id+'"]');if(el)container.appendChild(el)})}catch(e){}}
 
 /* ===== Column Visibility ===== */

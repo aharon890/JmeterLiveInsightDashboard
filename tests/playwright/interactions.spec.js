@@ -61,17 +61,43 @@ test.describe('User Interactions', () => {
   });
 
   // --- Chart Drag-and-Drop ---
-  test('timeline charts have draggable attribute', async ({ page }) => {
+  test('a Timeline card is dragged by its grip alone', async ({ page }) => {
     await page.click('.tab-btn[data-tab="timeline"]');
-    const draggables = page.locator('#timelineContent .chart-section[draggable="true"]');
-    await expect(draggables).toHaveCount(5);
+    await expect(page.locator('#timelineContent .chart-section .drag-grip[draggable="true"]')).toHaveCount(5);
+    await expect(page.locator('#timelineContent [draggable="true"]')).toHaveCount(5);
+  });
+
+  // docs/Tutorial/03-Timeline-Tab.md "Zoom and pan": "drag inside the chart to pan". The whole card was draggable, so
+  // the browser took the drag for the card's after a few pixels (F-341): 446 ms of the 1,870 ms the Summary's chart moved.
+  test('a drag inside a zoomed Timeline chart pans it as far as the Summary\'s, and moves no card (F-341)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.evaluate(() => { window.__drags = 0; document.addEventListener('dragstart', () => { window.__drags++; }, true); });
+    /** Zoom the chart, drag 200 px to the left inside it, and say by how much of the drawn part it moved. */
+    const pan = async (id) => {
+      await page.evaluate((c) => S.charts[c].dispatchAction({ type: 'dataZoom', start: 30, end: 60 }), id);
+      const from = () => page.evaluate((c) => S.charts[c].getModel().getComponent('dataZoom', 0).getPercentRange()[0], id);
+      const before = await from(), box = await page.locator('#' + id).boundingBox();
+      const x = box.x + box.width * 0.7, y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x - 200, y, { steps: 20 });
+      await page.mouse.up();
+      return (await from()) - before;
+    };
+    const summary = await pan('summaryRTChart');
+    expect(summary, "the Summary's chart moved").toBeGreaterThan(3);
+    await page.click('.tab-btn[data-tab="timeline"]');
+    await settled(page);
+    const timeline = await pan('responseTimeChart');
+    expect(Math.abs(timeline - summary), `the Timeline's moved ${timeline.toFixed(2)} %, the Summary's ${summary.toFixed(2)} %`).toBeLessThan(0.5);
+    expect(await page.evaluate(() => window.__drags), 'drags of a card').toBe(0);
   });
 
   // docs/Tutorial/03-Timeline-Tab.md "Drag-and-Drop Reorder": drop to reorder, the chart settles into its
   // new slot, the order is kept across reloads. A card dragged down lands after the one it is dropped on,
   // a card dragged up before it; each chart keeps its lines and is redrawn at its card's width.
   test('dragging a card reorders the Timeline, and the order is kept after a reload', async ({ page }) => {
-    const order = () => page.evaluate(() => [...document.querySelectorAll('#timelineContent .chart-section[draggable]')].map((s) => s.dataset.chartId));
+    const order = () => page.evaluate(() => [...document.querySelectorAll('#timelineContent .chart-section[data-chart-id]')].map((s) => s.dataset.chartId));
     const card = (id) => `#timelineContent .chart-section[data-chart-id="${id}"]`;
     await page.setViewportSize({ width: 1280, height: 2400 }); // every card on screen: a drag does not scroll
     await page.click('.tab-btn[data-tab="timeline"]');

@@ -99,7 +99,7 @@ All Timeline charts share:
 - **Fullscreen** -- expand any chart to full viewport; header with Exit button stays visible on top
 - **PNG export** -- save-as-image button in the chart toolbox (2x pixel ratio for retina)
 - **Cross-chart zoom sync** -- all five Timeline charts are connected via `echarts.connect()`; zooming or panning one chart synchronizes all others, and the Summary tab's Response Time chart shows the same part of the run
-- **Drag-and-drop reorder** -- drag charts by the grip handle to rearrange; order persisted in localStorage
+- **Drag-and-drop reorder** -- drag charts by the grip handle to rearrange (a drag inside a chart pans it); order persisted in localStorage
 - **Adaptive time formatting** -- X-axis labels use wall-clock (HH:MM:SS) or elapsed (+HH:MM:SS) depending on the time display toggle
 - **Smart Y-axis formatting** -- response time axes auto-adapt between ms, s, and min depending on magnitude
 - **connectNulls** -- all chart series connect across null/missing data points, handling sparse data from Open Model Thread Groups
