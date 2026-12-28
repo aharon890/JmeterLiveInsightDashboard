@@ -703,6 +703,25 @@ public class DashboardServer {
         ReaderStream reader = new ReaderStream(exchange.getResponseBody());
         OutputStream os = gzip ? gzipStream(reader) : reader;
         SseClient client = new SseClient(os, exchange);
+        // This thread is the client's writer: it writes the catch-up and what queued behind it, then every
+        // frame as it arrives, and comes back when the reader is gone.
+        try {
+            if (joinAndCatchUp(client, reader)) client.writeQueuedFrames();
+        } finally {
+            client.finish();
+            if (sseClients.remove(client) && sseClients.isEmpty()) onClientDisconnected();
+            log.debug("SSE client gone. Total clients: {}", sseClients.size());
+        }
+    }
+
+    /**
+     * Adds the client to the open tabs and writes its catch-up; false when that did not reach the reader.
+     *
+     * <p>A method of its own, so that nothing of the catch-up is left when it returns: held by the method that serves
+     * the connection, it kept its 2-second slots in JMeter's memory for as long as the tab was open, long after
+     * the live window had dropped them (F-381).
+     */
+    private boolean joinAndCatchUp(SseClient client, ReaderStream reader) {
         CatchupSnapshot snapshot;
         synchronized (broadcastLock) {
             snapshot = aggregator.snapshotCatchup(testName);
@@ -715,7 +734,6 @@ public class DashboardServer {
 
         // Stream the catch-up so the client gets current state; broadcasts
         // meanwhile queue on the client and follow it in order.
-        boolean sent = false;
         try {
             // Two pieces of state the aggregator has no business knowing but the page
             // cannot work without: the real idle timeout (the page otherwise states a
@@ -728,7 +746,7 @@ public class DashboardServer {
             extra.put("serverInstanceId", serverInstanceId);
             reader.takeTurn();
             try {
-                sent = client.writeCatchup(out -> {
+                return client.writeCatchup(out -> {
                     try (JsonGenerator gen = newGenerator(out)) {
                         snapshot.writeJson(gen, extra);
                     }
@@ -741,15 +759,7 @@ public class DashboardServer {
         } catch (Exception e) {
             log.warn("Failed to send catchup data: {}", e.getMessage());
         }
-        // From here this thread is the client's writer: it writes what queued behind the
-        // catch-up, then every frame as it arrives, and comes back when the reader is gone.
-        try {
-            if (sent) client.writeQueuedFrames();
-        } finally {
-            client.finish();
-            if (sseClients.remove(client) && sseClients.isEmpty()) onClientDisconnected();
-            log.debug("SSE client gone. Total clients: {}", sseClients.size());
-        }
+        return false;
     }
 
     private void handleStatus(HttpExchange exchange) throws IOException {

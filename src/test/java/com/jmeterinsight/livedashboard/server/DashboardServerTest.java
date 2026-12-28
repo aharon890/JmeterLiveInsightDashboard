@@ -1,6 +1,7 @@
 package com.jmeterinsight.livedashboard.server;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jmeterinsight.livedashboard.engine.CatchupSnapshot;
 import com.jmeterinsight.livedashboard.engine.LiveAggregator;
 import com.jmeterinsight.livedashboard.plugin.ListenerLog;
 import org.apache.jmeter.samplers.SampleResult;
@@ -1545,6 +1546,34 @@ class DashboardServerTest {
         assertEquals(200, plain.getResponseCode());
         assertNull(plain.getHeaderField("Content-Encoding"));
         plain.disconnect();
+    }
+
+    /**
+     * A tab is open for hours, its catch-up is written in a moment. The connection used to hold the catch-up, and with
+     * it the 2-second slots that the live window had dropped since (F-381).
+     */
+    @Test
+    void testAnOpenTabKeepsNothingOfItsCatchup() throws Exception {
+        int port = findFreePort();
+        BlockingQueue<java.lang.ref.WeakReference<CatchupSnapshot>> taken = new LinkedBlockingQueue<>();
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE) {
+            @Override public CatchupSnapshot snapshotCatchup(String testName) {
+                CatchupSnapshot snapshot = super.snapshotCatchup(testName);
+                taken.add(new java.lang.ref.WeakReference<>(snapshot));
+                return snapshot;
+            }
+        };
+        server = startServer(agg, port);
+        HttpURLConnection tab = openConnection(port, "/api/events");
+        tab.setReadTimeout(5000);
+        assertTrue(readSseEvent(tab.getInputStream(), 3000).contains("event: catchup"));
+
+        java.lang.ref.WeakReference<CatchupSnapshot> catchup = taken.poll(1, TimeUnit.SECONDS);
+        assertNotNull(catchup, "the tab's catch-up");
+        for (int i = 0; i < 50 && catchup.get() != null; i++) usedHeapAfterGc();
+        assertNull(catchup.get(), "the open tab still holds its catch-up in memory");
+        assertEquals(1, connectedClients(port), "the tab is still open");
+        tab.disconnect();
     }
 
     private static long usedHeapAfterGc() {
