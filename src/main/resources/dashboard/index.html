@@ -1464,9 +1464,9 @@ function oneTabStop(list,controls,perRow){
 }
 /* A column's header that the Tab key comes to is brought into view whole: browsers leave one alone of which an edge shows
    (at 390 px, 5 of the 37 pixels of "Sent KB/sec"). It answers the key, not the focus: that comes back to a header with
-   the window, and the page would jump. The snapshot runs it as it is. */
+   the window, and the page would jump. Nor Ctrl+Tab, let go here after a change of tabs. The snapshot runs it as it is. */
 function showHeaderWhole(table){
-    table.querySelector('thead').addEventListener('keyup',e=>{if(e.key==='Tab')e.target.scrollIntoView({block:'nearest',inline:'nearest'})});
+    table.querySelector('thead').addEventListener('keyup',e=>{if(e.key==='Tab'&&!e.ctrlKey&&!e.metaKey)e.target.scrollIntoView({block:'nearest',inline:'nearest'})});
 }
 /* The link under the list, only while the samplers need more than the closed list shows. Its height is measured and not
    its rows counted: where the browser has a larger minimum font size, two or three rows are already too high for it. An open list is held against the height it had while closed, and not folded for a

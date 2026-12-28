@@ -31,7 +31,8 @@ for (const where of ['the page', 'a snapshot']) {
                 button.focus();
                 page.document.shown = null;
                 button.dispatchEvent({ type: 'focusin' });   // the window came back to the front
-                assert.strictEqual(page.document.shown, null, 'the page moved without a key');
+                button.dispatchEvent({ type: 'keyup', key: 'Tab', ctrlKey: true });   // and by Ctrl+Tab from another tab
+                assert.strictEqual(page.document.shown, null, 'the page moved without a key of its own');
                 button.dispatchEvent({ type: 'keyup', key: 'Tab' });
                 assert.ok(page.document.shown === button, 'the header was not brought into view whole');
                 button.press('Enter');
