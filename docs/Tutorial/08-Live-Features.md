@@ -63,6 +63,8 @@ When the test finishes:
 - All dashboard features (zoom, export, filtering) remain fully functional for post-test review
 - The server stays alive for continued browsing
 
+A test that JMeter breaks off without an end (an Open Model schedule it cannot read, another listener that fails) reads ENDED too, once the Thread Groups that already ran are done. The console and `jmeter.log` say that JMeter broke it off.
+
 ### DISCONNECTED
 
 When the SSE connection drops (network interruption, server restart):

@@ -264,6 +264,9 @@ If you add tests, update this table and nothing else.
   `src/test/resources/contracts/start-line/readers.json`, beside two real
   `jmeter.log` files of the Docker E2E that the readers' own tests read as
   copies. A reworded line fails it: reword it only together with its readers.
+  `BrokenOffRunTest` starts a JVM of its own for each case, with JMeter's own engine
+  and the dashboard in it, and waits for its end: a test that JMeter breaks off (a
+  Thread Group it cannot start, a listener that fails) must not keep JMeter alive.
 - **Playwright** (`tests/playwright`) — the dashboard UI against a mock SSE
   server that serves the *real* `index.html`. The specs cover every tab, plus
   what the page does between runs (`run-transitions.spec.js`).

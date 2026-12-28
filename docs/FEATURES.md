@@ -580,6 +580,19 @@ minutes after `... end of run` is doing this, not hanging. An open dashboard tab
 connection, so the countdown does not start until you close it; `"-Jlive.dashboard.idle.timeout=0"`
 keeps the server up until JMeter exits.
 
+**A test that JMeter breaks off ends too.** JMeter can give up on a test without telling any listener
+that it is over: an Open Model Thread Group with a schedule it cannot read (a mistyped unit, a variable
+that was not filled), or another listener that fails at the start. The dashboard notices that JMeter's
+engine is gone, waits for the Thread Groups that already run, and then ends the run as any other: the page
+says Ended, the idle timeout above begins, and JMeter exits after it. The console and `jmeter.log` say so once:
+
+```
+Live Dashboard: JMeter broke this test off and did not tell the dashboard that it ended. ...
+```
+
+JMeter's own exit code stays 0, as it is without the plugin. On a distributed run the engines are other
+computers' JMeters, and one that breaks a test off is not noticed.
+
 **The port moves when it is taken.** If 7566 is busy the server tries 7567, 7568 … up to
 7575, and logs `Port 7566 was in use, using port 7567 instead`. So running several JMeter
 instances at once gives each its own dashboard on its own port — and the **log is the only
