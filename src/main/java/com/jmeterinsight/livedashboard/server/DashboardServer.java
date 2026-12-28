@@ -43,8 +43,28 @@ public class DashboardServer {
      * written by the pom). "unknown" outside a jar, e.g. in unit tests. Logged at
      * start and served in /api/status, so a bug report can say which build it was.
      */
-    public static final String PLUGIN_VERSION = Optional.ofNullable(
-            DashboardServer.class.getPackage().getImplementationVersion()).orElse("unknown");
+    public static final String PLUGIN_VERSION = versionOf(DashboardServer.class);
+
+    /**
+     * The version of the jar this class was loaded from. Its package cannot say: a package has one version, of the jar whose
+     * class came first. With an older jar left beside this one, a class that only one of them holds gave its
+     * version to the other's code (F-618). Releases up to 1.7.0 still read it there, so this package gets no further
+     * class of its own: it would make an older jar that runs name itself as this one.
+     */
+    private static String versionOf(Class<?> loaded) {
+        String version = null;
+        try {
+            File jar = new File(loaded.getProtectionDomain().getCodeSource().getLocation().toURI());
+            if (jar.isFile()) {
+                try (java.util.jar.JarFile file = new java.util.jar.JarFile(jar)) {
+                    version = file.getManifest().getMainAttributes().getValue("Implementation-Version");
+                }
+            }
+        } catch (Exception | LinkageError unreadable) {
+            version = loaded.getPackage().getImplementationVersion(); // right wherever there is one jar
+        }
+        return version == null ? "unknown" : version;
+    }
 
     private static final int MAX_PORT_ATTEMPTS = 10;
     private int port;

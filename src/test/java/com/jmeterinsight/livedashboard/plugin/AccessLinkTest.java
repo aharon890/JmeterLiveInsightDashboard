@@ -1,4 +1,4 @@
-package com.jmeterinsight.livedashboard.server;
+package com.jmeterinsight.livedashboard.plugin;
 
 import org.junit.jupiter.api.Test;
 

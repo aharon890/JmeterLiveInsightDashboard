@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Test;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -1337,6 +1339,71 @@ class DashboardServerTest {
             stop.start();
             stop.join(5000);
             assertFalse(stop.isAlive(), "the stop is still waiting on a reader that does not read");
+        }
+    }
+
+    // --- Which build runs ---
+
+    /**
+     * With an older jar left in lib/ext the classes come from both: those that both hold from one of them, the rest from the
+     * other. The server named the version of whichever jar gave the first class of its package (F-618).
+     */
+    @Test
+    void testTheVersionIsThatOfTheJarTheServerCameFrom(@org.junit.jupiter.api.io.TempDir Path libExt) throws Exception {
+        String onlyInTheOther = DashboardServer.class.getName() + "$SseClient";
+        URL runs = pluginJar(libExt.resolve("runs.jar"), "1.0.0", onlyInTheOther);
+        URL other = pluginJar(libExt.resolve("other.jar"), "2.0.0", "nothing left out");
+        try (URLClassLoader jmeter = new URLClassLoader(new URL[]{runs, other}, getClass().getClassLoader()) {
+            @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (!name.startsWith("com.jmeterinsight.livedashboard.")) return super.loadClass(name, resolve);
+                synchronized (getClassLoadingLock(name)) {
+                    Class<?> loaded = findLoadedClass(name);
+                    return loaded != null ? loaded : findClass(name); // from the jars, not from the build's folder
+                }
+            }
+        }) {
+            Class<?> first = Class.forName(onlyInTheOther, false, jmeter);
+            Class<?> serverClass = Class.forName(DashboardServer.class.getName(), true, jmeter);
+
+            assertEquals(other, first.getProtectionDomain().getCodeSource().getLocation());
+            assertEquals(runs, serverClass.getProtectionDomain().getCodeSource().getLocation());
+            assertEquals("1.0.0", serverClass.getField("PLUGIN_VERSION").get(null));
+        }
+    }
+
+    private static URL pluginJar(Path jar, String version, String leftOut) throws Exception {
+        Path classes = classesFolder();
+        java.util.jar.Manifest manifest = new java.util.jar.Manifest();
+        manifest.getMainAttributes().putValue("Manifest-Version", "1.0");
+        manifest.getMainAttributes().putValue("Implementation-Version", version);
+        try (java.util.jar.JarOutputStream out = new java.util.jar.JarOutputStream(Files.newOutputStream(jar), manifest);
+             java.util.stream.Stream<Path> files = Files.walk(classes)) {
+            for (Path file : (Iterable<Path>) files.filter(f -> f.toString().endsWith(".class"))::iterator) {
+                String entry = classes.relativize(file).toString().replace(File.separatorChar, '/');
+                if (entry.equals(leftOut.replace('.', '/') + ".class")) continue;
+                out.putNextEntry(new java.util.zip.ZipEntry(entry));
+                Files.copy(file, out);
+                out.closeEntry();
+            }
+        }
+        return jar.toUri().toURL();
+    }
+
+    private static Path classesFolder() throws URISyntaxException {
+        return Path.of(DashboardServer.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    }
+
+    /**
+     * The releases up to 1.7.0 read their version from the server's package. JMeter loads every class of its own file, so one
+     * that only this jar holds in that package makes such an older jar say this version while its own code runs: 1.7.0 did
+     * so to 1.6.3 with AccessLink (F-618). A new class goes to another package, or into DashboardServer.
+     */
+    @Test
+    void testTheServersPackageHoldsNoOtherClassThatCouldNameAnOlderJar() throws Exception {
+        try (java.util.stream.Stream<Path> files = Files.list(classesFolder().resolve("com/jmeterinsight/livedashboard/server"))) {
+            assertEquals(List.of("DashboardServer.class"), files.map(f -> f.getFileName().toString())
+                    .filter(name -> !name.contains("$")).sorted().collect(java.util.stream.Collectors.toList()),
+                    "a class that is no longer in the sources is left from an older build: mvn clean");
         }
     }
 

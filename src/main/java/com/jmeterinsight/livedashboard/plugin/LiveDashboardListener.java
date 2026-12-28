@@ -390,8 +390,7 @@ public class LiveDashboardListener extends ResultCollector {
                     slaP95, slaErrorRate, apdex[0], apdex[1], hidePatterns, System::currentTimeMillis);
             // Read from the JMeter property only, like live.dashboard.bind's -J form: it describes
             // the machine and the run, not the test, and a secret does not belong in a saved plan.
-            com.jmeterinsight.livedashboard.server.AccessLink access =
-                    com.jmeterinsight.livedashboard.server.AccessLink.from(JMeterUtils.getProperty(ACCESS_TOKEN));
+            AccessLink access = AccessLink.from(JMeterUtils.getProperty(ACCESS_TOKEN));
             if (access.note != null) {
                 log.warn(access.note);
             }
