@@ -131,6 +131,9 @@ public class DashboardServer {
         IOException lastEx = null;
         for (int attempt = 0; attempt < MAX_PORT_ATTEMPTS; attempt++) {
             try {
+                if (localhostIsTaken(port + attempt)) {
+                    throw new java.net.BindException("another program answers at localhost:" + (port + attempt));
+                }
                 httpServer = HttpServer.create(new InetSocketAddress(bind, port + attempt), 0);
                 if (attempt > 0) {
                     log.info("Port {} was in use, using port {} instead", port, port + attempt);
@@ -205,6 +208,28 @@ public class DashboardServer {
         }
 
         log.info("Dashboard HTTP server started on {}:{}", bind, port);
+    }
+
+    private static final int LOOPBACK_CONNECT_MS = 100; // an open port answers in far less; Windows can take 2 s to refuse for a closed one
+
+    /**
+     * Whether another program answers where this dashboard's link leads. Binding does not tell. The link says localhost,
+     * which is ::1 and 127.0.0.1: the server binds one of them, a browser asks ::1 first, and the link opened the other
+     * program, whose Stop Test stopped another run (F-619). A bind to all addresses can succeed beside a program that
+     * holds one of the two. Any other bind is in the link itself.
+     */
+    private boolean localhostIsTaken(int candidate) {
+        String[] unseen = "localhost".equalsIgnoreCase(bind) ? new String[]{"::1"}
+                : "0.0.0.0".equals(bind) ? new String[]{"::1", "127.0.0.1"} : new String[0];
+        for (String address : unseen) {
+            try (java.net.Socket caller = new java.net.Socket()) {
+                caller.connect(new InetSocketAddress(address, candidate), LOOPBACK_CONNECT_MS);
+                return true;
+            } catch (IOException | IllegalArgumentException nobodyThere) {
+                // the port is free there, or this machine has no such address
+            }
+        }
+        return false;
     }
 
     /**

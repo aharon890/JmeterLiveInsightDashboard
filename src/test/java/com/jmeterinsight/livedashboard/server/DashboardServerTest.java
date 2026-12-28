@@ -1069,6 +1069,31 @@ class DashboardServerTest {
         }
     }
 
+    /**
+     * localhost is ::1 and 127.0.0.1. The server binds the second, and a browser asks the first: a program that held the
+     * port there got the visitors of this dashboard's link (F-619).
+     */
+    @Test
+    void testAPortHeldOnLocalhostsOtherAddressIsTaken() throws Exception {
+        int port = findFreePort();
+        while (port > 65535 - 10) port = findFreePort();
+        ServerSocket other = null;
+        try {
+            other = new ServerSocket(port, 0, InetAddress.getByName("::1"));
+        } catch (IOException noIpv6Here) {
+            org.junit.jupiter.api.Assumptions.abort("this machine has no ::1 to hold a port on");
+        }
+        try (ServerSocket held = other) {
+            server = new DashboardServer(port, "localhost", createAggregator(), "Localhost");
+            server.start();
+            assertTrue(server.getPort() > port, "http://localhost:" + port + " opens the other program, and the dashboard says it is there");
+            server.stop();
+
+            server = startServer(createAggregator(), port); // bound to 127.0.0.1, which is what its link says
+            assertEquals(port, server.getPort(), "the link of a dashboard on 127.0.0.1 is its own");
+        }
+    }
+
     // --- Idle Timeout Tests ---
     //
     // These are @Tag("slow"): the behaviour under test is "how long until the

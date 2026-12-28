@@ -596,7 +596,10 @@ JMeter's own exit code stays 0, as it is without the plugin. On a distributed ru
 computers' JMeters, and one that breaks a test off is not noticed.
 
 **The port moves when it is taken.** If 7566 is busy the server tries 7567, 7568 … up to
-7575, and logs `Port 7566 was in use, using port 7567 instead`. So running several JMeter
+7575, and logs `Port 7566 was in use, using port 7567 instead`. `localhost` is two addresses,
+`127.0.0.1` and `::1`, and a port that another program holds on either is busy. (A program that
+takes `::1` after the dashboard has started is not noticed: its page then answers at `localhost`,
+the dashboard at `http://127.0.0.1:7566`.) So running several JMeter
 instances at once gives each its own dashboard on its own port — and the **log is the only
 place that records which**. If you run more than ten at once, the later ones get no
 dashboard at all; that failure is printed to stderr as `Live Dashboard: NOT started`.
