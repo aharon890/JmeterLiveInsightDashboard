@@ -81,6 +81,8 @@ Tab goes from control to control, in the dashboard and in an exported snapshot. 
 |-------|------|
 | **Samplers in the filter bar** | Arrow keys: the checkboxes and color dots. Space: tick or untick. Enter on a dot: its color picker |
 | **Color picker** | Arrow keys: the swatches. Enter: pick. Escape: close |
+| **Samplers table, a column header** | Enter: sort by it, again: the other way |
+| **Samplers table, the rows** | Arrow keys, Home and End: the samplers. Enter: open or close its mini-charts |
 
 ## Color Palettes
 

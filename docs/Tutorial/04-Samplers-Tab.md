@@ -68,6 +68,7 @@ Each sampler row includes a colored square matching its chart series color, prov
 - Click the **same header again** to sort descending
 - Visual indicator (triangle) appears on the sorted column
 - Throughput sorts by the rate itself, not by the text: 46.3/min stands below 1.2/sec
+- With the keyboard: Tab to a header, Enter sorts by it
 
 ### Search / Filter
 
@@ -103,6 +104,7 @@ Click any sampler row to expand an inline detail panel with **3 mini-charts**.
 
 - **Click row** — detail panel appears below the row
 - **Click row again** — panel collapses
+- **Keyboard** — Tab to the rows (one stop for all of them), the arrow keys, Home and End to the sampler, Enter to open or close it
 
 ### Chart Slots
 

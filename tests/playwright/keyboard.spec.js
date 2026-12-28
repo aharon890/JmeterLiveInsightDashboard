@@ -18,7 +18,7 @@
  * checks skip only the stops a candidate explains. Added 2026-12-21 (M-LID-USABILITY-01).
  */
 const { test, expect } = require('./fixtures');
-const { openDashboard, settled, openSnapshot } = require('./setup/dashboard');
+const { openDashboard, sendToPage, settled, openSnapshot } = require('./setup/dashboard');
 const { loadRun, manySamplersCatchup } = require('./setup/run-data');
 
 const DATA = [
@@ -289,10 +289,11 @@ function mouseTargets(page) {
 }
 
 /**
- * Mouse targets that are neither a Tab stop nor hold one nor sit inside one. The sampler list is one stop, and
- * the arrow keys move inside it (C-0200 below walks it): what they stop at counts while one of it is Tab's.
+ * Mouse targets that are neither a Tab stop nor hold one nor sit inside one. The sampler list and the table's rows are
+ * one stop each, and the arrow keys move inside (F-236 and F-240 below walk them): what they stop at counts while one
+ * of it is Tab's.
  */
-const BY_ARROWS = { list: '.filter-sampler-list', controls: '.sampler-checkbox-box,button.sampler-color-dot' };
+const BY_ARROWS = { list: '.filter-sampler-list,#samplerTableBody', controls: '.sampler-checkbox-box,button.sampler-color-dot,tr.expandable .cell-btn' };
 async function unreachable(page) {
   return page.evaluate(({ list, controls }) => {
     const byArrows = (e) => e.matches(controls) && !!e.closest(list) && [...e.closest(list).querySelectorAll(controls)].some((x) => x.tabIndex === 0);
@@ -314,8 +315,6 @@ async function unreachable(page) {
 
 /** Which candidate explains an unreachable mouse target. Filled from the first run. */
 const KNOWN_MOUSE_ONLY = [
-  { candidate: 'C-0201', what: "the Samplers table's sortable headers and its rows that open the detail charts",
-    match: (k) => /^th\[onclick=doSort\(/.test(k) || /^tr\[onclick=toggleSamplerDetail\(/.test(k) },
   { candidate: 'C-0202', what: "the Timeline cards' drag grips (dragging is the only way to reorder)", match: (k) => /^span\.drag-grip in /.test(k) },
   { candidate: 'C-0211', what: "the header's info icon after the run: its text is a title, for a hovering mouse only", match: (k) => k === '#idleInfo' },
   // not a control: the shared table style gives every header a pointer; the Errors table's do nothing (pinned below)
@@ -466,21 +465,32 @@ for (const where of ['the page', 'an exported snapshot']) {
   });
 }
 
-test.describe('The known keyboard faults, one test a candidate (each fails until its fault is fixed)', () => {
+test('F-240: Tab reaches a column header, which sorts with Enter, and a row, which opens its charts with Enter; an update leaves the focus there', async ({ page, context }) => {
+  await open(page, DATA[0]);
+  const decoder = await context.newPage();
+  await keyboardToTab(page, 'samplers');
+  const seen = async () => { const f = await focused(page); expect(await focusPixels(page, decoder, f), `the focus on ${f.key} is seen`).toBeGreaterThanOrEqual(visibleEnough(f.rect)); };
+  expect(await tabTo(page, /^button\.cell-btn "# Samples"/), 'Tab reaches the # Samples header').not.toBeNull();
+  await seen();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#samplerTable thead th').nth(1)).toHaveAttribute('aria-sort', 'ascending');
+  await expect(page.locator('#samplerTable thead th[aria-sort]')).toHaveCount(1);
+  expect(await tabTo(page, /^button\.cell-btn "(GET|POST) /), 'Tab reaches a row').not.toBeNull();
+  await page.keyboard.press('ArrowDown');
+  await seen();
+  const name = await page.evaluate(() => document.activeElement.textContent);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#samplerTableBody tr.detail-row')).toHaveCount(1);
+  await expect(page.locator(`#samplerTableBody tr[data-sampler="${name}"] button`)).toHaveAttribute('aria-expanded', 'true');
+  const last = await page.evaluate(() => { window.__row = document.activeElement; return { type: 'bucket', timestamp: S.timestamps[S.timestamps.length - 1] + 2000, testRunning: true, overall: { samples: 1 }, samplers: {}, samplerStats: S.samplerStats }; });
+  await sendToPage(page, 'bucket', last);
+  expect(await page.evaluate(() => [document.activeElement === window.__row, document.activeElement.textContent]), 'the rows were built anew').toEqual([false, name]);
+  // One stop: the next Tab leaves the rows' names.
+  await pressTab(page);
+  expect(await page.evaluate(() => document.activeElement.matches('tr.expandable .cell-btn'))).toBe(false);
+});
 
-  test('C-0201: a column header sorts with Enter, and a row opens its detail charts with Enter', async ({ page }) => {
-    test.fail(true, 'C-0201 records it (M-LID-USABILITY-01): sorting and the detail charts are mouse-only');
-    await open(page, DATA[0]);
-    await keyboardToTab(page, 'samplers');
-    const th = await tabTo(page, /^th\[onclick=doSort\('samples'\)\]$/);
-    expect(th, 'Tab reaches the Samples header').not.toBeNull();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('#samplerTable thead th').nth(1)).toHaveClass(/sorted-/);
-    const row = await tabTo(page, /^tr\[onclick=toggleSamplerDetail/);
-    expect(row, 'Tab reaches a row').not.toBeNull();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('#samplerTableBody tr.detail-row')).toHaveCount(1);
-  });
+test.describe('The known keyboard faults, one test a candidate (each fails until its fault is fixed)', () => {
 
   test('C-0202: a Timeline card can be moved with the keyboard: its grip is a Tab stop', async ({ page }) => {
     test.fail(true, 'C-0202 records it (M-LID-USABILITY-01): reordering the cards is drag-only');

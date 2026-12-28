@@ -134,7 +134,7 @@ Full table with the following columns:
 **While the test runs,** a row, or the Σ Total row, can now and then hold one request more in one number than in another, for example in Throughput and KB/sec but not yet in # Samples: the request that ended while the row was being read. The next update is right again, and so are the final numbers. The live numbers of JMeter's own Aggregate Report can do the same.
 
 ### Sortable Columns
-Click any column header to sort ascending; click again to sort descending. Sort indicators (triangles) appear next to the active sort column.
+Click any column header to sort ascending; click again to sort descending. Sort indicators (triangles) appear next to the active sort column, in the exported snapshot too. With the keyboard: Tab to a header, Enter sorts.
 
 ### Searchable
 A text filter box above the table filters rows by sampler name as you type.
@@ -155,7 +155,7 @@ When an SLA is set, each sampler row shows an inline SLA badge. Without one noth
 Badges are color-coded: green (PASS), amber (WARN), red (FAIL).
 
 ### Per-Sampler Detail Expansion
-Click any sampler row to expand an inline detail panel with **3 mini-charts**:
+Click any sampler row to expand an inline detail panel with **3 mini-charts** (with the keyboard: Tab to the rows, which are one stop, the arrow keys to the sampler, Enter):
 - **Response Time** -- per-sampler response time using the selected metric
 - **Throughput** -- per-sampler throughput over time
 - **Error Rate** -- per-sampler error rate with area fill

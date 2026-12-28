@@ -138,6 +138,7 @@ function makeDocument(options) {
         matches(selector) { return parts(selector).some((p) => fits(this, p, p.length - 1)); }
         closest(selector) { for (let e = this; e; e = e.parentElement) if (e.matches(selector)) return e; return null; }
         get nextElementSibling() { const all = this.parentElement.children; return all[all.indexOf(this) + 1] || null; }
+        get previousElementSibling() { const all = this.parentElement.children; return all[all.indexOf(this) - 1] || null; }
         get tabIndex() { return this.hasAttribute('tabindex') ? +this.getAttribute('tabindex') : /^(a|button|input|select|textarea)$/.test(this.localName) ? 0 : -1; }
         set tabIndex(v) { this.setAttribute('tabindex', v); }
         /** On the page and in a tab that is open. */

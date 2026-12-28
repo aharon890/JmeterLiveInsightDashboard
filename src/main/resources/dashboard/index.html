@@ -181,8 +181,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .stats-table{width:100%;border-collapse:collapse;font-size:.8rem;table-layout:auto}
 .stats-table thead th{background:var(--color-bg-thead);border-bottom:2px solid var(--color-border);padding:8px 8px;text-align:left;font-weight:600;white-space:nowrap;font-size:.75rem;cursor:pointer;user-select:none}
 .stats-table thead th:hover{background:var(--color-bg-thead-hover)}
-.stats-table thead th.sorted-asc::after{content:" \25B2";font-size:.7em;color:var(--color-primary)}
-.stats-table thead th.sorted-desc::after{content:" \25BC";font-size:.7em;color:var(--color-primary)}
+.stats-table thead th.sorted-asc .cell-btn::after{content:" \25B2";content:" \25B2" / "";font-size:.7em;color:var(--color-primary)}
+.stats-table thead th.sorted-desc .cell-btn::after{content:" \25BC";content:" \25BC" / "";font-size:.7em;color:var(--color-primary)}
+/* a header's or a row's name as a button for the keyboard and a screen reader, which looks like the text it is */
+.cell-btn{border:0;background:none;padding:0;font:inherit;letter-spacing:inherit;color:inherit;text-align:inherit;white-space:inherit;cursor:pointer}
+.sampler-name-cell .cell-btn{display:flex;flex:1;min-width:0}
+.cell-btn:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
 .stats-table tbody td{padding:8px 8px;border-bottom:1px solid var(--color-border);white-space:nowrap}
 /* 14 columns beside a long name: with 8px the last one is cut off in a 1280px window */
 #samplerTable tr:not(.detail-row)>*{padding-left:6px;padding-right:6px}
@@ -389,11 +393,11 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
         <div style="overflow-x:auto">
             <table class="stats-table" id="samplerTable">
                 <thead><tr>
-                    <th onclick="doSort('name')">Sampler</th><th onclick="doSort('samples')"># Samples</th><th onclick="doSort('errors')">Errors</th>
-                    <th onclick="doSort('errorRate')">Error %</th><th onclick="doSort('avg')">Average (ms)</th><th onclick="doSort('p50')">Median (ms)</th><th onclick="doSort('p90')">90% Line (ms)</th>
-                    <th onclick="doSort('p95')">95% Line (ms)</th><th onclick="doSort('p99')">99% Line (ms)</th><th onclick="doSort('min')">Min (ms)</th>
-                    <th onclick="doSort('max')">Max (ms)</th><th onclick="doSort('throughput')">Throughput</th>
-                    <th onclick="doSort('receivedKBs')">Received KB/sec</th><th onclick="doSort('sentKBs')">Sent KB/sec</th>
+                    <th onclick="doSort('name')"><button type="button" class="cell-btn">Sampler</button></th><th onclick="doSort('samples')"><button type="button" class="cell-btn"># Samples</button></th><th onclick="doSort('errors')"><button type="button" class="cell-btn">Errors</button></th>
+                    <th onclick="doSort('errorRate')"><button type="button" class="cell-btn">Error %</button></th><th onclick="doSort('avg')"><button type="button" class="cell-btn">Average (ms)</button></th><th onclick="doSort('p50')"><button type="button" class="cell-btn">Median (ms)</button></th><th onclick="doSort('p90')"><button type="button" class="cell-btn">90% Line (ms)</button></th>
+                    <th onclick="doSort('p95')"><button type="button" class="cell-btn">95% Line (ms)</button></th><th onclick="doSort('p99')"><button type="button" class="cell-btn">99% Line (ms)</button></th><th onclick="doSort('min')"><button type="button" class="cell-btn">Min (ms)</button></th>
+                    <th onclick="doSort('max')"><button type="button" class="cell-btn">Max (ms)</button></th><th onclick="doSort('throughput')"><button type="button" class="cell-btn">Throughput</button></th>
+                    <th onclick="doSort('receivedKBs')"><button type="button" class="cell-btn">Received KB/sec</button></th><th onclick="doSort('sentKBs')"><button type="button" class="cell-btn">Sent KB/sec</button></th>
                 </tr></thead>
                 <tbody id="samplerTableBody"><tr><td colspan="14" class="no-data">Waiting for data...</td></tr></tbody>
             </table>
@@ -1370,6 +1374,9 @@ function renderSamplerTable(){
     S.samplerTableDirty=false;
     var tbody=document.getElementById('samplerTableBody'),stats=S.samplerStats,names=Object.keys(stats);
     if(!names.length){tbody.innerHTML='<tr><td colspan="14" class="no-data">Waiting for data...</td></tr>';return}
+    // The rows are built anew under the keyboard: the Tab key's stop stays on its sampler, and so does the focus
+    var held=document.activeElement,onName=held.matches(ROW_NAME)&&tbody.contains(held),stop=tbody.querySelector(ROW_NAME+'[tabindex="0"]');
+    if(stop)stop=stop.closest('tr').dataset.sampler;
     var search=(document.getElementById('samplerSearch').value||'').toLowerCase();
     names.sort((a,b)=>{var sa=stats[a],sb=stats[b],va,vb;switch(S.sortCol){
         case'name':va=a.toLowerCase();vb=b.toLowerCase();return S.sortAsc?va.localeCompare(vb):vb.localeCompare(va);
@@ -1404,21 +1411,31 @@ function renderSamplerTable(){
         // itself as script, and one holding \t or ending in \ never opened its row.
         html+='<tr class="expandable" data-sampler="'+escH(name)+'" onclick="toggleSamplerDetail(this.dataset.sampler)">'+'<td><div class="sampler-name-cell" style="'+indent+'">'+(sla?'<span class="sla-badge-mini sla-badge-'+sla.toLowerCase()+'">'+sla+'</span>':'')+
             '<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+getColor(name,S.knownSamplers.indexOf(name))+';margin-right:4px;flex-shrink:0"></span>'+
-            '<span class="sampler-name-text" title="'+escH(name)+(isChild?' (child of '+escH(S.hierarchy[name])+')':'')+'">'+escH(name)+'</span></div></td>'+
+            '<button type="button" class="cell-btn" tabindex="-1" aria-expanded="'+S.expandedSamplers.has(name)+'"><span class="sampler-name-text" title="'+escH(name)+(isChild?' (child of '+escH(S.hierarchy[name])+')':'')+'">'+escH(name)+'</span></button></div></td>'+
             '<td'+hs('samples')+'>'+fmtN(s.samples||0)+'</td><td'+hs('errors')+'>'+fmtN(s.errors||0)+'</td><td'+hs('errorRate')+' class="'+(er>0?'cell-error':'')+'">'+fmtPct(er)+'</td>'+
             '<td'+hs('avg')+'>'+fmtCellMs(s.avgResponseTime)+'</td><td'+hs('p50')+'>'+fmtCellMs(s.p50)+'</td><td'+hs('p90')+'>'+fmtCellMs(s.p90)+'</td><td'+hs('p95')+'>'+fmtCellMs(s.p95)+'</td><td'+hs('p99')+'>'+fmtCellMs(s.p99)+'</td>'+
             '<td'+hs('min')+'>'+fmtCellMs(s.minResponseTime)+'</td><td'+hs('max')+'>'+fmtCellMs(s.maxResponseTime)+'</td><td'+hs('throughput')+'>'+fmtRate(s.throughput)+'</td>'+
             '<td'+hs('receivedKBs')+'>'+fmtKB(s.receivedKBs)+'</td><td'+hs('sentKBs')+'>'+fmtKB(s.sentKBs)+'</td></tr>';
     });
     tbody.innerHTML=html;
-    // Update sort indicators and column visibility
-    var sortedTh="doSort('"+S.sortCol+"')";
-    document.querySelectorAll('#samplerTable thead th').forEach(th=>{th.classList.remove('sorted-asc','sorted-desc');if(th.getAttribute('onclick')===sortedTh)th.classList.add(S.sortAsc?'sorted-asc':'sorted-desc')});
+    markSorted(S.sortCol,S.sortAsc);
     applyColVisibility();
     // Put back the detail rows that were open: the same rows, charts and all. A sampler
     // the search or the children toggle hides keeps its row, detached, until it is shown.
     S.expandedSamplers.forEach(name=>{
         var row=document.querySelector('tr[data-sampler="'+CSS.escape(name)+'"]');if(row)attachDetailRow(name,row);
+    });
+    var rows=[...tbody.querySelectorAll(ROW_NAME)],at=rows.find(b=>b.closest('tr').dataset.sampler===stop)||rows[0];
+    if(at)at.tabIndex=0;
+    if(onName&&at)at.focus({preventScroll:true});else if(tbody.contains(held))held.focus({preventScroll:true}); // a small chart of an open row
+}
+var ROW_NAME='tr.expandable .cell-btn';
+/* The column the Samplers table is sorted by, to see and for a screen reader. The snapshot runs it as it is. */
+function markSorted(col,asc){
+    document.querySelectorAll('#samplerTable thead th').forEach(th=>{
+        var on=th.getAttribute('onclick')==="doSort('"+col+"')";
+        th.classList.toggle('sorted-asc',on&&asc);th.classList.toggle('sorted-desc',on&&!asc);
+        if(on)th.setAttribute('aria-sort',asc?'ascending':'descending');else th.removeAttribute('aria-sort');
     });
 }
 // A sampler has a status only when an SLA is set. Without one nothing was judged, so the row says nothing.
@@ -1427,7 +1444,7 @@ function doSort(col){if(S.sortCol===col)S.sortAsc=!S.sortAsc;else{S.sortCol=col;
 function toggleSamplerDetail(name){
     if(S.expandedSamplers.has(name)){collapseSamplerDetail(name);return}
     S.expandedSamplers.add(name);
-    var row=document.querySelector('tr[data-sampler="'+CSS.escape(name)+'"]');if(row)attachDetailRow(name,row);
+    var row=document.querySelector('tr[data-sampler="'+CSS.escape(name)+'"]');if(row){attachDetailRow(name,row);row.querySelector('.cell-btn').setAttribute('aria-expanded',true)}
 }
 /* An expanded sampler's detail row lives as long as it is expanded, charts and all. The
    sampler table is rebuilt from scratch on every update (tbody.innerHTML); the detail rows
@@ -1458,7 +1475,8 @@ function collapseSamplerDetail(name){
     var dr=document.querySelector('tr[data-detail-for="'+CSS.escape(name)+'"]');
     var h=detailKey(name);['detail-rt-','detail-tp-','detail-er-'].forEach(p=>{var c=S.detailCharts[p+h];if(c){c.dispose();delete S.detailCharts[p+h]}});
     if(!Object.keys(S.detailCharts).length)delete chosen.zoom.mini; // the next row opened starts whole
-    if(dr)dr.remove();delete S.detailRows[name];
+    if(dr){dr.previousElementSibling.querySelector('.cell-btn').setAttribute('aria-expanded',false);dr.remove()}
+    delete S.detailRows[name];
 }
 /* The key of a sampler's mini-charts (their element ids and S.detailCharts entries): a number
    given the first time the page sees the name. It used to be built from the name itself
@@ -1691,7 +1709,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         document.addEventListener('click',askNotify,true);
     }
     initDragDrop();
-    oneTabStop(document.getElementById('samplerFilterList'),PILL_CONTROLS);
+    oneTabStop(document.getElementById('samplerFilterList'),PILL_CONTROLS);oneTabStop(document.getElementById('samplerTableBody'),ROW_NAME);
     connectSSE();
     setInterval(checkLine,1000);
     loadEchartsSource();
@@ -1869,7 +1887,7 @@ ${slaBadge}${apdexBadge}
 <button class="footer-btn" onclick="exportCSV('sampler')" style="font-size:.75rem;padding:4px 12px">Export CSV</button>
 <button class="footer-btn" onclick="copySummary()" style="font-size:.75rem;padding:4px 12px">Copy Summary</button></div>
 <div style="overflow-x:auto"><table class="stats-table" id="samplerTable"><thead><tr>
-<th onclick="doSort('name')">Sampler</th><th onclick="doSort('samples')"># Samples</th><th onclick="doSort('errors')">Errors</th><th onclick="doSort('errorRate')">Error %</th><th onclick="doSort('avg')">Average (ms)</th><th onclick="doSort('p50')">Median (ms)</th><th onclick="doSort('p90')">90% Line (ms)</th><th onclick="doSort('p95')">95% Line (ms)</th><th onclick="doSort('p99')">99% Line (ms)</th><th onclick="doSort('min')">Min (ms)</th><th onclick="doSort('max')">Max (ms)</th><th onclick="doSort('throughput')">Throughput</th><th onclick="doSort('receivedKBs')">Received KB/sec</th><th onclick="doSort('sentKBs')">Sent KB/sec</th>
+<th onclick="doSort('name')"><button type="button" class="cell-btn">Sampler</button></th><th onclick="doSort('samples')"><button type="button" class="cell-btn"># Samples</button></th><th onclick="doSort('errors')"><button type="button" class="cell-btn">Errors</button></th><th onclick="doSort('errorRate')"><button type="button" class="cell-btn">Error %</button></th><th onclick="doSort('avg')"><button type="button" class="cell-btn">Average (ms)</button></th><th onclick="doSort('p50')"><button type="button" class="cell-btn">Median (ms)</button></th><th onclick="doSort('p90')"><button type="button" class="cell-btn">90% Line (ms)</button></th><th onclick="doSort('p95')"><button type="button" class="cell-btn">95% Line (ms)</button></th><th onclick="doSort('p99')"><button type="button" class="cell-btn">99% Line (ms)</button></th><th onclick="doSort('min')"><button type="button" class="cell-btn">Min (ms)</button></th><th onclick="doSort('max')"><button type="button" class="cell-btn">Max (ms)</button></th><th onclick="doSort('throughput')"><button type="button" class="cell-btn">Throughput</button></th><th onclick="doSort('receivedKBs')"><button type="button" class="cell-btn">Received KB/sec</button></th><th onclick="doSort('sentKBs')"><button type="button" class="cell-btn">Sent KB/sec</button></th>
 </tr></thead><tbody id="samplerTableBody"></tbody></table></div></div></div></div>
 <div class="tab-pane" id="tab-errors"><div class="content">
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
@@ -1906,6 +1924,7 @@ ${toggleSamplerList}
 ${placeColorPicker}
 ${oneTabStop}
 ${pressPill}
+${markSorted}
 ${openColorPicker}
 ${closeColorPicker}
 ${newChart}
@@ -2066,7 +2085,7 @@ h+='<tr><td><div class="sampler-name-cell" style="'+indent+'"><span style="displ
 '<td>'+fN(s.samples||0)+'</td><td>'+fN(s.errors||0)+'</td><td class="'+(er>0?'cell-error':'')+'">'+fPct(er)+'</td>'+
 '<td>'+fCellMs(s.avgResponseTime)+'</td><td>'+fCellMs(s.p50)+'</td><td>'+fCellMs(s.p90)+'</td><td>'+fCellMs(s.p95)+'</td><td>'+fCellMs(s.p99)+'</td>'+
 '<td>'+fCellMs(s.minResponseTime)+'</td><td>'+fCellMs(s.maxResponseTime)+'</td><td>'+fmtRate(s.throughput)+'</td><td>'+fKB(s.receivedKBs)+'</td><td>'+fKB(s.sentKBs)+'</td></tr>'});
-document.getElementById('samplerTableBody').innerHTML=h}
+document.getElementById('samplerTableBody').innerHTML=h;markSorted(sortCol,sortAsc)}
 
 function doSort(col){if(sortCol===col)sortAsc=!sortAsc;else{sortCol=col;sortAsc=col==='name'}renderTable()}
 
