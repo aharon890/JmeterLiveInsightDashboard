@@ -42,9 +42,16 @@ class DashboardServerTest {
 
     // --- Helpers ---
 
+    /**
+     * A free port with room above it: a server that cannot have its port tries the nine after it, and there is none after 65535.
+     */
     private int findFreePort() throws IOException {
-        try (ServerSocket s = new ServerSocket(0)) {
-            return s.getLocalPort();
+        while (true) {
+            try (ServerSocket s = new ServerSocket(0)) {
+                if (s.getLocalPort() <= 65535 - 9) {
+                    return s.getLocalPort();
+                }
+            }
         }
     }
 
