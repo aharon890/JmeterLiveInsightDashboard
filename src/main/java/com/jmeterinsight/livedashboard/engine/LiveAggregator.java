@@ -66,6 +66,9 @@ public class LiveAggregator {
     // engine's share (measured: 10 of 20 threads with two engines). A local
     // run has one entry and behaves exactly as before.
     private final ConcurrentHashMap<String, Integer> threadsByEngine = new ConcurrentHashMap<>();
+    // The same by the time the samples ended, for maxThreads: an engine whose samples come
+    // late, all at once at its end, was never in the sum above together with the others
+    private final EngineThreads threadsByTime = new EngineThreads();
 
     // Cumulative response times across all top-level samples (true overall
     // percentiles, the Aggregate Report's TOTAL row)
@@ -218,8 +221,11 @@ public class LiveAggregator {
      * Ingest a single SampleResult. Called from JMeter's sample listener thread.
      */
     public void addSample(SampleResult result) {
-        addSample(result, "local");
+        addSample(result, LOCAL);
     }
+
+    /** The engine's name in a run that is not distributed, as the listener gives it. */
+    private static final String LOCAL = "local";
 
     /**
      * Ingest a result produced by the named engine ({@code "local"} for a
@@ -236,6 +242,10 @@ public class LiveAggregator {
     public void engineFinished(String engine) {
         threadsByEngine.remove(engine);
         activeThreads.set(sumThreadsByEngine());
+    }
+
+    private int maxThreads() {
+        return maxThreads.accumulateAndGet(threadsByTime.peak(), Math::max);
     }
 
     private int sumThreadsByEngine() {
@@ -310,6 +320,7 @@ public class LiveAggregator {
                 concurrency = sumThreadsByEngine();
                 activeThreads.set(concurrency);
                 maxThreads.accumulateAndGet(concurrency, Math::max);
+                if (!LOCAL.equals(engine)) threadsByTime.report(engine, end, threads);
             }
         }
 
@@ -788,7 +799,7 @@ public class LiveAggregator {
         status.put("totalSamples", totalSamples.get());
         status.put("totalErrors", totalErrors.get());
         status.put("activeThreads", activeThreads.get());
-        status.put("maxThreads", maxThreads.get());
+        status.put("maxThreads", maxThreads());
         status.put("knownSamplers", knownSamplers.size());
         return status;
     }
@@ -813,6 +824,7 @@ public class LiveAggregator {
         // messages are built so the last update already carries 0; the peak,
         // maxThreads, is history and stays.
         threadsByEngine.clear();
+        threadsByTime.clear();
         activeThreads.set(0);
         // Close and store every open slot immediately — no grace, every sample
         // is in — so history is complete even when no server ever started
@@ -879,7 +891,7 @@ public class LiveAggregator {
         long effectiveStart = firstSampleTime.get() > 0 ? firstSampleTime.get() : testStartTime;
         cumulative.put("elapsedTime", effectiveEnd - effectiveStart);
         cumulative.put("activeThreads", activeThreads.get());
-        cumulative.put("maxThreads", maxThreads.get());
+        cumulative.put("maxThreads", maxThreads());
         cumulative.put("lateSamples", lateSamples.get());
         double elapsedSec = sampleWindowSec(now);
         cumulative.put("overallThroughput", elapsedSec > 0 ? totalSamples.get() / elapsedSec : 0);

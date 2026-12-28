@@ -72,8 +72,9 @@
 // "<engine>-<thread group> <n>-<m>", and a row's allThreads counts that engine's threads only. LID sums each engine's
 // latest count, and drops an engine's once it has finished (CLAUDE.md "Thread counts are per engine too";
 // LiveAggregator's threadsByEngine, engineFinished). So with --engines the thread oracle (L2's mean threads of a
-// slot, L3's Max Threads and header) sums, at each row in the results file's order, every engine's latest count,
-// an engine's left out after its last row. scripts/suite/distributed-runs.mjs passes it.
+// slot) sums, at each row in the results file's order, every engine's latest count, an engine's left out after its
+// last row. Max Threads (L3's card and header) is the highest such sum with the rows in the order they ended, since
+// an engine's rows can all come at its end (EngineThreads). scripts/suite/distributed-runs.mjs passes it.
 //
 // --aggregate names another file of the run folder to read JMeter's numbers from, in place of jmeter-aggregate.json
 // (distributed-runs.mjs: the rates of a Statistical run).
@@ -367,20 +368,26 @@ placesOf(rows).forEach(({ holder, top }, i) => {
   if (parent) row.thread = parent.thread;   // the first hop of a redirect inside a page has none of its own
 });
 if (runDir && !rows.length) unusable('results.jtl holds no samples');
-// A distributed run: each row's thread count becomes the sum of every engine's latest, in the file's order (--engines).
+// A distributed run: each row's thread count becomes the sum of every engine's latest, in the file's order, and
+// threadsAtEnd the same in the order the rows ended (--engines).
 if (engines) {
   const engineOf = (r) => engines.find((e) => r.thread.startsWith(e + '-')) ?? null;
-  const last = new Map();
-  rows.forEach((r, i) => { r.engine = engineOf(r); if (r.engine) last.set(r.engine, i); });
+  rows.forEach((r) => { r.engine = engineOf(r); });
   const strays = rows.filter((r) => !r.engine).length;
   if (strays) unusable(`--engines: ${strays} rows of results.jtl name none of the engines ${engines.join(', ')} in their thread names`);
-  const latest = new Map();
-  rows.forEach((r, i) => {
-    if (r.threads > 0) latest.set(r.engine, r.threads);
-    r.ownThreads = r.threads;
-    r.threads = [...latest.values()].reduce((n, t) => n + t, 0);
-    if (last.get(r.engine) === i) latest.delete(r.engine);
-  });
+  const summed = (inOrder) => {
+    const last = new Map(inOrder.map((r) => [r.engine, r]));
+    const latest = new Map();
+    return inOrder.map((r) => {
+      if (r.threads > 0) latest.set(r.engine, r.threads);
+      const sum = [...latest.values()].reduce((n, t) => n + t, 0);
+      if (last.get(r.engine) === r) latest.delete(r.engine);
+      return sum;
+    });
+  };
+  const byEnd = [...rows].sort((a, b) => a.end - b.end);
+  summed(byEnd).forEach((sum, i) => { byEnd[i].threadsAtEnd = sum; });
+  summed(rows).forEach((sum, i) => { rows[i].ownThreads = rows[i].threads; rows[i].threads = sum; });
 }
 const top = rows.filter((r) => r.top);
 const orphans = rows.filter((r) => r.orphan).length;

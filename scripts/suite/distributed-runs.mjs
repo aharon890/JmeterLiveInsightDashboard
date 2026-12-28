@@ -27,7 +27,8 @@
 //   - the LID suite's families L1, L2 and L3 (lid-suite.mjs) over the run folder, with --engines: a remote
 //     thread's name starts with its engine's host and port, and each engine's rows carry that engine's own
 //     allThreads, so the thread oracle sums each engine's latest in the file's order (LID's documented rule:
-//     CLAUDE.md "Thread counts are per engine too", LiveAggregator's threadsByEngine);
+//     CLAUDE.md "Thread counts are per engine too", LiveAggregator's threadsByEngine), and Max Threads in the
+//     order the samples ended (EngineThreads);
 //   - the grouped Timeline points (6 s, 10 s, 30 s, 1 min) against JMeter's numbers per clock period
 //     (scripts/lib/chart-vs-jmeter.mjs, the Docker gate's D15);
 //   - the distributed checks below (DIST), against both engines' own samples and the controller's file.
@@ -223,12 +224,10 @@ const ENGINES = "both engines' own samples (engine-a.csv, engine-b.csv: the plan
 // The documented differences a mode shows. Each still fails; the exit code leaves it out; one that is gone fails.
 const TIMELINE = 'docs/TODO.md: distributed timeline';
 const STATISTICAL = 'C-0354';
-const LATE_THREADS = 'C-0355';
 // A known difference belongs to a mode and a check: its failing lines name it, and when none of the check's lines in
 // that mode fails, one line says the difference is gone.
 const KNOWN = [
   { modes: ['StrippedBatch', 'DiskStore'], checks: ['LID-L2-056', 'LID-L3-091'], known: TIMELINE },
-  { modes: ['DiskStore'], checks: ['LID-L1-036'], known: LATE_THREADS },
   // Counted right, but drawn whole in the slot where the summary ended: its samples' own ends stay on the engine
   { modes: ['Statistical'], checks: ['LID-L2-056'], known: STATISTICAL },
 ];

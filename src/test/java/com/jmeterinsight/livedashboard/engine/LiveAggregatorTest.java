@@ -592,6 +592,54 @@ class LiveAggregatorTest {
         assertEquals(20, status.get("maxThreads"), "the peak survives a ramp-down");
     }
 
+    private static SampleResult threadsAt(long end, int threads) {
+        SampleResult r = new SampleResult();
+        r.setSampleLabel("GET /api/test");
+        r.setStampAndTime(end - 100, 0);
+        r.setEndTime(end);
+        r.setSuccessful(true);
+        r.setAllThreads(threads);
+        return r;
+    }
+
+    /**
+     * JMeter's DiskStore sender holds an engine's samples until its end and then sends them all.
+     * Engines of 3 and 2 threads ran side by side for 27 s; the second one's samples came first and
+     * its end with them, so the dashboard never held both and Max Threads read 3 (F-300).
+     */
+    @Test
+    void testMaxThreadsCountsEnginesThatRanTogetherAndReportOneAfterTheOther() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long t0 = clockMs.get() - 60_000;
+        for (int s = 1; s <= 27; s++) agg.addSample(threadsAt(t0 + s * 1000L, 2), "engine-2");
+        assertEquals(2, agg.getStatus("Test").get("maxThreads"));
+        agg.engineFinished("engine-2");
+        // The first engine's samples, one every 7 s: it has its threads between them too
+        for (int s = 2; s <= 30; s += 7) agg.addSample(threadsAt(t0 + s * 1000L + 500, 3), "engine-1");
+
+        assertEquals(5, agg.getStatus("Test").get("maxThreads"));
+        assertEquals(3, agg.getStatus("Test").get("activeThreads"), "only the one that has not finished");
+        agg.testEnded();
+        assertEquals(5, catchupCumulative(agg).get("maxThreads"));
+    }
+
+    @Test
+    void testMaxThreadsDoesNotAddEnginesThatRanOneAfterTheOther() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        long t0 = clockMs.get() - 60_000;
+        for (int s = 1; s <= 10; s++) agg.addSample(threadsAt(t0 + s * 1000L, 2), "engine-2");
+        agg.engineFinished("engine-2");
+        for (int s = 12; s <= 20; s++) agg.addSample(threadsAt(t0 + s * 1000L, 3), "engine-1");
+        assertEquals(3, agg.getStatus("Test").get("maxThreads"));
+
+        // Its ramp-down counts: 5 threads until second 12, then 1, and 4 of another engine from second 15
+        LiveAggregator ramp = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        for (int s = 1; s <= 20; s++) ramp.addSample(threadsAt(t0 + s * 1000L, s <= 12 ? 5 : 1), "engine-2");
+        ramp.engineFinished("engine-2");
+        for (int s = 15; s <= 20; s++) ramp.addSample(threadsAt(t0 + s * 1000L, 4), "engine-1");
+        assertEquals(5, ramp.getStatus("Test").get("maxThreads"));
+    }
+
     @Test
     void testFinishedEngineNoLongerCountsTowardActiveThreads() {
         LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);

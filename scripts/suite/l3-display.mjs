@@ -202,7 +202,7 @@ function runOracle({ agg, catchup, jtl }) {
     source: "JMeter's calculator over results.jtl (jmeter-aggregate.json), in LID's documented formats",
     total: T, rows: agg.plan.samplers,
     durationMs: T.throughput > 0 ? (T.samples / T.throughput) * 1000 : 0,
-    maxThreads: Math.max(0, ...jtl.map((r) => r.threads || 0)),
+    maxThreads: Math.max(0, ...jtl.map((r) => r.threadsAtEnd ?? r.threads ?? 0)),
     activeThreads: catchup.testRunning === false ? 0 : (c.activeThreads ?? 0),
     apdex: scored.length ? (sat + tol / 2) / scored.length : null, apdexT: at, apdexF: af,
     sla: catchup.slaConfig || {}, children, errorsTotal: T.errors,

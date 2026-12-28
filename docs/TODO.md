@@ -69,6 +69,9 @@ drag-to-pan. Candidate: let only the drag grip (left of the title) start the reo
   re-measured on a distributed run.
 - `-Jmode=StrippedAsynch` on the controller sends samples as they happen and
   gives a true timeline (`4 18 34 45 40 44 50 41 …`), same totals.
+- Under `-Jmode=DiskStore` an engine sends nothing until its test ends. The dashboard shows
+  no samples and no threads until then; the totals and Max Threads are right once the
+  samples are in.
 - Under `-Jmode=Statistical` an engine sends one summary for up to 100 samples of a
   sampler. Samples, errors, error rate, average and throughput are right, as in JMeter's
   Aggregate Report. The rest is only as good as the summary, in JMeter too: min, max,

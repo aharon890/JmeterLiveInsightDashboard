@@ -15,7 +15,7 @@ Eight cards arranged in a 4x2 grid. All update in real-time from cumulative serv
 | **Total Samples** | Running request count | Exact integer, grouped (12,345) |
 | **Error Rate** | Percentage of failed requests | 2 decimal places (e.g., "4.05%") |
 | **Duration** | Test execution time | HH:MM:SS format |
-| **Max Threads** | Peak concurrent thread count | Integer |
+| **Max Threads** | Peak concurrent thread count; on a distributed run, of all engines together | Integer |
 
 ### Row 2 — Statistical Metrics
 
