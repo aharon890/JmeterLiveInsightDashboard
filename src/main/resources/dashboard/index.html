@@ -1136,8 +1136,9 @@ function valueAt(line,i){var data=line.getData();return line.subType==='pie'?i:d
 function pointAtValue(chart){
     var el=chart.getDom(),line=firstLine(chart);if(!line)return'';
     if(line.subType==='pie'){
-        chart.dispatchAction({type:'downplay',seriesIndex:0});chart.dispatchAction({type:'highlight',seriesIndex:0,dataIndex:el.at});
-        chart.dispatchAction({type:'showTip',seriesIndex:0,dataIndex:el.at});
+        var slice=line.getData().getRawIndex(el.at); // el.at counts the slices in view, an action all of them
+        chart.dispatchAction({type:'downplay',seriesIndex:0});chart.dispatchAction({type:'highlight',seriesIndex:0,dataIndex:slice});
+        chart.dispatchAction({type:'showTip',seriesIndex:0,dataIndex:slice});
     }else{
         var plot=chart.getModel().getComponent('grid',0).coordinateSystem.getRect();
         chart.dispatchAction({type:'showTip',x:chart.convertToPixel({xAxisIndex:0},el.at),y:plot.y+plot.height/2});

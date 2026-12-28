@@ -110,6 +110,14 @@ for (const where of ['the page', 'a snapshot']) {
         }
     });
 
+    test('F-261: on ' + where + ' the keys go over the slices in view once one is hidden', async () => {
+        const page = await open('errors'), { chart, asked, press } = on(page, 'errorPieChart');
+        press('ArrowDown', 'Enter');
+        assert.deepStrictEqual(Array.from(hiddenOn(chart)), [chart.getOption().series[0].data[0].name]);
+        press('ArrowRight', 'ArrowRight', 'ArrowRight', 'Home', 'End');
+        assert.deepStrictEqual(asked, [1, 2, 2, 1, 2], 'the box was asked for these slices of the three');
+    });
+
     test('F-261: on ' + where + ' the keys of a chart that was clicked, and those with Ctrl, stay the browser\'s', async () => {
         const page = await open('summary'), el = page.document.getElementById('summaryRTChart');
         el.dispatchEvent({ type: 'pointerdown' });
