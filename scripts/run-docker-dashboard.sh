@@ -42,8 +42,13 @@ echo "[DOCKER] Building JMeter image $IMAGE_NAME ..."
 docker build -q -t "$IMAGE_NAME" -f "$PROJECT_DIR/docker/Dockerfile.jmeter" "$PROJECT_DIR/docker/" >/dev/null || exit 1
 
 mkdir -p "$DOCKER_RESULTS"
-# JMeter adds to a results file that is there, so a report of this run counted the runs before it too.
-rm -f "$DOCKER_RESULTS/results.jtl"
+# JMeter adds to a results file that is there, so a report of this run counted the runs before it too. Not while
+# another run of this script is open: this one then mostly ends at the busy port, and would leave that one without its file.
+if [[ -z "$(docker ps -q --filter name=ld-dashboard-)" ]]; then
+    rm -f "$DOCKER_RESULTS/results.jtl"
+else
+    echo "[DOCKER] Another run of this script is still open: the results file stays, and this run is added to it."
+fi
 
 # bind=0.0.0.0 so the published port reaches the server; long idle timeout so
 # the dashboard stays up for review after the test ends. NOTE: for most settings
