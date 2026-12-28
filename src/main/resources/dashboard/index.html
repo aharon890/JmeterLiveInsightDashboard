@@ -470,7 +470,7 @@ var S={overview:[],ovHead:0,overviewInterval:60000,
     timestamps:[],overall:{},samplers:{},samplerStats:{},recentErrors:[],slaStatus:{},slaConfig:{},
     overallSamples:[],samplerSamples:{},
     sortCol:'name',sortAsc:true,prevCum:null,charts:{},elapsedInterval:null,hiddenCols:{},errorSummary:{byCode:{},bySampler:{}},expandedSamplers:new Set(),detailCharts:{},detailRows:{},hierarchy:{},showChildren:true,
-    liveMode:true,userZoom:null,
+    liveMode:true,
     presets:{}
 };
 var OVERALL_METRICS=['avgResponseTime','p50','p90','p95','p99','maxResponseTime','throughput','errorRate','activeThreads','receivedBytesPerSec','sentBytesPerSec','avgConnectTime','avgLatency'];
@@ -738,7 +738,7 @@ function knownUntil(){return S.testEndTime>0?S.testEndTime:S.lost?S.numbersAt:Da
 // reconnect may be to a NEW server on the same port (GUI re-run, laptop wake),
 // so sampler names, visibility, trends and error state must not leak between
 // runs — only user prefs (customColors, palette, hiddenCols) survive. sameRun: the
-// rows a tester opened stay too, with their charts.
+// rows a tester opened stay too, with their charts, and what they chose on a chart.
 function resetSeriesState(sameRun){
     S.timestamps=[];S.overall={};OVERALL_METRICS.forEach(m=>S.overall[m]=[]);
     S.overview=[];S.ovHead=0;
@@ -746,6 +746,7 @@ function resetSeriesState(sameRun){
     S.knownSamplers=[];S.samplerVisibility={};S.prevCum=null;S.hierarchy={};
     S.recentErrors=[];S.errorSummary={byCode:{},bySampler:{}};S.slaStatus={};
     if(sameRun)return;
+    chosen={zoom:{},off:{},legendAt:{}};S.liveMode=true;
     Object.keys(S.detailCharts).forEach(k=>{try{S.detailCharts[k].dispose()}catch(e){}});
     S.detailCharts={};S.detailRows={};S.expandedSamplers=new Set();
 }
@@ -824,9 +825,9 @@ function handleCatchup(d){
     buildFilterBar();if(!sameRun)initCharts();
     try{
         if(!sameRun){refreshChartsForce();refreshErrorCharts()}
-        else if(wasRunning||S.timestamps[S.timestamps.length-1]!==lastSlot)refreshAfterBucket(); // an ended run brings nothing new, and a redraw would end a zoom
+        else if(wasRunning||S.timestamps[S.timestamps.length-1]!==lastSlot)refreshAfterBucket(); // an ended run brings nothing new
     }catch(e){console.error('refreshCharts:',e)}
-    updateConnectionUI();updateTestStatusUI();startElapsedTimer();updateSlaBadge();
+    updateExploreUI();updateTestStatusUI();startElapsedTimer();updateSlaBadge();
     if(S.paused)numbersStandStill(); // the connection was cut and is back: from now on, with these numbers
     if(!S.testRunning)document.getElementById('idleInfo').style.display='';
 }
@@ -955,6 +956,40 @@ function getWindowStart(){
 }
 
 /* ===== Charts ===== */
+/* What the tester chose on the charts: the time they are zoomed to (epoch ms; the whole of it when there is none), the lines
+   switched off in a legend, and how far a long legend is scrolled. Kept here and not in the chart: a redraw hands a chart
+   its whole option anew and a theme makes the chart itself anew, so a zoom was over at the next tab, filter or at the run's
+   end, and a line switched off was back at the next update (F-285, F-264). The charts made with one `zoom` name share one
+   zoom. The snapshot runs these four functions as they are. */
+var chosen={zoom:{},off:{},legendAt:{}};
+function newChart(el,zoom){
+    var chart=echarts.init(el),id=el.id;chart.zoomName=zoom;
+    chart.on('datazoom',()=>{var z=zoomOf(chart);if(z)chosen.zoom[zoom]=z;else delete chosen.zoom[zoom]});
+    ['legendselectchanged','legendselected','legendunselected'].forEach(t=>chart.on(t,e=>{Object.assign(chosen.off[id]||(chosen.off[id]={}),e.selected)}));
+    chart.on('legendscroll',e=>{chosen.legendAt[id]=e.scrollDataIndex});
+    return chart;
+}
+/* The one way a chart is drawn: its option, with what the tester chose on it. */
+function drawChart(chart,option){
+    var id=chart.getDom().id,zoom=option.dataZoom&&chosen.zoom[chart.zoomName];
+    zoom=zoom&&option.series.length&&drawnZoom(zoom,option.series[0].data);
+    if(zoom)option.dataZoom.forEach(z=>{z.startValue=zoom.start;z.endValue=zoom.end});
+    if(option.legend){option.legend.selected=chosen.off[id]||{};option.legend.scrollDataIndex=chosen.legendAt[id]||0}
+    chart.setOption(option,true);
+}
+/* The time a chart is zoomed to; null for the whole of it. Read from its model: getOption() copies every point. */
+function zoomOf(chart){
+    var zoom=chart.getModel().getComponent('dataZoom',0),share=zoom.getPercentRange(),time=zoom.getValueRange();
+    return share[0]<=0&&share[1]>=100||!isFinite(time[0])?null:{start:time[0],end:time[1]};
+}
+/* A zoom as these points can show it. A line needs two of them: where a longer Granularity leaves fewer inside, it takes in
+   the next one on each side. None of it is in a Window that begins later: that is drawn whole, and the zoom waits. */
+function drawnZoom(zoom,points){
+    var last=points.length-1;
+    if(last<0||zoom.end<=points[0][0]||zoom.start>=points[last][0])return null;
+    var a=points.findIndex(p=>p[0]>=zoom.start),b=last;while(points[b][0]>zoom.end)b--;
+    return b>a?zoom:{start:points[Math.max(0,a-1)][0],end:points[Math.min(last,b+1)][0]};
+}
 var TAB_CHARTS={summary:['summaryRTChart'],timeline:['responseTimeChart','throughputChart','errorRateChart','bytesChart','connectLatencyChart'],errors:['errorPieChart','errorBarChart']};
 function initCharts(){
     // Dispose any existing
@@ -970,7 +1005,7 @@ function initChartsForTab(tab){
     ids.forEach(id=>{
         if(S.charts[id])return; // already initialized
         var el=document.getElementById(id);if(!el)return;
-        S.charts[id]=echarts.init(el);
+        S.charts[id]=newChart(el,'run'); // the Summary's and the Timeline's charts show one part of the run
         S.charts[id].on('dataZoom',()=>{if(S.liveMode){S.liveMode=false;updateExploreUI()}});
         newCharts.push(S.charts[id]);
     });
@@ -994,7 +1029,7 @@ function refreshAfterBucket(){
     try{refreshCharts();refreshErrorCharts();refreshDetailCharts()}finally{S.liveMode=prev;S.testRunning=false}
 }
 function refreshCharts(){
-    if(!S.liveMode)return; // User is exploring — don't overwrite their zoom
+    if(!S.liveMode)return; // User is exploring — the charts hold still
     if(!S.testRunning&&S.timestamps.length>0)return; // Test ended — chart is final
     if(!Object.keys(S.charts).length)return;
     var wStart=groupedWindowStart(),times=S.timestamps.slice(wStart),metric=S.selectedMetric;
@@ -1050,8 +1085,8 @@ function refreshCharts(){
     rtOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null)h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+fmtMs(p.value[1])+'</span></div>'});return h};
     // SLA markline
     if(S.slaConfig.p95&&(metric==='p95'||metric==='p99')){rtOpts.series.length&&(rtOpts.series[0].markLine={silent:true,data:[{yAxis:S.slaConfig.p95,label:{formatter:'SLA',position:'insideEndTop'},lineStyle:{color:'#ef4444',type:'dashed',width:1}}]})}
-    if(shown('summaryRTChart'))S.charts.summaryRTChart.setOption(rtOpts,true);
-    if(shown('responseTimeChart'))S.charts.responseTimeChart.setOption(rtOpts,true);
+    if(shown('summaryRTChart'))drawChart(S.charts.summaryRTChart,rtOpts);
+    if(shown('responseTimeChart'))drawChart(S.charts.responseTimeChart,rtOpts);
     }
 
     // Throughput
@@ -1064,7 +1099,7 @@ function refreshCharts(){
     tpOpts.yAxis=[{type:'value',name:'req/s',min:0,nameTextStyle:{color:getTheme().textColor,fontSize:11},axisLine:{show:false},axisLabel:{color:getTheme().textColor,fontSize:11},splitLine:{lineStyle:{color:getTheme().splitLineColor}}},{type:'value',name:'threads',min:0,nameTextStyle:{color:getTheme().textColor,fontSize:11},axisLine:{show:false},axisLabel:{color:getTheme().textColor,fontSize:11},splitLine:{show:false}}];
     tpOpts.series=tpSeries;
     tpOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null){var v=p.seriesName==='Active Threads'?Math.round(p.value[1]):fmtRate(p.value[1]);h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+v+'</span></div>'}});return h};
-    S.charts.throughputChart.setOption(tpOpts,true);
+    drawChart(S.charts.throughputChart,tpOpts);
     }
 
     // Error Rate
@@ -1074,7 +1109,7 @@ function refreshCharts(){
     var erOpts=commonOpts('Error Rate (%)');erOpts.series=erSeries;
     erOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null)h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+fmtPct(p.value[1])+'</span></div>'});return h};
     if(S.slaConfig.errorRate){erSeries.length&&(erSeries[0].markLine={silent:true,data:[{yAxis:S.slaConfig.errorRate,label:{formatter:'SLA',position:'insideEndTop'},lineStyle:{color:'#ef4444',type:'dashed',width:1}}]})}
-    S.charts.errorRateChart.setOption(erOpts,true);
+    drawChart(S.charts.errorRateChart,erOpts);
     }
 
     // Bytes Throughput
@@ -1090,7 +1125,7 @@ function refreshCharts(){
     });
     var byOpts=commonOpts('KB/sec');byOpts.series=bySeries;
     byOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null)h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+fmtN(p.value[1])+' KB/sec</span></div>'});return h};
-    S.charts.bytesChart.setOption(byOpts,true);
+    drawChart(S.charts.bytesChart,byOpts);
     }
 
     // Connect Time & Latency
@@ -1104,14 +1139,14 @@ function refreshCharts(){
     });
     var clOpts=commonOpts('Connect / Latency (ms)');clOpts.series=clSeries;
     clOpts.tooltip.formatter=params=>{if(!params.length)return'';var h='<div style="font-weight:600;margin-bottom:4px">'+fmtTime(params[0].value[0])+'</div>';params.forEach(p=>{if(p.value[1]!=null)h+='<div style="display:flex;gap:6px;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+p.color+'"></span><span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escH(p.seriesName)+'</span><span style="margin-left:auto;font-weight:600;padding-left:8px">'+fmtMs(p.value[1])+'</span></div>'});return h};
-    S.charts.connectLatencyChart.setOption(clOpts,true);
+    drawChart(S.charts.connectLatencyChart,clOpts);
     }
 }
 
 function getTheme(){var dk=darkMode();return{cardColor:dk?'#1e293b':'#ffffff',textColor:dk?'#94a3b8':'#64748b',lineColor:dk?'#374151':'#e2e8f0',splitLineColor:dk?'#1e293b':'#f1f5f9'}}
 
 /* ===== Live / Explore Mode ===== */
-function returnToLive(){S.liveMode=true;S.userZoom=null;document.getElementById('returnLiveBtn').classList.remove('visible');updateExploreUI();refreshCharts()}
+function returnToLive(){S.liveMode=true;delete chosen.zoom.run;updateExploreUI();refreshChartsForce()}
 function updateExploreUI(){
     var ind=document.getElementById('liveIndicator'),lbl=document.getElementById('liveLabel');
     if(!S.liveMode&&S.connected&&!S.lost&&S.testRunning){ind.classList.add('exploring');ind.classList.remove('ended','disconnected');lbl.textContent='EXPLORING';document.getElementById('returnLiveBtn').classList.add('visible')}
@@ -1515,7 +1550,7 @@ function refreshErrorCharts(){
     // name into a text template with String.replace, which reads "$&" and the like in it as commands.
     if(S.charts.errorPieChart){
         var byCode=es.byCode||{},pieData=[];for(var k in byCode)pieData.push({name:k,value:byCode[k]});
-        S.charts.errorPieChart.setOption({animation:false,color:sliceColors(),tooltip:{trigger:'item',confine:true,formatter:p=>escH(p.name)+': '+p.value+' ('+p.percent+'%)',extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:getTheme().textColor,fontSize:10},formatter:errLabel,tooltip:{show:true,formatter:p=>escH(p.name)}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:p=>errLabel(p.name)},emphasis:{itemStyle:{shadowBlur:10}}}]},true);
+        drawChart(S.charts.errorPieChart,{animation:false,color:sliceColors(),tooltip:{trigger:'item',confine:true,formatter:p=>escH(p.name)+': '+p.value+' ('+p.percent+'%)',extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:getTheme().textColor,fontSize:10},formatter:errLabel,tooltip:{show:true,formatter:p=>escH(p.name)}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:p=>errLabel(p.name)},emphasis:{itemStyle:{shadowBlur:10}}}]});
     }
     // Bar: errors by sampler
     if(S.charts.errorBarChart){
@@ -1523,7 +1558,7 @@ function refreshErrorCharts(){
         var sorted=Object.entries(bySampler).sort((a,b)=>b[1]-a[1]).slice(0,15);
         sorted.forEach(e=>{names.push(e[0]);vals.push(e[1])});
         var barColors=names.map(n=>{var idx=S.knownSamplers.indexOf(n);return getColor(n,idx)});
-        S.charts.errorBarChart.setOption({animation:false,tooltip:{trigger:'axis'},grid:{left:20,right:20,top:10,bottom:80},xAxis:{type:'category',data:names,axisLabel:{color:getTheme().textColor,fontSize:9,rotate:35,formatter:n=>n.length>25?n.substring(0,22)+'...':n}},yAxis:{type:'value',axisLabel:{color:getTheme().textColor,fontSize:10}},series:[{type:'bar',data:vals.map((v,i)=>({value:v,itemStyle:{color:barColors[i]}}))}]},true);
+        drawChart(S.charts.errorBarChart,{animation:false,tooltip:{trigger:'axis'},grid:{left:20,right:20,top:10,bottom:80},xAxis:{type:'category',data:names,axisLabel:{color:getTheme().textColor,fontSize:9,rotate:35,formatter:n=>n.length>25?n.substring(0,22)+'...':n}},yAxis:{type:'value',axisLabel:{color:getTheme().textColor,fontSize:10}},series:[{type:'bar',data:vals.map((v,i)=>({value:v,itemStyle:{color:barColors[i]}}))}]});
     }
 }
 
@@ -1769,6 +1804,7 @@ var COLORS=PALETTES[D.palette]||PALETTES['default'];
 var TOTAL_COLOR='${TOTAL_COLOR}',THREADS_COLOR='${THREADS_COLOR}';
 var LIGHT_SHADES=${JSON.stringify(LIGHT_SHADES)},DARK_SHADES=${JSON.stringify(DARK_SHADES)};
 var sortCol='name',sortAsc=true;
+var chosen={zoom:{},off:{},legendAt:{}};
 
 /* ===== Utilities ===== */
 function gc(n,i){return D.customColors[n]||themeColor(COLORS[Math.max(0,i)%COLORS.length],darkMode())}
@@ -1786,6 +1822,10 @@ ${sliceColors}
 ${fitSamplerList}
 ${toggleSamplerList}
 ${placeColorPicker}
+${newChart}
+${drawChart}
+${zoomOf}
+${drawnZoom}
 ${fmtRate}
 ${fmtRateCSV}
 ${tipRate}
@@ -1807,7 +1847,7 @@ var inited={};
 function initTab(t){if(inited[t])return;inited[t]=true;
 var ids={summary:['summaryRTChart'],timeline:['responseTimeChart','throughputChart','errorRateChart','bytesChart','connectLatencyChart'],errors:['errorPieChart','errorBarChart']};
 var list=ids[t];if(!list)return;
-list.forEach(function(id){var el=document.getElementById(id);if(!el)return;var c=echarts.init(el);renderChart(c,id)});
+list.forEach(function(id){var el=document.getElementById(id);if(!el)return;renderChart(newChart(el,id),id)}); // these charts are not linked: each has a zoom of its own
 window.addEventListener('resize',function(){document.querySelectorAll('.chart-container').forEach(function(el){var ci=echarts.getInstanceByDom(el);if(ci)ci.resize()})})}
 
 /* ===== Chart Rendering ===== */
@@ -1834,7 +1874,7 @@ series.push({name:'\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectN
 var opts=commonOpts((mLabels[metric]||'P95')+' (ms)');opts.series=series;
 // SLA markline
 if(D.slaConfig.p95&&(metric==='p95'||metric==='p99')&&series.length){series[0].markLine={silent:true,data:[{yAxis:D.slaConfig.p95,label:{formatter:'SLA',position:'insideEndTop'},lineStyle:{color:'#ef4444',type:'dashed',width:1}}]}}
-chart.setOption(opts,true)}
+drawChart(chart,opts)}
 
 else if(id==='throughputChart'){
 var series=[];names.forEach(function(n){var data=D.samplers[n]?.throughput||[];series.push({name:n,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,data[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))},yAxisIndex:0})});
@@ -1845,35 +1885,35 @@ series.forEach(function(s){s.tooltip={valueFormatter:tipRate}});
 series.push({name:'Active Threads',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:1,type:'dashed',color:themeColor(THREADS_COLOR,darkMode())},data:ts.map(function(t,i){return[t,(D.overall.activeThreads||[])[i]]}),itemStyle:{color:themeColor(THREADS_COLOR,darkMode())},yAxisIndex:1});
 var opts=commonOpts('req/s');opts.grid.right=80;opts.dataZoom[1].right=80;
 opts.yAxis=[{type:'value',name:'req/s',min:0,nameTextStyle:{color:th.text,fontSize:11},axisLine:{show:false},axisLabel:{color:th.text,fontSize:11},splitLine:{lineStyle:{color:th.split}}},{type:'value',name:'threads',min:0,nameTextStyle:{color:th.text,fontSize:11},axisLine:{show:false},axisLabel:{color:th.text,fontSize:11},splitLine:{show:false}}];
-opts.series=series;chart.setOption(opts,true)}
+opts.series=series;drawChart(chart,opts)}
 
 else if(id==='errorRateChart'){
 var series=[];names.forEach(function(n){var data=D.samplers[n]?.errorRate||[];series.push({name:n,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},areaStyle:{opacity:.1},data:ts.map(function(t,j){return[t,data[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))}})});
 if(D.slaConfig.errorRate&&series.length){series[0].markLine={silent:true,data:[{yAxis:D.slaConfig.errorRate,label:{formatter:'SLA',position:'insideEndTop'},lineStyle:{color:'#ef4444',type:'dashed',width:1}}]}}
-var opts=commonOpts('Error Rate (%)');opts.series=series;chart.setOption(opts,true)}
+var opts=commonOpts('Error Rate (%)');opts.series=series;drawChart(chart,opts)}
 
 else if(id==='bytesChart'){
 var series=[];names.forEach(function(n){var data=D.samplers[n]?.receivedBytesPerSec||[];var kbData=data.map(function(v){return v!=null?v/1024:null});
 series.push({name:n+' (Received)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,kbData[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))}})});
-var opts=commonOpts('KB/sec');opts.series=series;chart.setOption(opts,true)}
+var opts=commonOpts('KB/sec');opts.series=series;drawChart(chart,opts)}
 
 else if(id==='connectLatencyChart'){
 var series=[];names.forEach(function(n){var ct=D.samplers[n]?.avgConnectTime||[],lt=D.samplers[n]?.avgLatency||[];var col=gc(n,D.knownSamplers.indexOf(n));
 series.push({name:n+' (latency)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,lt[j]]}),itemStyle:{color:col}});
 series.push({name:n+' (connect)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:Math.max(1,D.lineThickness-1),type:'dashed'},data:ts.map(function(t,j){return[t,ct[j]]}),itemStyle:{color:col}})});
-var opts=commonOpts('Connect / Latency (ms)');opts.series=series;chart.setOption(opts,true)}
+var opts=commonOpts('Connect / Latency (ms)');opts.series=series;drawChart(chart,opts)}
 
 else if(id==='errorPieChart'){
 var es=D.errorSummary;if(!es||!es.byCode)return;
 var pieData=[];for(var k in es.byCode)pieData.push({name:k,value:es.byCode[k]});
-chart.setOption({animation:false,color:sliceColors(),tooltip:{trigger:'item',confine:true,formatter:function(p){return eH(p.name)+': '+p.value+' ('+p.percent+'%)'},extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10},formatter:errLabel,tooltip:{show:true,formatter:function(p){return eH(p.name)}}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:function(p){return errLabel(p.name)}},emphasis:{itemStyle:{shadowBlur:10}}}]},true)}
+drawChart(chart,{animation:false,color:sliceColors(),tooltip:{trigger:'item',confine:true,formatter:function(p){return eH(p.name)+': '+p.value+' ('+p.percent+'%)'},extraCssText:'max-width:90%;white-space:normal;overflow-wrap:anywhere'},legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10},formatter:errLabel,tooltip:{show:true,formatter:function(p){return eH(p.name)}}},series:[{type:'pie',radius:['30%','60%'],center:['50%','45%'],data:pieData,label:{show:pieData.length<=8,fontSize:11,formatter:function(p){return errLabel(p.name)}},emphasis:{itemStyle:{shadowBlur:10}}}]})}
 
 else if(id==='errorBarChart'){
 var es=D.errorSummary;if(!es||!es.bySampler)return;
 var bNames=[],bVals=[];var sorted=Object.entries(es.bySampler).sort(function(a,b){return b[1]-a[1]}).slice(0,15);
 sorted.forEach(function(e){bNames.push(e[0]);bVals.push(e[1])});
 var barCols=bNames.map(function(n){var idx=D.knownSamplers.indexOf(n);return gc(n,idx)});
-chart.setOption({animation:false,tooltip:{trigger:'axis'},grid:{left:20,right:20,top:10,bottom:80},xAxis:{type:'category',data:bNames,axisLabel:{color:th.text,fontSize:9,rotate:35,formatter:function(n){return n.length>25?n.substring(0,22)+'...':n}}},yAxis:{type:'value',axisLabel:{color:th.text,fontSize:10}},series:[{type:'bar',data:bVals.map(function(v,i){return{value:v,itemStyle:{color:barCols[i]}}})}]},true)}
+drawChart(chart,{animation:false,tooltip:{trigger:'axis'},grid:{left:20,right:20,top:10,bottom:80},xAxis:{type:'category',data:bNames,axisLabel:{color:th.text,fontSize:9,rotate:35,formatter:function(n){return n.length>25?n.substring(0,22)+'...':n}}},yAxis:{type:'value',axisLabel:{color:th.text,fontSize:10}},series:[{type:'bar',data:bVals.map(function(v,i){return{value:v,itemStyle:{color:barCols[i]}}})}]})}
 }
 
 /* ===== Toggle Controls ===== */

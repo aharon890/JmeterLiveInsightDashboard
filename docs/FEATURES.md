@@ -93,12 +93,12 @@ All Timeline charts share:
 - **Hover tooltips** -- exact values at any data point with sampler name truncation and color dots
 - **Zoom and pan** -- mouse wheel to zoom, drag inside the chart to pan, via dataZoom
 - **Time range slider** -- draggable slider at the bottom of each chart
-- **Legend toggle** -- click legend items to show/hide individual series
+- **Legend toggle** -- click legend items to show/hide individual series; a hidden one stays hidden through updates and filters, until you click it again or another run starts
 - **Legend truncation** -- sampler names capped at 30 characters with hover tooltip for the full name
 - **Smooth lines** -- all series use smooth interpolation
 - **Fullscreen** -- expand any chart to full viewport; header with Exit button stays visible on top
 - **PNG export** -- save-as-image button in the chart toolbox (2x pixel ratio for retina)
-- **Cross-chart zoom sync** -- all five Timeline charts are connected via `echarts.connect()`; zooming or panning one chart synchronizes all others
+- **Cross-chart zoom sync** -- all five Timeline charts are connected via `echarts.connect()`; zooming or panning one chart synchronizes all others, and the Summary tab's Response Time chart shows the same part of the run
 - **Drag-and-drop reorder** -- drag charts by the grip handle to rearrange; order persisted in localStorage
 - **Adaptive time formatting** -- X-axis labels use wall-clock (HH:MM:SS) or elapsed (+HH:MM:SS) depending on the time display toggle
 - **Smart Y-axis formatting** -- response time axes auto-adapt between ms, s, and min depending on magnitude
@@ -363,7 +363,7 @@ Charts auto-scroll with incoming data. The indicator badge shows "LIVE" with a p
 
 ### Explore Mode
 When a user zooms or pans any chart (via mouse wheel, click-drag, or slider), the dashboard enters explore mode:
-- All charts freeze at the user's zoom position
+- All charts freeze at the user's zoom position: another tab, filter, theme or the end of the run draws them again at the same part of the run
 - Incoming data continues to accumulate in memory
 - Metric cards and the sampler table continue updating in real-time
 - The indicator badge changes to "EXPLORING" (blue)

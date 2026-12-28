@@ -55,13 +55,13 @@ All charts support these interactions via ECharts:
 | **Hover tooltip** | Mouse over data point | Shows exact values with sampler name and color dots |
 | **Zoom and pan** | Mouse wheel to zoom, drag inside the chart to pan | Changes the visible time range |
 | **Time range slider** | Drag handles at bottom | Adjusts visible time range |
-| **Legend toggle** | Click legend item | Shows/hides that series |
+| **Legend toggle** | Click legend item | Shows/hides that series, through updates and filters too |
 | **Cross-chart sync** | Hover/zoom any chart | All 5 Timeline charts follow via `echarts.connect()` |
 
 ### Zoom and Explore Mode
 
 When you zoom into any chart, the dashboard enters **Explore mode**:
-- All charts freeze at your zoom position
+- All charts freeze at your zoom position, the Summary tab's too, and stay there when you change a filter, the theme or the tab, and when the run ends
 - Incoming data continues accumulating in memory
 - The header badge changes from "LIVE" to "EXPLORING" (blue)
 - A floating "Return to Live" button appears at the bottom-right

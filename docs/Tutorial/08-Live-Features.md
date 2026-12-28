@@ -47,7 +47,7 @@ Normal operating state. Charts auto-scroll with incoming data. Metric cards, tab
 ### EXPLORING
 
 When a user zooms or pans any chart (mouse wheel, click-drag, or slider), the dashboard enters Explore mode:
-- All charts freeze at the user's zoom position
+- All charts freeze at the user's zoom position, also when a filter, the theme or the tab changes and when the run ends
 - Incoming data continues accumulating in memory
 - Metric cards and the Samplers table continue updating
 - A floating **"Return to Live"** button appears at the bottom-right
