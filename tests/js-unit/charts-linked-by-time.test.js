@@ -3,7 +3,7 @@
  * the mouse at rest the box is asked for again (F-723). docs/Tutorial/03-Timeline-Tab.md: "All 5 Timeline charts follow".
  *
  * ECharts opens no hover box outside a browser. What is read here is what decides it: the time each chart is pointed at,
- * and the place its box is asked for. The text in the box is tests/playwright/timeline.spec.js.
+ * and the place its box is asked for. The text in the box is tests/playwright/chart-hover.spec.js.
  */
 'use strict';
 
