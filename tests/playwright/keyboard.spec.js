@@ -19,11 +19,14 @@
 const { test, expect } = require('./fixtures');
 const { openDashboard, sendToPage, settled, openSnapshot } = require('./setup/dashboard');
 const { loadRun, manySamplersCatchup } = require('./setup/run-data');
+const basic = require('./fixtures/catchup-basic.json');
 
 const DATA = [
   { name: 'fixture', load: (page) => openDashboard(page) },
   { name: '300 samplers, long names', load: (page) => loadRun(page, manySamplersCatchup()) },
 ];
+/** The fixture's run with 8 points in time instead of 2: enough for a first, a second and a last one, and for a zoom in. */
+const EIGHT_POINTS = { load: (page) => loadRun(page, { ...basic, recentBuckets: Array.from({ length: 8 }, (_, i) => ({ ...basic.recentBuckets[i % 2], timestamp: basic.recentBuckets[0].timestamp + i * 2000 })) }) };
 const TABS = ['summary', 'timeline', 'samplers', 'errors'];
 
 /** Opens the page in a colour mode and window size (the mode as the page saves it, before it loads). */
@@ -428,8 +431,8 @@ async function tabTo(page, re, max = 80) {
 // The page and an exported snapshot, which is a copy of its own.
 for (const where of ['the page', 'an exported snapshot']) {
   /** The dashboard, or its snapshot with the same means to read the focus. */
-  async function view(page, testInfo) {
-    await open(page, DATA[0]);
+  async function view(page, testInfo, data = DATA[0]) {
+    await open(page, data);
     if (where === 'the page') return page;
     const snap = await openSnapshot(page, testInfo, 'keyboard');
     await snap.setViewportSize({ width: 1280, height: 720 });
@@ -478,7 +481,7 @@ for (const where of ['the page', 'an exported snapshot']) {
   // The canvas takes no key: the chart's element does. What it asks ECharts for is tests/js-unit/keyboard-charts.test.js;
   // here is what only a browser shows: the focus, the hover box and its text, which is read out, and the file.
   test(`F-261, ${where}: Tab reaches the Summary chart; its values, zoom and legend work by key, what it shows is read out, and so does its Save PNG`, async ({ page, context }, testInfo) => {
-    const v = await view(page, testInfo), decoder = await context.newPage();
+    const v = await view(page, testInfo, EIGHT_POINTS), decoder = await context.newPage();
     const chart = v.getByRole('application', { name: 'Response Time Over Time', exact: true }), box = chart.locator('.chart-tip'), says = v.locator('#chartSays');
     const model = (what) => chart.evaluate((el, w) => {
       const m = echarts.getInstanceByDom(el).getModel(), share = m.getComponent('dataZoom', 0).getPercentRange(), legend = m.getComponent('legend', 0);

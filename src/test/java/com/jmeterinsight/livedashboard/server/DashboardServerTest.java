@@ -1541,7 +1541,8 @@ class DashboardServerTest {
      */
     @Test
     void testCatchupIsStreamedNotBuiltInMemory() throws Exception {
-        LiveAggregator agg = aggregatorOfALongRun(600, 600); // ~29 MB of (columnar) catch-up JSON
+        int slots = 600;
+        LiveAggregator agg = aggregatorOfALongRun(600, slots); // ~29 MB of (columnar) catch-up JSON
 
         int port = findFreePort();
         server = startServer(agg, port);
