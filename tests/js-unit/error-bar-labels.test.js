@@ -1,13 +1,13 @@
 /**
  * Every label of "Errors by Sampler" is drawn whole, on the page and in a snapshot (F-282). The value axis had 20 px for
  * its numbers, so from 100 errors on they lost their first digit: 0 30 60 90 20 50. And a long name at the left began
- * outside the picture. Text is as wide here as ECharts reckons it outside a browser, a few px from a browser's.
+ * outside the picture. The times under a line chart do not run into each other either (F-252). Text is as wide here as ECharts reckons it outside a browser, a few px from a browser's.
  */
 'use strict';
 
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { openPage, openSnapshot, openTab } = require('./chart-page');
+const { openPage, openSnapshot, openTab, TIMELINE } = require('./chart-page');
 const { runCatchup } = require('../playwright/setup/run-data');
 
 /** The texts of the bar chart, each with its box in the chart. */
@@ -57,6 +57,24 @@ for (const where of ['the page', 'a snapshot']) {
             }
         }
         assert.deepStrictEqual(seen, [], 'names that begin outside the chart');
+    });
+
+    test('F-252: on ' + where + ' the times under a chart do not run into each other, however narrow it is', async () => {
+        const over = [];
+        for (const width of [290, 360, 900]) {
+            for (const minutes of [3, 5]) {
+                const live = openPage(runCatchup({ minutes }), { width }), page = where === 'the page' ? live : await openSnapshot(live, { width });
+                await openTab(page, 'timeline');
+                for (const id of TIMELINE) {
+                    const times = labels(page.chart(id)).filter((l) => /^\d\d:\d\d:\d\d$/.test(l.text)), top = Math.min(...times.map((l) => l.top));
+                    const row = times.filter((l) => l.top - top < 4).sort((a, b) => a.left - b.left); // the axis; the slider's own two are lower
+                    assert.ok(row.length >= (width === 900 ? 5 : 2), id + ' at ' + width + ' px has ' + row.length + ' times');
+                    const n = row.slice(1).filter((l, i) => l.left < row[i].right - .5).length;
+                    if (n) over.push(id + ' at ' + width + ' px, ' + minutes + ' minutes: ' + n + ' of ' + (row.length - 1));
+                }
+            }
+        }
+        assert.deepStrictEqual(over, [], 'times that overlap the one before');
     });
 }
 

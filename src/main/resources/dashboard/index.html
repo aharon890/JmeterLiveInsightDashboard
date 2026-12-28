@@ -1252,7 +1252,7 @@ function refreshCharts(){
             // The tooltip shows the full name where truncLegend cut it. ECharts 5.5.0 writes that
             // text into the tooltip as HTML, so the name goes through escH (a formatter's result is used as is).
             legend:{bottom:5,type:'scroll',textStyle:{color:getTheme().textColor,fontSize:10},formatter:truncLegend,tooltip:{show:true,formatter:p=>escH(p.name)}},
-            xAxis:{type:'time',...ends,axisLine:{lineStyle:{color:getTheme().lineColor}},axisLabel:{color:getTheme().textColor,fontSize:11,formatter:v=>fmtTime(v)},splitLine:{show:false}},
+            xAxis:{type:'time',...ends,axisLine:{lineStyle:{color:getTheme().lineColor}},axisLabel:{color:getTheme().textColor,fontSize:11,hideOverlap:true,formatter:v=>fmtTime(v)},splitLine:{show:false}},
             yAxis:{type:'value',name:yName,min:0,minInterval:yName.includes('ms')?1:undefined,nameTextStyle:{color:getTheme().textColor,fontSize:11},axisLine:{show:false},axisLabel:{color:getTheme().textColor,fontSize:11,formatter:yName.includes('ms')||yName.includes('Response')?fmtMsAxis:undefined},splitLine:{lineStyle:{color:getTheme().splitLineColor}}},
             dataZoom:[{type:'inside',xAxisIndex:0},{type:'slider',xAxisIndex:0,bottom:38,height:18,left:65,right:60,labelFormatter:v=>fmtTime(v)}]};
         // minInterval: fmtMsAxis prints whole ms, so ticks closer than 1 ms repeated their
@@ -1629,7 +1629,7 @@ function miniCharts(name){
     var h=detailKey(name),times=S.timestamps,s=S.samplers[name]||{},w=S.samplerSamples[name]||[],metric=S.selectedMetric,col=getColor(name,S.knownSamplers.indexOf(name)),theme=getTheme();
     function mini(kind,key,counts,yAxis,line){
         return['detail-'+kind+'-'+h,{animation:false,grid:{left:10,right:10,top:10,bottom:25,containLabel:true},tooltip:{trigger:'axis',confine:true,textStyle:{fontSize:10}},
-            xAxis:{type:'time',axisLabel:{color:theme.textColor,fontSize:9,formatter:fmtMiniTime},axisLine:{lineStyle:{color:theme.lineColor}},splitLine:{show:false}},dataZoom:[{type:'inside'}],
+            xAxis:{type:'time',axisLabel:{color:theme.textColor,fontSize:9,hideOverlap:true,formatter:fmtMiniTime},axisLine:{lineStyle:{color:theme.lineColor}},splitLine:{show:false}},dataZoom:[{type:'inside'}],
             yAxis:{type:'value',min:0,...yAxis,axisLabel:{color:theme.textColor,fontSize:9,...yAxis.axisLabel},splitLine:{lineStyle:{color:theme.splitLineColor}}},
             series:[{type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:2},...line,data:downsample(times,s[key]||[],key,counts,minuteOf(name,key)),itemStyle:{color:col}}]}];
     }
@@ -2130,7 +2130,7 @@ var th=gT();
 return{animation:false,grid:{left:65,right:30,top:45,bottom:80},
 tooltip:{trigger:'axis',backgroundColor:'rgba(0,0,0,.85)',borderWidth:0,textStyle:{color:'#fff',fontSize:11},confine:true},
 legend:{bottom:5,type:'scroll',textStyle:{color:th.text,fontSize:10},formatter:tL,tooltip:{show:true,formatter:function(p){return eH(p.name)}}},
-xAxis:{type:'time',min:D.timestamps[0],max:D.timestamps[D.timestamps.length-1],axisLine:{lineStyle:{color:th.line}},axisLabel:{color:th.text,fontSize:11,formatter:function(v){return fT(v)}},splitLine:{show:false}},
+xAxis:{type:'time',min:D.timestamps[0],max:D.timestamps[D.timestamps.length-1],axisLine:{lineStyle:{color:th.line}},axisLabel:{color:th.text,fontSize:11,hideOverlap:true,formatter:function(v){return fT(v)}},splitLine:{show:false}},
 yAxis:{type:'value',name:yName,min:0,nameTextStyle:{color:th.text,fontSize:11},axisLine:{show:false},axisLabel:{color:th.text,fontSize:11,formatter:yName.indexOf('ms')>=0?fMsAxis:undefined},splitLine:{lineStyle:{color:th.split}}},
 dataZoom:[{type:'inside',xAxisIndex:0},{type:'slider',xAxisIndex:0,bottom:38,height:18,left:65,right:60,labelFormatter:function(v){return fT(v)}}]}}
 
