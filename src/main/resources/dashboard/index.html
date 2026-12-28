@@ -1002,19 +1002,24 @@ function getWindowStart(){
 var chosen={zoom:{},off:{},legendAt:{}};
 function newChart(el,zoom){
     var chart=echarts.init(el),id=el.id;chart.zoomName=zoom;
-    chart.on('datazoom',e=>{var z=turnedTo(chart);if(!z)chart.drawnZoom=null;if(!e.handedOn){if(z)chosen.zoom[zoom]=z;else delete chosen.zoom[zoom]}});
+    chart.on('datazoom',e=>{
+        if(!e.handedOn){var part=turnedTo(chart,e);if(part)chosen.zoom[zoom]=part;else delete chosen.zoom[zoom]} // before a linked chart hears of it
+        var time=chart.getModel().getComponent('dataZoom',0).getValueRange();
+        Object.assign(chart.shown,{start:time[0],end:time[1],part:chosen.zoom[zoom]});
+    });
     ['legendselectchanged','legendselected','legendunselected'].forEach(t=>chart.on(t,e=>{Object.assign(chosen.off[id]||(chosen.off[id]={}),e.selected)}));
     chart.on('legendscroll',e=>{chosen.legendAt[id]=e.scrollDataIndex});
     linkByTime(chart);askAgainAfterZoom(chart);chartKeys(el);
     return chart;
 }
-/* The one way a chart is drawn: its option, with what the tester chose on it. `points`: the times drawn, where it can be
-   without a line that has them. */
+/* The one way a chart is drawn: its option, with what the tester chose on it. `points`: the times drawn, for a
+   chart that can be without a line. */
 function drawChart(chart,option,points){
-    var id=chart.getDom().id,zoom=option.dataZoom&&chosen.zoom[chart.zoomName];
-    zoom=zoom&&drawnZoom(zoom,points||(option.series.length?option.series[0].data:[[option.xAxis.min],[option.xAxis.max]]));
-    if(zoom)option.dataZoom.forEach(z=>{z.startValue=zoom.start;z.endValue=zoom.end});
-    chart.drawnZoom=zoom;
+    var id=chart.getDom().id;
+    if(option.dataZoom){
+        var shown=chart.shown=drawnZoom(chosen.zoom[chart.zoomName],points||option.series[0].data);
+        if(shown.part)option.dataZoom.forEach(z=>{z.startValue=shown.start;z.endValue=shown.end});
+    }
     option.tooltip.className='chart-tip';
     if(option.legend){option.legend.selected=chosen.off[id]||{};option.legend.scrollDataIndex=chosen.legendAt[id]||0}
     chart.setOption(option,true);
@@ -1025,30 +1030,44 @@ function zoomOf(chart){
     var zoom=chart.getModel().getComponent('dataZoom',0),share=zoom.getPercentRange(),time=zoom.getValueRange();
     return share[0]<=0&&share[1]>=100||!isFinite(time[0])?null:{start:time[0],end:time[1]};
 }
-/* A zoom as these points can show it, `part` being what is chosen of it. A point stands at its period's start: from a
-   Granularity longer than an update on, the zoom begins at the start of the period it begins in, or that period would be
-   gone. A line needs two points: where fewer are inside, the zoom takes in the next one, or the one before it in the last
-   period, which goes on to the run's last update and not to its point. A Window that begins inside the zoom cuts it; one
-   that begins after it is drawn whole. The zoom chosen stays as it is through all of this. */
+/* What a chart shows of the run with these points (chart.shown): start and end, and `part`, the zoom chosen; without a part
+   it is the whole. `run` is the run's last update. A point stands at its period's start: from a Granularity longer than an
+   update on, the zoom begins at the start of the period it begins in, or that period would be gone. A line needs two
+   points: where fewer are inside, the zoom takes in the next one, or the one before it in the last period, which goes on
+   to the run's last update and not to its point. A Window that begins inside the zoom cuts it; one that begins after it is
+   drawn whole. The zoom chosen stays as it is through all of this. */
 function drawnZoom(zoom,points){
-    var last=points.length-1,from=points[0][0],to=points[last][0];
-    if(last<1||!(zoom.end>from&&zoom.start<lastSlot()))return null;
-    var part={start:Math.max(from,zoom.start),end:Math.min(to,zoom.end)},shown={start:part.start,end:part.end,part:part},a=0,b=last;
-    while(a<last-1&&points[a+1][0]<=part.start)a++;
-    while(points[b][0]>part.end)b--;
+    var last=points.length-1,shown={points:points,run:lastSlot()};if(last<0)return shown;
+    shown.start=points[0][0];shown.end=points[last][0];
+    if(!zoom||last<1||!(zoom.end>shown.start&&zoom.start<shown.run))return shown;
+    shown.part=zoom;shown.start=Math.max(shown.start,zoom.start);shown.end=Math.min(shown.end,zoom.end);
+    var a=periodAt(points,shown.start),b=last;while(points[b][0]>shown.end)b--;
     if(b-a<2||points[a+1][0]-points[a][0]>bucketSpan(1))shown.start=points[a][0];
     if(b<=a)shown.end=points[a+1][0];
     return shown;
 }
-/* The part a chart was turned to by hand, to be kept. The chart may show more than the part chosen (drawnZoom). Taken as it
-   is shown, the part would grow by a period with every chart turned in its turn, the Summary's and then a Timeline's. So an
-   end that did not move stays where it was chosen, and one that did keeps its distance, which grows and shrinks with the
-   zoom; only one zoomed out to the end of the axis is that end. */
-function turnedTo(chart){
-    var now=zoomOf(chart),was=chart.drawnZoom;if(!now||!was)return now;
-    var by=(now.end-now.start)/(was.end-was.start),share=chart.getModel().getComponent('dataZoom',0).getPercentRange();
-    var end=(k,atEdge)=>Math.abs(now[k]-was[k])<1?was.part[k]:atEdge&&Math.abs(by-1)>.001?now[k]:now[k]+(was.part[k]-was[k])*Math.min(2,by);
-    return{start:end('start',share[0]<=0),end:end('end',share[1]>=100)};
+/* The place of the point whose period a time lies in; there is always one after it. */
+function periodAt(points,time){var i=0;while(i<points.length-2&&points[i+1][0]<=time)i++;return i}
+/* The part a chart was turned to, to be kept; null for the whole. The chart can show more than the part chosen (drawnZoom).
+   Taken as it is shown, the part would grow by a period each time the Summary's and a Timeline's chart are used in turn. So:
+   - an end that did not move stays where it was chosen, also where the chart cannot show that place;
+   - an end that moved alone is taken as it is shown, as a hand put it there, and so is a part marked on the slider;
+   - with a pan or the wheel an end keeps its distance to the one shown, which grows and shrinks with the zoom, one period
+     at most. An end at the edge of the axis is the edge, and at the right that is the run's last update: the last point
+     stands before it;
+   - a part that would be turned round, or shorter than an update, is taken as it is shown, both ends of it. */
+function turnedTo(chart,e){
+    var now=zoomOf(chart),was=chart.shown;if(!now)return null;
+    var share=chart.getModel().getComponent('dataZoom',0).getPercentRange(),by=(now.end-now.start)/(was.end-was.start),pan=Math.abs(by-1)<.001;
+    var part=was.part||{start:was.start,end:was.run},shown={start:now.start,end:share[1]>=100?was.run:now.end};
+    var stands=k=>Math.abs(now[k]-was[k])<1,byHand=!e.batch&&(stands('start')||stands('end')||e.from&&!pan); // the wheel sends a batch, the slider says from where
+    var inside=(k,far,atEdge)=>{
+        if(byHand||atEdge||!(far>0))return 0;
+        var i=periodAt(was.points,now[k]);return Math.min(far*by,was.points[i+1][0]-was.points[i][0]);
+    };
+    var kept={start:stands('start')?part.start:shown.start+inside('start',part.start-was.start,share[0]<=0&&!pan),
+        end:stands('end')?part.end:shown.end-inside('end',was.end-part.end,share[1]>=100)};
+    return kept.end-kept.start<bucketSpan(1)?shown:kept;
 }
 /* What linked charts hand each other is a time, never a place. echarts.connect hands a hover on as "the 40th point of the
    first line": in another chart that is a line with no value there when the first request did not run then, and its box
@@ -1135,7 +1154,7 @@ function chartKey(chart,key,shift){
         from=Math.max(0,Math.min(100-to,from));
         // A zoom with too few points for a line can show the whole run: 0 and - end it there too
         var over=to===100&&!step&&chosen.zoom[chart.zoomName];
-        if((from!==share[0]||to!==width||over)&&!(by<1&&line.getData().count()<4))chart.dispatchAction({type:'dataZoom',start:from,end:from+to});
+        if((from!==share[0]||to!==width||over)&&!(by<1&&line.getData().count()<4))chart.dispatchAction({type:'dataZoom',batch:[{start:from,end:from+to}]}); // as the wheel sends it
         time=zoomOf(chart)||{start:zoom.getValueRange()[0],end:zoom.getValueRange()[1]};
         if(underKeys===el&&el.at>=time.start&&el.at<=time.end)pointAtValue(chart);else leaveChart(el);
         var label=model.getComponent('xAxis',0).get(['axisLabel','formatter']);
@@ -1655,7 +1674,7 @@ function reinitDetailCharts(){S.expandedSamplers.forEach(name=>{var h=detailKey(
 function refreshDetailCharts(changed){
     if(!changed&&(!S.testRunning&&S.timestamps.length>0||chosen.zoom.mini))return;
     S.expandedSamplers.forEach(name=>{if(!S.detailCharts['detail-rt-'+detailKey(name)])return;
-        miniCharts(name).forEach(([id,option])=>{var c=S.detailCharts[id];if(changed)drawChart(c,option);else c.setOption({series:[{data:option.series[0].data}]})});
+        miniCharts(name).forEach(([id,option])=>{var c=S.detailCharts[id];if(changed)drawChart(c,option);else{c.setOption({series:[{data:option.series[0].data}]});c.shown=drawnZoom(null,option.series[0].data)}});
     });
 }
 
@@ -2064,6 +2083,7 @@ ${document.getElementById('chartHelp').outerHTML}
 var D=${jsonForScript(snap)};
 function bucketSpan(g){return g*${S.updateIntervalMs||2000}}
 function lastSlot(){return D.timestamps[D.timestamps.length-1]}
+var POINTS=D.timestamps.map(function(t){return[t]});
 var PALETTES=${JSON.stringify(PALETTES)},PICKER_COLORS=${JSON.stringify(PICKER_COLORS)};
 var COLORS=PALETTES[D.palette]||PALETTES['default'];
 var TOTAL_COLOR='${TOTAL_COLOR}',THREADS_COLOR='${THREADS_COLOR}';
@@ -2096,6 +2116,7 @@ ${newChart}
 ${drawChart}
 ${zoomOf}
 ${drawnZoom}
+${periodAt}
 ${turnedTo}
 ${linkByTime}
 ${actionFromLinkedChart}
@@ -2156,7 +2177,7 @@ series.push({name:'\\u03A3 Total',type:'line',symbol:'none',smooth:true,connectN
 var opts=commonOpts((mLabels[metric]||'P95')+' (ms)');opts.series=series;
 // SLA markline
 if(D.slaConfig.p95&&(metric==='p95'||metric==='p99')&&series.length){series[0].markLine={silent:true,data:[{yAxis:D.slaConfig.p95,label:{formatter:'SLA',position:'insideEndTop'},lineStyle:{color:'#ef4444',type:'dashed',width:1}}]}}
-drawChart(chart,opts)}
+drawChart(chart,opts,POINTS)}
 
 else if(id==='throughputChart'){
 var series=[];names.forEach(function(n){var data=D.samplers[n]?.throughput||[];series.push({name:n,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,data[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))},yAxisIndex:0})});
@@ -2167,23 +2188,23 @@ series.forEach(function(s){s.tooltip={valueFormatter:tipRate}});
 series.push({name:'Active Threads',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:1,type:'dashed',color:themeColor(THREADS_COLOR,darkMode())},data:ts.map(function(t,i){return[t,(D.overall.activeThreads||[])[i]]}),itemStyle:{color:themeColor(THREADS_COLOR,darkMode())},yAxisIndex:1});
 var opts=commonOpts('req/s');opts.grid.right=80;opts.dataZoom[1].right=80;
 opts.yAxis=[{type:'value',name:'req/s',min:0,nameTextStyle:{color:th.text,fontSize:11},axisLine:{show:false},axisLabel:{color:th.text,fontSize:11},splitLine:{lineStyle:{color:th.split}}},{type:'value',name:'threads',min:0,nameTextStyle:{color:th.text,fontSize:11},axisLine:{show:false},axisLabel:{color:th.text,fontSize:11},splitLine:{show:false}}];
-opts.series=series;drawChart(chart,opts)}
+opts.series=series;drawChart(chart,opts,POINTS)}
 
 else if(id==='errorRateChart'){
 var series=[];names.forEach(function(n){var data=D.samplers[n]?.errorRate||[];series.push({name:n,type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},areaStyle:{opacity:.1},data:ts.map(function(t,j){return[t,data[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))}})});
 if(D.slaConfig.errorRate&&series.length){series[0].markLine={silent:true,data:[{yAxis:D.slaConfig.errorRate,label:{formatter:'SLA',position:'insideEndTop'},lineStyle:{color:'#ef4444',type:'dashed',width:1}}]}}
-var opts=commonOpts('Error Rate (%)');opts.series=series;drawChart(chart,opts)}
+var opts=commonOpts('Error Rate (%)');opts.series=series;drawChart(chart,opts,POINTS)}
 
 else if(id==='bytesChart'){
 var series=[];names.forEach(function(n){var data=D.samplers[n]?.receivedBytesPerSec||[];var kbData=data.map(function(v){return v!=null?v/1024:null});
 series.push({name:n+' (Received)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,kbData[j]]}),itemStyle:{color:gc(n,D.knownSamplers.indexOf(n))}})});
-var opts=commonOpts('KB/sec');opts.series=series;drawChart(chart,opts)}
+var opts=commonOpts('KB/sec');opts.series=series;drawChart(chart,opts,POINTS)}
 
 else if(id==='connectLatencyChart'){
 var series=[];names.forEach(function(n){var ct=D.samplers[n]?.avgConnectTime||[],lt=D.samplers[n]?.avgLatency||[];var col=gc(n,D.knownSamplers.indexOf(n));
 series.push({name:n+' (latency)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:D.lineThickness},data:ts.map(function(t,j){return[t,lt[j]]}),itemStyle:{color:col}});
 series.push({name:n+' (connect)',type:'line',symbol:'none',smooth:true,connectNulls:true,lineStyle:{width:Math.max(1,D.lineThickness-1),type:'dashed'},data:ts.map(function(t,j){return[t,ct[j]]}),itemStyle:{color:col}})});
-var opts=commonOpts('Connect / Latency (ms)');opts.series=series;drawChart(chart,opts)}
+var opts=commonOpts('Connect / Latency (ms)');opts.series=series;drawChart(chart,opts,POINTS)}
 
 else if(id==='errorPieChart'){
 var es=D.errorSummary;if(!es||!es.byCode)return;

@@ -373,7 +373,7 @@ Charts auto-scroll with incoming data. The indicator badge shows "LIVE" with a p
 
 ### Explore Mode
 When a user zooms or pans any chart (via mouse wheel, click-drag, or slider), the dashboard enters explore mode:
-- All charts freeze at the user's zoom position: another tab, filter, theme or the end of the run draws them again at the same part of the run. At a granularity coarser than 2s that part begins with the whole period it begins in; back at 2s it is the part that was chosen
+- All charts freeze at the user's zoom position: another tab, filter, theme or the end of the run draws them again at the same part of the run. At a granularity coarser than 2s that part begins with the whole period it begins in, and a part inside the run's last period is shown as the last two points; back at 2s it is the part that was chosen. One end dragged there is kept where it was put, and the other one stays where it was chosen
 - Incoming data continues to accumulate in memory
 - Metric cards and the sampler table continue updating in real-time
 - The indicator badge changes to "EXPLORING" (blue)
