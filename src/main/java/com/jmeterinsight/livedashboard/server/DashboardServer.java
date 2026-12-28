@@ -255,6 +255,7 @@ public class DashboardServer {
         if (heartbeat != null) {
             heartbeat.shutdownNow();
         }
+        letReadersFinish();
         for (SseClient client : sseClients) {
             client.drop();
         }
@@ -268,6 +269,28 @@ public class DashboardServer {
 
     public boolean isStopped() {
         return stopped;
+    }
+
+    private static final long LAST_FRAMES_MS = 1000;
+
+    /**
+     * Gives every tab what is already queued for it, for a second at most: the last frame says that a new test starts,
+     * and dropped with the queue it reached almost no tab, which then went over to the new run by itself (F-168).
+     * A reader that does not read is dropped after it, before the server is stopped: the JDK closes each stream,
+     * and that waits for the write in progress.
+     */
+    private void letReadersFinish() {
+        for (SseClient client : sseClients) {
+            client.endOnceWritten();
+        }
+        long giveUp = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(LAST_FRAMES_MS);
+        try {
+            while (!sseClients.isEmpty() && System.nanoTime() < giveUp) {
+                Thread.sleep(10);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /**
@@ -684,6 +707,7 @@ public class DashboardServer {
             snapshot = aggregator.snapshotCatchup(testName);
             sseClients.add(client);
         }
+        if (stopped) client.endOnceWritten(); // it came while the others got their last frames
         onClientConnected();
 
         log.debug("SSE client connected. Total clients: {}", sseClients.size());
@@ -1018,6 +1042,7 @@ public class DashboardServer {
         private final OutputStream outputStream;
         private final HttpExchange exchange;
         private volatile boolean alive = true;
+        private boolean ending = false; // guarded by queue
 
         // Frames waiting for this client's writer, oldest first. A sender only ever adds here.
         // The stream is written by one thread, the client's own handler thread: the catch-up
@@ -1088,15 +1113,16 @@ public class DashboardServer {
 
         /**
          * Writes every queued frame, in order, as it arrives. Runs on the client's handler
-         * thread and returns when the reader is gone or was dropped.
+         * thread and returns when the reader is gone or was dropped, or has all of it and the
+         * server ends.
          */
         void writeQueuedFrames() {
             try {
                 while (true) {
                     String[] frame;
                     synchronized (queue) {
-                        while (alive && queue.isEmpty()) queue.wait();
-                        if (!alive) return;
+                        while (alive && queue.isEmpty() && !ending) queue.wait();
+                        if (!alive || queue.isEmpty()) return;
                         frame = queue.poll();
                         queuedChars -= frame[1].length();
                     }
@@ -1115,6 +1141,14 @@ public class DashboardServer {
             sb.append("data: ").append(data).append("\n\n");
             outputStream.write(sb.toString().getBytes(StandardCharsets.UTF_8));
             outputStream.flush();
+        }
+
+        /** Ends the client once its writer has written what is queued. */
+        void endOnceWritten() {
+            synchronized (queue) {
+                ending = true;
+                queue.notifyAll();
+            }
         }
 
         /**

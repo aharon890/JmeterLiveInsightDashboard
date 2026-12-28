@@ -92,7 +92,7 @@ A busy JMeter is not called lost: 15 seconds are seven signs of life in a row, a
 ### CLOSED
 
 When a **new test starts** in JMeter:
-1. The server broadcasts a `serverClosing` event to all connected browsers
+1. The server broadcasts a `serverClosing` event to all connected browsers, and waits up to a second for them to take it
 2. The old tab receives this and permanently disables auto-reconnect
 3. Badge shows "CLOSED"
 4. The old tab preserves all data from the previous test

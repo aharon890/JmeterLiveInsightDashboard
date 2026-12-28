@@ -603,8 +603,7 @@ If you add tests, update this table and nothing else.
     the same day: Ended 21 ms after the accept, the answer at 23 ms). Every check is judged again on a control case where the state was not reached,
     which must fail it. `--fault no-effect`, `--fault known-gone`, `--data-set 2` (another
     pace, size, and moment for Stop, Shutdown and the kill), `--cases`, `--judge` and
-    `--jar` work as in L8; a known difference that is a race passes, with a note, on a
-    run where the race went the right way. Ports from 48600 (`L7_BASE_PORT`), twenty a
+    `--jar` work as in L8. Ports from 48600 (`L7_BASE_PORT`), twenty a
     case, loopback only; no window opens. It imports L8's helpers (finding JMeter and
     Java, the copy of JMeter with a jar, ports, requests, the catch-up, the results file)
     rather than keeping a copy of them.

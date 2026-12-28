@@ -499,8 +499,12 @@ class DashboardServerTest {
      * debugger, a paused VM, a hung proxy. The connection stays open, so no write to it fails.
      */
     private Socket openStalledSseReader(int port) throws IOException {
+        return openSseReader(port, 4096);
+    }
+
+    private Socket openSseReader(int port, int receiveBuffer) throws IOException {
         Socket socket = new Socket();
-        socket.setReceiveBufferSize(4096); // before connect: the window is agreed there
+        socket.setReceiveBufferSize(receiveBuffer); // before connect: the window is agreed there
         socket.connect(new InetSocketAddress("127.0.0.1", port), 3000);
         socket.getOutputStream().write(("GET /api/events HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\n\r\n")
                 .getBytes(StandardCharsets.US_ASCII));
@@ -1214,32 +1218,62 @@ class DashboardServerTest {
         server = null; // prevent double-stop in tearDown
     }
 
+    /**
+     * A new run in the same JMeter announces itself to the open tabs and stops their server on the next line
+     * (LiveDashboardListener.startDashboard). The stop used to empty each tab's queue, the announcement in it, unless
+     * the tab's writer was quicker; here the writer is still busy with what came before (F-168).
+     */
     @Test
-    void testServerClosingEventSentBeforeStop() throws Exception {
+    void testATabHearsOfTheNewRunThoughItsServerStopsAtOnce() throws Exception {
         int port = findFreePort();
-        LiveAggregator agg = createPopulatedAggregator();
-        server = startServer(agg, port);
+        server = startServer(createPopulatedAggregator(), port);
+        try (Socket tab = openSseReader(port, 1 << 16)) {
+            awaitConnectedClients(port, 1, 5000);
+            flood(server, 5).join(5000); // more than the buffers of both ends hold, so the writer waits for the tab
 
-        // Connect SSE client
-        HttpURLConnection sseConn = openConnection(port, "/api/events");
-        sseConn.setRequestProperty("Accept", "text/event-stream");
-        sseConn.setReadTimeout(5000);
-        sseConn.connect();
-        InputStream sseStream = sseConn.getInputStream();
+            DashboardServer ofTheRunBefore = server;
+            Thread newRun = new Thread(() -> {
+                ofTheRunBefore.broadcastEvent("serverClosing", Map.of("reason", "newTestStarting"));
+                ofTheRunBefore.stop();
+            });
+            newRun.start();
+            while (!server.isStopped()) Thread.sleep(1);
+            Thread.sleep(50); // a stop that drops the tabs has done so by now
 
-        // Read catchup
-        readSseEvent(sseStream, 3000);
+            tab.setSoTimeout(5000);
+            String stream = readToTheEnd(tab.getInputStream());
+            newRun.join(5000);
+            assertTrue(stream.contains("\"event\":\"serverClosing\""), "the tab was told of the new run; its stream of "
+                    + stream.length() + " characters ended with: " + stream.substring(Math.max(0, stream.length() - 200)));
+        }
+    }
 
-        // Broadcast serverClosing then stop (simulates what testStarted does)
-        server.broadcastEvent("serverClosing", Map.of("reason", "newTestStarting"));
+    /** All that arrives before the connection closes, ended or cut off. */
+    private static String readToTheEnd(InputStream is) {
+        ByteArrayOutputStream read = new ByteArrayOutputStream();
+        byte[] buf = new byte[1 << 16];
+        try {
+            for (int len; (len = is.read(buf)) != -1; ) read.write(buf, 0, len);
+        } catch (IOException cutOff) {
+            // a connection that was dropped, not ended
+        }
+        return new String(read.toByteArray(), StandardCharsets.UTF_8);
+    }
 
-        // Read the serverClosing event
-        String event = readSseEvent(sseStream, 3000);
-        assertTrue(event.contains("serverClosing"),
-                "Should receive serverClosing event, got: " + event.substring(0, Math.min(200, event.length())));
-
-        server.stop();
-        sseConn.disconnect();
+    /** The last frames wait for a tab that reads, and only a second for one that does not: the next run starts after them. */
+    @Test
+    void testAStalledReaderDoesNotHoldTheStop() throws Exception {
+        int port = findFreePort();
+        server = startServer(createPopulatedAggregator(), port);
+        try (Socket stalled = openStalledSseReader(port)) {
+            awaitConnectedClients(port, 1, 5000);
+            flood(server, 3).join(5000);
+            Thread stop = new Thread(server::stop, "test-stop");
+            stop.setDaemon(true);
+            stop.start();
+            stop.join(5000);
+            assertFalse(stop.isAlive(), "the stop is still waiting on a reader that does not read");
+        }
     }
 
     // --- Start-up failure handling ---

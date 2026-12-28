@@ -27,8 +27,7 @@
 // the control must FAIL (else it is a checker error): the control is each check's planted fault on every
 // run (as family L8). A check whose failure is a documented difference names it (`known`): it still
 // counts as failed, the exit code leaves it out, and it fails without `known` the day the difference is
-// gone (one that is a race passes with a note when the race went the right way, so the suite does not fail at
-// random). --fault no-effect judges every check on its control's run (each must fail); --fault known-gone
+// gone. --fault no-effect judges every check on its control's run (each must fail); --fault known-gone
 // judges every known check as if its difference were gone (each must fail). --data-set 2 plays every
 // case at another pace, size and moment (25 ms, 36 or 240 iterations, Stop at 6 s, Shutdown at 3 s, the
 // kill at 7 s) instead of data set 1 (40 ms, 24 or 160, 4 s, 4 s, 5 s).
@@ -340,10 +339,10 @@ const CHECKS = [
       return r({ status: 403, alert: 'Stop failed: missing or invalid stop token', stopEnabled: true, rowsB: 'all planned' }, { status: a ? a.status : null, alert: al ? al.message : null, stopEnabled: s ? !s.stopDisabled : null, rowsB: b ? `${rows(b).length} of ${plannedOf(b)}` : null },
         !!a && a.status === 403 && !!al && al.message === 'Stop failed: missing or invalid stop token' && !!s && !s.stopDisabled && rows(b).length > 0 && rows(b).length === plannedOf(b)); } },
   // --- a second run in the same JVM (LID-R-006, R-012, S-036) -------------------------------------
-  { id: 'LID-L7-044', row: 'LID-R-012', case: 'second-run', control: 'kill-new-run', known: 'C-0159', knownRace: true, what: "run 2 starts: the tab attached to run 1 shows CLOSED and the reload link, and keeps run 1's Total Samples", rule: DOC.closed,
+  { id: 'LID-L7-044', row: 'LID-R-012', case: 'second-run', control: 'kill-new-run', what: "run 2 starts: the tab attached to run 1 shows CLOSED and the reload link, and keeps run 1's Total Samples", rule: DOC.closed,
     f: (o) => { const p = pg(o) || {}; const go = (o.times || {}).go; const s = go ? firstSnap(p, go, (x) => x.label === 'CLOSED') : null; const one = rows(J(o), 'jtl1').length;
       return r({ badge: 'CLOSED', reloadLink: true, total: one || null }, s ? { badge: s.label, reloadLink: s.newRun, total: num(s.samples) } : { badge: null, at5s: go ? snapAt(p, go + 5000) : null }, !!s && s.newRun && num(s.samples) === one && one > 0); } },
-  { id: 'LID-L7-045', row: 'LID-S-097', case: 'second-run', control: 'shutdown-page', known: 'C-0159', knownRace: true, what: 'run 2 started: the tab attached to run 1 opens no new /api/events in the 6 s after', rule: `${DOC.closed}: "permanently disables auto-reconnect"`,
+  { id: 'LID-L7-045', row: 'LID-S-097', case: 'second-run', control: 'shutdown-page', what: 'run 2 started: the tab attached to run 1 opens no new /api/events in the 6 s after', rule: `${DOC.closed}: "permanently disables auto-reconnect"`,
     f: (o) => { const p = pg(o) || {}; const go = (o.times || {}).go; const t = go ? eventsTries(p, go, go + 6000) : null;
       return r({ triesIn6s: 0 }, { triesIn6s: t ? t.length : null }, !!go && (p.reloaded == null || p.reloaded >= go + 6000) && t.length === 0); } },
   { id: 'LID-L7-046', row: 'LID-R-006', case: 'second-run', control: 'base', what: 'jmeter.log: "Dashboard server stopped on port P" before run 2\'s start line, which names P', rule: `${DOC.closed}: "A new server starts on the same port"`,
@@ -725,9 +724,6 @@ function judge(dir, ctxOf, skipped) {
     if (c.known && status !== 'checker-error') {
       if (fault === 'known-gone') { status = 'fail'; note = `planted fault: the known difference ${c.known} gone. ${note}`; v = { ...v, actual: v.expected }; }
       else if (status === 'fail') known = c.known;
-      // A difference that is a race (knownRace) can go the right way on one run: that run passes, with a note, so
-      // the suite does not fail at random; known-gone still shows that the check can see the difference gone.
-      else if (c.knownRace) note = `the known difference ${c.known} is a race and went the right way this run. ${note}`;
       else { status = 'fail'; note = `the known difference ${c.known} is gone: take it out of the check. ${note}`; }
     }
     const line = { ...base, expected: textOf(v.expected), actual: textOf(v.actual), status, note: note.trim() };
