@@ -499,14 +499,15 @@ class DashboardServerTest {
      * debugger, a paused VM, a hung proxy. The connection stays open, so no write to it fails.
      */
     private Socket openStalledSseReader(int port) throws IOException {
-        return openSseReader(port, 4096);
+        return request(port, "/api/events", 4096);
     }
 
-    private Socket openSseReader(int port, int receiveBuffer) throws IOException {
+    /** Sends a request on a raw socket; the caller reads the answer, or does not. */
+    private Socket request(int port, String path, int receiveBuffer) throws IOException {
         Socket socket = new Socket();
         socket.setReceiveBufferSize(receiveBuffer); // before connect: the window is agreed there
         socket.connect(new InetSocketAddress("127.0.0.1", port), 3000);
-        socket.getOutputStream().write(("GET /api/events HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\n\r\n")
+        socket.getOutputStream().write(("GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\n\r\n")
                 .getBytes(StandardCharsets.US_ASCII));
         socket.getOutputStream().flush();
         return socket;
@@ -607,6 +608,43 @@ class DashboardServerTest {
             flood.join(20000);
             assertFalse(flood.isAlive(), "the broadcasts did not finish");
             awaitConnectedClients(port, 0, 5000);
+        }
+    }
+
+    /**
+     * Two long answers are built at a time, and a reader that stopped in the middle of its own kept that turn while
+     * the server waited for it: with two of them no new tab got any data (F-359).
+     */
+    @Test
+    void testANewTabGetsItsCatchupWhileTwoOthersStoppedInTheMiddleOfTheirs() throws Exception {
+        assertANewTabGetsItsCatchupWhileTwoReadersStopped("/api/events");
+    }
+
+    /** The same with the history: nothing drops such a request, so there it was for good. */
+    @Test
+    void testANewTabGetsItsCatchupWhileTwoHistoryRequestsStopped() throws Exception {
+        assertANewTabGetsItsCatchupWhileTwoReadersStopped("/api/history");
+    }
+
+    private void assertANewTabGetsItsCatchupWhileTwoReadersStopped(String path) throws Exception {
+        int port = findFreePort();
+        server = startServer(aggregatorOfALongRun(600, 200), port); // ~10 MB an answer, more than the buffers hold
+
+        try (Socket first = request(port, path, 4096); Socket second = request(port, path, 4096)) {
+            Thread.sleep(1000); // both are being written, and wait for their readers
+
+            HttpURLConnection fresh = openConnection(port, "/api/events");
+            fresh.setConnectTimeout(3000);
+            fresh.setReadTimeout(5000);
+            assertEquals(200, fresh.getResponseCode());
+            String start;
+            try {
+                start = new String(fresh.getInputStream().readNBytes(14), StandardCharsets.US_ASCII);
+            } catch (SocketTimeoutException nothingCame) {
+                start = "nothing in 5 s";
+            }
+            assertEquals("event: catchup", start, "a new tab, while two readers of " + path + " had stopped");
+            fresh.disconnect();
         }
     }
 
@@ -1227,7 +1265,7 @@ class DashboardServerTest {
     void testATabHearsOfTheNewRunThoughItsServerStopsAtOnce() throws Exception {
         int port = findFreePort();
         server = startServer(createPopulatedAggregator(), port);
-        try (Socket tab = openSseReader(port, 1 << 16)) {
+        try (Socket tab = request(port, "/api/events", 1 << 16)) {
             awaitConnectedClients(port, 1, 5000);
             flood(server, 5).join(5000); // more than the buffers of both ends hold, so the writer waits for the tab
 
@@ -1373,16 +1411,8 @@ class DashboardServerTest {
                 "the failure must name the address that could not be bound, got: " + e.getMessage());
     }
 
-    /**
-     * The catch-up of a long run used to exist in memory four times over (Map tree,
-     * String, StringBuilder, bytes) while it was written. Here a client reads only the
-     * first bytes, so TCP backpressure parks the server mid-catch-up: whatever it holds
-     * for that client is held right now.
-     */
-    @Test
-    void testCatchupIsStreamedNotBuiltInMemory() throws Exception {
-        // 600 samplers x 600 closed slots: ~29 MB of (columnar) catch-up JSON
-        int samplers = 600, slots = 600;
+    /** So many closed slots of so many samplers, 2 s each, up to now. */
+    private static LiveAggregator aggregatorOfALongRun(int samplers, int slots) {
         // The slots are made in the past, on a stepped clock, then the clock
         // catches up with real time so the server's own timer behaves normally
         long realNow = System.currentTimeMillis();
@@ -1407,6 +1437,18 @@ class DashboardServerTest {
             clockMs.addAndGet(2000);
         }
         clockMs.set(Long.MIN_VALUE); // from here on: the real clock
+        return agg;
+    }
+
+    /**
+     * The catch-up of a long run used to exist in memory four times over (Map tree,
+     * String, StringBuilder, bytes) while it was written. Here a client reads only the
+     * first bytes, so TCP backpressure parks the server mid-catch-up: whatever it holds
+     * for that client is held right now.
+     */
+    @Test
+    void testCatchupIsStreamedNotBuiltInMemory() throws Exception {
+        LiveAggregator agg = aggregatorOfALongRun(600, 600); // ~29 MB of (columnar) catch-up JSON
 
         int port = findFreePort();
         server = startServer(agg, port);

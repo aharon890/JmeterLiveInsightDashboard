@@ -79,8 +79,9 @@ public class DashboardServer {
     private final Object broadcastLock = new Object();
 
     // A catch-up (or /api/history) of a long run is large to write even when
-    // streamed; a few tabs reloading at once must not each hold a slice of
-    // heap and a socket's worth of buffers. Extra requests wait their turn.
+    // streamed; a few tabs reloading at once must not all be built at the same
+    // time beside the test. Extra requests wait their turn. A turn is for building
+    // only: ReaderStream gives it back while a write waits for its reader.
     private final Semaphore catchupPermits = new Semaphore(2);
     private ScheduledExecutorService scheduler;
     private ScheduledExecutorService heartbeat;
@@ -276,8 +277,7 @@ public class DashboardServer {
     /**
      * Gives every tab what is already queued for it, for a second at most: the last frame says that a new test starts,
      * and dropped with the queue it reached almost no tab, which then went over to the new run by itself (F-168).
-     * A reader that does not read is dropped after it, before the server is stopped: the JDK closes each stream,
-     * and that waits for the write in progress.
+     * Who has not read all of it by then is dropped.
      */
     private void letReadersFinish() {
         for (SseClient client : sseClients) {
@@ -700,7 +700,8 @@ public class DashboardServer {
         if (gzip) exchange.getResponseHeaders().set("Content-Encoding", "gzip");
         exchange.sendResponseHeaders(200, 0);
 
-        OutputStream os = gzip ? gzipStream(exchange.getResponseBody()) : exchange.getResponseBody();
+        ReaderStream reader = new ReaderStream(exchange.getResponseBody());
+        OutputStream os = gzip ? gzipStream(reader) : reader;
         SseClient client = new SseClient(os, exchange);
         CatchupSnapshot snapshot;
         synchronized (broadcastLock) {
@@ -725,7 +726,7 @@ public class DashboardServer {
             Map<String, Object> extra = new LinkedHashMap<>();
             extra.put("idleTimeoutSeconds", idleTimeoutSeconds);
             extra.put("serverInstanceId", serverInstanceId);
-            catchupPermits.acquire();
+            reader.takeTurn();
             try {
                 sent = client.writeCatchup(out -> {
                     try (JsonGenerator gen = newGenerator(out)) {
@@ -733,7 +734,7 @@ public class DashboardServer {
                     }
                 });
             } finally {
-                catchupPermits.release();
+                reader.giveTurnBack();
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -782,16 +783,68 @@ public class DashboardServer {
         boolean gzip = acceptsGzip(exchange);
         if (gzip) exchange.getResponseHeaders().set("Content-Encoding", "gzip");
         exchange.sendResponseHeaders(200, 0);
-        OutputStream body = gzip ? gzipStream(exchange.getResponseBody()) : exchange.getResponseBody();
-        try (OutputStream os = new BufferedOutputStream(body, 1 << 16)) {
-            catchupPermits.acquire();
+        ReaderStream reader = new ReaderStream(exchange.getResponseBody());
+        try (OutputStream os = new BufferedOutputStream(gzip ? gzipStream(reader) : reader, 1 << 16)) {
+            reader.takeTurn();
             try (JsonGenerator gen = newGenerator(os)) {
                 history.writeBuckets(gen);
             } finally {
-                catchupPermits.release();
+                reader.giveTurnBack();
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * A reader's end of a long answer, used by the thread that builds the answer. It holds that thread's turn
+     * (catchupPermits) and gives it back for as long as a write to the reader takes: two readers that stopped
+     * reading in the middle of their catch-up held both turns, and no new tab got any data until they
+     * were dropped, or for good with /api/history, which nothing drops (F-359).
+     */
+    private final class ReaderStream extends FilterOutputStream {
+        private boolean turn;
+
+        ReaderStream(OutputStream toTheReader) {
+            super(toTheReader);
+        }
+
+        void takeTurn() throws InterruptedException {
+            catchupPermits.acquire();
+            turn = true;
+        }
+
+        void giveTurnBack() {
+            if (!turn) return;
+            turn = false;
+            catchupPermits.release();
+        }
+
+        @Override public void write(int b) throws IOException {
+            write(new byte[]{(byte) b}, 0, 1);
+        }
+
+        @Override public void write(byte[] b, int off, int len) throws IOException {
+            boolean building = turn;
+            giveTurnBack();
+            out.write(b, off, len);
+            if (building) takeTurnAgain();
+        }
+
+        @Override public void flush() throws IOException {
+            boolean building = turn;
+            giveTurnBack();
+            out.flush();
+            if (building) takeTurnAgain();
+        }
+
+        private void takeTurnAgain() throws IOException {
+            try {
+                takeTurn();
+            } catch (InterruptedException dropped) {
+                Thread.currentThread().interrupt();
+                throw new InterruptedIOException("the reader was dropped");
+            }
         }
     }
 
