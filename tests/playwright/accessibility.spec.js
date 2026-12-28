@@ -112,9 +112,6 @@ const KNOWN = [
   { candidate: 'C-0197', rule: 'select-name', what: 'the Preset select has no name', match: (n) => n.target === '#presetSelect' },
   { candidate: 'C-0198', rule: 'color-contrast', what: "the colour picker's \"Custom...\" text, a fixed grey, on the dark theme",
     match: (n, w) => DARK(w) && n.html.includes('>Custom...</span>') && colours(n).fg === '#64748b' },
-  // Of the Samplers table's box too, until its headers became buttons (F-240): a box that holds a Tab stop scrolls with it
-  { candidate: 'C-0199', rule: 'scrollable-region-focusable', what: "a narrow window: the Errors table's sideways scroll box takes no focus (WebKit; Chromium and Firefox focus it themselves)",
-    match: (n, w) => w.size === '390x844' && w.view === 'Errors' && /\.table-section > div:nth-child\(\d\)$/.test(n.target) },
 ];
 
 function explainedBy(v, node, where) {
@@ -182,7 +179,6 @@ const KNOWN_PROOF = [
   { candidate: 'C-0195', mode: MODES[0], size: SIZES[0], view: 'Samplers' },
   { candidate: 'C-0197', mode: MODES[0], size: SIZES[0], view: 'Summary' },
   { candidate: 'C-0198', mode: MODES[1], size: SIZES[0], view: 'colour picker open' },
-  { candidate: 'C-0199', mode: MODES[0], size: SIZES[2], view: 'Errors' },
 ];
 test.describe('axe: the known violations, one test a candidate (each fails until its fault is fixed)', () => {
   for (const proof of KNOWN_PROOF) {
