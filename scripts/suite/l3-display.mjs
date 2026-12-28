@@ -79,8 +79,6 @@ export const L3_DEF = {
 export const KNOWN = [
   { checkId: id(5), known: 'F-092', when: (l) => typeof l.expected === 'string' && l.actual === l.expected.replace(/,/g, ''),
     why: 'the Max Threads card has no thousands comma' },
-  { checkId: id(45), known: 'C-0054', when: (l) => l.actual === 'no badge' && /the Samplers tab open when the catch-up arrives/.test(l.where),
-    why: 'the rows are drawn before the catch-up\'s SLA statuses are taken' },
   { checkId: id(14), known: 'C-0059', when: (l) => l.expected === 'hidden' && /^Apdex /.test(l.actual || ''),
     why: 'a catch-up without an Apdex leaves the badge of before' },
 ];

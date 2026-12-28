@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require('./fixtures');
-const { openDashboard } = require('./setup/dashboard');
+const { openDashboard, sendToPage } = require('./setup/dashboard');
 const fs = require('fs');
 const path = require('path');
 const { runCatchup, loadRun } = require('./setup/run-data');
@@ -61,8 +61,7 @@ test.describe('Samplers Tab', () => {
 
   // Each row's badge is its own sampler's SLA status, and stays with the row when the table is sorted or searched.
   // The test this replaces counted the badges on data with no SLA results, where every row said OK (docs/TODO.md;
-  // repaired and shown red by M-LID-SELFTEST-02). The statuses arrive while the tab is closed: with the tab open, a
-  // catch-up is drawn before its statuses are read (F-110, held by the LID suite's L3 as a known difference).
+  // repaired and shown red by M-LID-SELFTEST-02). The statuses arrive while the tab is closed; the test below has it open.
   test('SLA badges display per row', async ({ page }) => {
     const catchup = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'catchup-basic.json'), 'utf8'));
     catchup.slaStatus = { 'GET /api/products': { p95: 'PASS', errorRate: 'PASS' }, 'POST /api/cart': { p95: 'FAIL', errorRate: 'PASS' },
@@ -81,6 +80,26 @@ test.describe('Samplers Tab', () => {
     expect(await badgeOf(), 'sorted: each badge with its own row').toEqual(expected);
     await page.fill('#samplerSearch', 'checkout');
     await expect.poll(badgeOf, 'searched: the one row keeps its badge').toEqual({ 'GET /api/checkout': 'WARN' });
+  });
+
+  // With the tab open, each message was drawn before its statuses were taken: after a reconnect no row had a badge,
+  // and from then on each row showed the status of the update before, the last one of the run included (F-110).
+  test('with the tab open, each row shows the SLA status that came with its numbers', async ({ page }) => {
+    const statuses = (products, cart, checkout) => ({ 'GET /api/products': { p95: products }, 'POST /api/cart': { p95: cart },
+      'GET /api/checkout': { p95: checkout } });
+    const badges = () => page.locator('#samplerTableBody tr.expandable').evaluateAll((rows) =>
+      Object.fromEntries(rows.map((r) => [r.dataset.sampler, r.querySelector('.sla-badge-mini')?.textContent ?? 'no badge'])));
+    const shown = (products, cart, checkout) => ({ 'GET /api/products': products, 'POST /api/cart': cart, 'GET /api/checkout': checkout });
+    const catchup = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'catchup-basic.json'), 'utf8'));
+    await sendToPage(page, 'catchup', { ...catchup, slaStatus: statuses('PASS', 'FAIL', 'WARN') });
+    expect(await badges(), 'a catch-up').toEqual(shown('PASS', 'FAIL', 'WARN'));
+
+    const update = (slaStatus) => sendToPage(page, 'bucket', { type: 'bucket', testRunning: true, samplerStats: catchup.samplerStats, slaStatus });
+    await update(statuses('FAIL', 'PASS', 'WARN'));
+    expect(await badges(), 'an update').toEqual(shown('FAIL', 'PASS', 'WARN'));
+    await update(statuses('WARN', 'PASS', 'FAIL'));
+    await sendToPage(page, 'event', { event: 'testEnded', data: { endTime: Date.now() } });
+    expect(await badges(), 'the run ended').toEqual(shown('WARN', 'PASS', 'FAIL'));
   });
 
   test('color dots visible per row', async ({ page }) => {

@@ -812,8 +812,9 @@ function handleCatchup(d){
     document.getElementById('testName').textContent=S.testName;document.title=S.testName+' \u2014 Live Dashboard';
     if(d.knownSamplers)d.knownSamplers.forEach(n=>discoverSampler(n));
     if(d.cumulativeStats)updateCards(d.cumulativeStats);
-    if(d.samplerStats){S.samplerStats=d.samplerStats;renderSamplerTable()}
+    // Before renderSamplerTable below too: drawn without them, every badge said OK or was missing (F-110).
     if(d.slaStatus)S.slaStatus=d.slaStatus;
+    if(d.samplerStats){S.samplerStats=d.samplerStats;renderSamplerTable()}
     if(d.recentBuckets)d.recentBuckets.forEach(b=>appendBucket(b));
     if(d.overviewBuckets){S.overview=d.overviewBuckets;if(d.overviewInterval)S.overviewInterval=d.overviewInterval}
     syncOverviewHead();
@@ -848,8 +849,8 @@ function handleBucket(d){
     if(d.overview){if(d.overviewInterval)S.overviewInterval=d.overviewInterval;Array.prototype.push.apply(S.overview,d.overview)}
     syncOverviewHead();
     if(d.cumulative)updateCards(d.cumulative);
+    if(d.slaStatus)S.slaStatus=d.slaStatus; // the rows show it, so it comes first
     if(d.samplerStats){S.samplerStats=d.samplerStats;renderSamplerTable()}
-    if(d.slaStatus)S.slaStatus=d.slaStatus;
     if(d.recentErrors){S.recentErrors=d.recentErrors}
     if(d.errorSummary)S.errorSummary=d.errorSummary;
     scheduleChartRefresh();updateTestStatusUI();renderErrorTable();updateSlaBadge();
