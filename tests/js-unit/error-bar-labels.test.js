@@ -1,6 +1,7 @@
 /**
  * Every label of "Errors by Sampler" is drawn whole, on the page and in a snapshot (F-282). The value axis had 20 px for
- * its numbers, so from 100 errors on they lost their first digit: 0 30 60 90 20 50.
+ * its numbers, so from 100 errors on they lost their first digit: 0 30 60 90 20 50. And a long name at the left began
+ * outside the picture. Text is as wide here as ECharts reckons it outside a browser, a few px from a browser's.
  */
 'use strict';
 
@@ -33,6 +34,29 @@ for (const where of ['the page', 'a snapshot']) {
             const plot = chart.getModel().getComponent('grid', 0).coordinateSystem.getRect();
             assert.ok(plot.height > 150, 'the names leave the bars ' + Math.round(plot.height) + ' px');
         }
+    });
+
+    test('F-282: on ' + where + ' a long name under a bar begins inside the chart, on a phone and on a wide screen, and the hover box has it whole', async () => {
+        const LONG = ['POST /api/v2/checkout/payment-confirm', 'GET /api/v2/catalog/recommendations/for-you', 'GET /b', 'PUT /api/profile/address'];
+        const outside = (chart) => labels(chart).filter((l) => l.left < 0 || l.right > chart.getWidth() || l.bottom > chart.getHeight()).map((l) => l.text + ' from ' + Math.round(l.left) + ' px');
+        const seen = [];
+        for (const width of [290, 360, 900]) {
+            for (const samplers of [6, 15]) {
+                const names = Array.from({ length: samplers }, (_, i) => (LONG[i] || 'DELETE /api/v2/basket/items/' + i)), bySampler = {};
+                names.forEach((name, i) => { bySampler[name] = 90 - i; });
+                const live = openPage({ ...runCatchup(), errorSummary: { byCode: { 500: 90 }, bySampler } }, { width }), page = where === 'the page' ? live : await openSnapshot(live, { width });
+                await openTab(page, 'errors');
+                const chart = page.chart('errorBarChart'), drawn = labels(chart).find((l) => l.text.startsWith('POST')), at = width + ' px, ' + samplers + ' samplers';
+                outside(chart).forEach((l) => seen.push(at + ': ' + l));
+                assert.ok(width < 360 ? drawn.text.length >= 15 : drawn.text === 'POST /api/v2/checkout/...', at + ': ' + drawn.text);
+                assert.strictEqual(chart.getModel().getComponent('xAxis', 0).axis.scale.getLabel({ value: 0 }), names[0], 'the hover box\'s first line');
+                if (width === 900) { // a window made narrower: the chart is laid out again and not drawn anew
+                    chart.resize({ width: 290, height: 280 });
+                    outside(chart).forEach((l) => seen.push(at + ', then 290 px: ' + l));
+                }
+            }
+        }
+        assert.deepStrictEqual(seen, [], 'names that begin outside the chart');
     });
 }
 

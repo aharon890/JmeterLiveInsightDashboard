@@ -33,7 +33,7 @@ Two charts displayed side by side:
 - Vertical bar chart showing the top 15 samplers by error count
 - Per-sampler colors matching the filter bar color dots
 - Sorted by count descending
-- Sampler names truncated at 25 characters in axis labels
+- Sampler names truncated at 25 characters in axis labels, and to fewer in a narrow window; the tooltip shows the full name
 
 ![Errors by Sampler: one bar per sampler, in its chart color](../images/error-bar.png)
 

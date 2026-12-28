@@ -192,7 +192,7 @@ Two charts displayed side by side:
 **Errors by Sampler (Bar):**
 - Vertical bar chart showing the top 15 samplers by error count with per-sampler colors
 - Sorted by count descending
-- Sampler names truncated at 25 characters in axis labels
+- Sampler names truncated at 25 characters in axis labels, and to fewer in a narrow window; the tooltip shows the full name
 - Charts refresh automatically on tab switch
 
 ### Error Details Table

@@ -1776,6 +1776,20 @@ function saveLS(){try{localStorage.setItem('ld_palette',S.currentPalette);localS
 function loadLS(){try{var p=localStorage.getItem('ld_palette');if(p&&PALETTES[p])S.currentPalette=p;var l=localStorage.getItem('ld_line');if(l)S.lineThickness=parseInt(l)||2;var c=localStorage.getItem('ld_colors');if(c)S.customColors=JSON.parse(c);var td=localStorage.getItem('ld_timeDisplay');if(td)S.timeDisplay=td;var pr=localStorage.getItem('ld_presets');if(pr)S.presets=JSON.parse(pr);var hc=localStorage.getItem('ld_hiddenCols');if(hc)S.hiddenCols=JSON.parse(hc)}catch(e){}}
 
 /* ===== Error Breakdown Charts ===== */
+/* "Errors by Sampler" writes each name slanted up to its bar, so a long first name began outside the picture (F-282). The
+   plot moves to the right for it, by a fifth of the chart at most, and each name is cut to the room there is left of its
+   bar, 25 characters at most; the hover box has it whole. ECharts asks for the names at every layout, so this holds in a
+   window made narrower too. 14 px: what the shortest number of the value axis takes, with its gap. */
+function slantedNames(chart,names){
+    var slant=Math.cos(35*Math.PI/180),bar=(left,i)=>left+14+(i+.5)*(chart.getWidth()-left-34)/names.length;
+    var left=Math.max(10,Math.min(chart.getWidth()/5,...names.length?[Math.max(...names.map((n,i)=>10+Math.min(25,n.length)*5*slant+8-bar(10,i)))]:[]));
+    return{left:left,cut:(name,i)=>{
+        var letters=[...name],most=letters.length>25?22:letters.length,label=chart.getModel().getComponent('xAxis',0).getModel('axisLabel');
+        var text=k=>k<letters.length?letters.slice(0,k).join('')+'...':name;
+        while(most>1&&label.getTextRect(text(most)).width*slant>bar(left,i)-8)most--;
+        return text(most);
+    }};
+}
 function refreshErrorCharts(){
     var es=S.errorSummary;if(!es)return;
     // Pie: errors by type, named as in the Errors table of JMeter's HTML report (ErrorTypes.java): a code and
@@ -1792,7 +1806,8 @@ function refreshErrorCharts(){
         var sorted=Object.entries(bySampler).sort((a,b)=>b[1]-a[1]).slice(0,15);
         sorted.forEach(e=>{names.push(e[0]);vals.push(e[1])});
         var barColors=names.map(n=>{var idx=S.knownSamplers.indexOf(n);return getColor(n,idx)});
-        drawChart(S.charts.errorBarChart,{animation:false,tooltip:{trigger:'axis'},grid:{left:10,right:20,top:10,bottom:10,containLabel:true},xAxis:{type:'category',data:names,axisLabel:{color:getTheme().textColor,fontSize:9,rotate:35,formatter:n=>n.length>25?n.substring(0,22)+'...':n}},yAxis:{type:'value',minInterval:1,axisLabel:{color:getTheme().textColor,fontSize:10}},series:[{type:'bar',data:vals.map((v,i)=>({value:v,itemStyle:{color:barColors[i]}}))}]});
+        var fit=slantedNames(S.charts.errorBarChart,names);
+        drawChart(S.charts.errorBarChart,{animation:false,tooltip:{trigger:'axis'},grid:{left:fit.left,right:20,top:10,bottom:10,containLabel:true},xAxis:{type:'category',data:names,axisLabel:{color:getTheme().textColor,fontSize:9,rotate:35,formatter:fit.cut}},yAxis:{type:'value',minInterval:1,axisLabel:{color:getTheme().textColor,fontSize:10}},series:[{type:'bar',data:vals.map((v,i)=>({value:v,itemStyle:{color:barColors[i]}}))}]});
     }
 }
 
@@ -2081,6 +2096,7 @@ ${firstLine}
 ${valueAt}
 ${pointAtValue}
 ${leaveChart}
+${slantedNames}
 ${savePng}
 ${fmtRate}
 ${fmtRateCSV}
@@ -2168,7 +2184,8 @@ var es=D.errorSummary;if(!es||!es.bySampler)return;
 var bNames=[],bVals=[];var sorted=Object.entries(es.bySampler).sort(function(a,b){return b[1]-a[1]}).slice(0,15);
 sorted.forEach(function(e){bNames.push(e[0]);bVals.push(e[1])});
 var barCols=bNames.map(function(n){var idx=D.knownSamplers.indexOf(n);return gc(n,idx)});
-drawChart(chart,{animation:false,tooltip:{trigger:'axis'},grid:{left:10,right:20,top:10,bottom:10,containLabel:true},xAxis:{type:'category',data:bNames,axisLabel:{color:th.text,fontSize:9,rotate:35,formatter:function(n){return n.length>25?n.substring(0,22)+'...':n}}},yAxis:{type:'value',minInterval:1,axisLabel:{color:th.text,fontSize:10}},series:[{type:'bar',data:bVals.map(function(v,i){return{value:v,itemStyle:{color:barCols[i]}}})}]})}
+var fit=slantedNames(chart,bNames);
+drawChart(chart,{animation:false,tooltip:{trigger:'axis'},grid:{left:fit.left,right:20,top:10,bottom:10,containLabel:true},xAxis:{type:'category',data:bNames,axisLabel:{color:th.text,fontSize:9,rotate:35,formatter:fit.cut}},yAxis:{type:'value',minInterval:1,axisLabel:{color:th.text,fontSize:10}},series:[{type:'bar',data:bVals.map(function(v,i){return{value:v,itemStyle:{color:barCols[i]}}})}]})}
 }
 
 /* ===== Toggle Controls ===== */
