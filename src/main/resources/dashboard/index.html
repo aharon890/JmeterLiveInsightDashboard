@@ -1001,7 +1001,7 @@ function getWindowStart(){
 var chosen={zoom:{},off:{},legendAt:{}};
 function newChart(el,zoom){
     var chart=echarts.init(el),id=el.id;chart.zoomName=zoom;
-    chart.on('datazoom',e=>{if(e.handedOn)return;var z=turnedTo(chart);if(z)chosen.zoom[zoom]=z;else delete chosen.zoom[zoom]});
+    chart.on('datazoom',e=>{var z=turnedTo(chart);if(!z)chart.drawnZoom=null;if(!e.handedOn){if(z)chosen.zoom[zoom]=z;else delete chosen.zoom[zoom]}});
     ['legendselectchanged','legendselected','legendunselected'].forEach(t=>chart.on(t,e=>{Object.assign(chosen.off[id]||(chosen.off[id]={}),e.selected)}));
     chart.on('legendscroll',e=>{chosen.legendAt[id]=e.scrollDataIndex});
     linkByTime(chart);askAgainAfterZoom(chart);chartKeys(el);

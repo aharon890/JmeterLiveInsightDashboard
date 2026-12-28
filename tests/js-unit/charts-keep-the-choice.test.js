@@ -162,6 +162,16 @@ test('F-285: with one end of the zoom moved the other stays, and zoomed out to t
     assert.strictEqual(zoomOf(chart).share[0], 0);
 });
 
+test('F-285: a zoom made after the whole run was shown again owes nothing to the one before', async () => {
+    const page = zoomedRun(130, 310), first = page.S.timestamps[0];
+    await granularity(page, 30);
+    await openTab(page, 'timeline');
+    page.chart('responseTimeChart').dispatchAction({ type: 'dataZoom', start: 0, end: 100 });
+    page.chart('throughputChart').dispatchAction({ type: 'dataZoom', startValue: first + 200_000, endValue: first + 400_000 });
+    await granularity(page, 1);
+    assert.deepStrictEqual(seconds(page, 'throughputChart'), [200, 400]);
+});
+
 test('F-285: a Window that begins inside the zoomed part shows the rest of it, and Full the whole part', async () => {
     const page = zoomedRun(300, 470);
     page.handleEvent({ event: 'testEnded', data: { endTime: page.S.timestamps[0] + 480_000 } }); // the Window ends here, and not at the clock's time
