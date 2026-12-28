@@ -1168,12 +1168,12 @@ function chartKey(chart,key,shift){
         return pointAtValue(chart);
     }
     var names=legend?legend.getData().map(e=>e.get('name')).filter(Boolean):[];
-    if(names.length&&(entry||(key==='Enter'||key===' ')&&el.entry!=null)){
+    var at=names.indexOf(el.entry); // by its name: an update can move the entries, or bring new ones
+    if(names.length&&(entry||(key==='Enter'||key===' ')&&at>=0)){
         leaveChart(el);
-        if(entry)el.entry=el.entry==null?(entry>0?0:names.length-1):el.entry+entry;
-        el.entry=Math.max(0,Math.min(names.length-1,el.entry));
-        var name=names[el.entry];
-        chart.dispatchAction(entry?{type:'legendScroll',scrollDataIndex:el.entry}:{type:'legendToggleSelect',name:name});
+        if(entry)at=at<0?(entry>0?0:names.length-1):Math.max(0,Math.min(names.length-1,at+entry));
+        var name=el.entry=names[at];
+        chart.dispatchAction(entry?{type:'legendScroll',scrollDataIndex:at}:{type:'legendToggleSelect',name:name});
         if(legend.isSelected(name))chart.dispatchAction(line&&line.subType==='pie'?{type:'highlight',seriesIndex:0,name:name}:{type:'highlight',seriesName:name});
         return name+': '+(legend.isSelected(name)?'shown, Enter hides it':'hidden, Enter shows it');
     }

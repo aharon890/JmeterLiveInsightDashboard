@@ -185,6 +185,31 @@ for (const where of ['the page', 'a snapshot']) {
     });
 }
 
+test('F-261: Enter hides the entry that was named, also when an update put others before it', async () => {
+    const page = openPage({ ...runCatchup({ running: true, endedAgoMs: 0 }), errorSummary: { byCode: { a500: 5, b404: 4, c503: 3 }, bySampler: { 'GET /search': 12 } } });
+    const update = async (what) => { page.receive({ ...slot(page.S.timestamps[page.S.timestamps.length - 1] + 2000), ...what }); await page.settled(); };
+    const check = async (id, keys, name, what) => {
+        const el = page.document.getElementById(id), said = () => page.document.getElementById('chartSays').textContent;
+        el.focus();
+        keys.forEach((key) => el.press(key));
+        assert.strictEqual(said(), name + ': shown, Enter hides it');
+        const before = names(page.chart(id)).indexOf(name);
+        await update(what);
+        assert.ok(names(page.chart(id)).indexOf(name) > before, 'the update moved it');
+        el.press('Enter');
+        assert.deepStrictEqual([Array.from(hiddenOn(page.chart(id))), said()], [[name], name + ': hidden, Enter shows it']);
+        el.press('ArrowUp');
+        assert.strictEqual(said(), names(page.chart(id)).slice(names(page.chart(id)).indexOf(name) - 1)[0] + ': shown, Enter hides it', 'the one above it now');
+    };
+    const names = (chart) => Array.from(chart.getModel().getComponent('legend', 0).getData().map((e) => e.get('name'))).filter(Boolean);
+    await openTab(page, 'errors');
+    await check('errorPieChart', ['ArrowDown', 'ArrowDown'], 'b404', { errorSummary: { byCode: { c503: 9, z999: 7, a500: 6, b404: 4 }, bySampler: { 'GET /search': 26 } } });
+    // The total of all samplers is the last entry, and a sampler that runs for the first time comes before it
+    page.S.samplerVisibility[page.TOTAL_NAME] = true;
+    await openTab(page, 'summary');
+    await check('summaryRTChart', ['ArrowUp'], page.TOTAL_NAME, { knownSamplers: ['GET /search', 'POST /checkout', 'POST /token', 'GET /a-new-one'] });
+});
+
 test('F-261: an update leaves the box at its value, and a chart the keyboard is not on is asked for none', async () => {
     const page = openPage(runCatchup({ running: true, endedAgoMs: 0 }));
     await openTab(page, 'timeline');
