@@ -103,7 +103,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .filter-toggle-btn.active{background:var(--color-toggle-active-bg);color:var(--color-toggle-active-text)}
 
 /* Sampler checkbox pills (matches report exactly) */
-/* Three rows (a pill is 1.2rem of text and 10px of padding and border, with 6px between rows), then a scroll bar of its
+/* (tabindex=-1 on the list: Firefox makes a box that scrolls a stop of the Tab key of its own, and its check boxes are one already)
+   Three rows (a pill is 1.2rem of text and 10px of padding and border, with 6px between rows), then a scroll bar of its
    own: with 300 samplers the list pushed the cards three screens down. The last 5px are of the gap under the third row: a
    browser zoomed out to two thirds draws the borders thicker, and three rows still fit */
 .filter-sampler-list{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-height:calc(3*(1.2rem + 10px) + 12px + 5px);overflow-y:auto}
@@ -352,7 +353,7 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
             <button class="filter-link-btn" onclick="savePreset()">Save</button>
             <button class="filter-link-btn" onclick="deletePreset()">Delete</button>
         </span>
-        <div class="filter-sampler-list" id="samplerFilterList" role="group" aria-label="Samplers"></div>
+        <div class="filter-sampler-list" id="samplerFilterList" role="group" aria-label="Samplers" tabindex="-1"></div>
         <button class="filter-link-btn" id="samplerListMore" onclick="toggleSamplerList()" style="display:none"></button>
     </div>
 </div>
@@ -1975,7 +1976,7 @@ ${slaBadge}${apdexBadge}
 <label class="filter-label">Samplers:</label>
 <button class="filter-link-btn" onclick="selAll(true)">All</button>
 <button class="filter-link-btn" onclick="selAll(false)">None</button>
-<div class="filter-sampler-list" id="samplerFilters" role="group" aria-label="Samplers">${samplerChecks}</div>
+<div class="filter-sampler-list" id="samplerFilters" role="group" aria-label="Samplers" tabindex="-1">${samplerChecks}</div>
 <button class="filter-link-btn" id="samplerListMore" onclick="toggleSamplerList()" style="display:none"></button>
 </div>
 </div>

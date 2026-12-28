@@ -154,11 +154,11 @@ drift had three different totals in three files. Everything else links here.
 
 | Layer | Count | Command |
 |---|---|---|
-| The page's functions in Node (smoke and regression) | 116 tests in 15 files: 36 laws, 12 on the shades of the palettes, 3 on what the page and a saved file say about the run (added 2026-12-27), 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 2 that the LID suite takes a run's steps from JMeter's calculator (added 2026-12-27), 13 on which sample holds a sub-result (added 2026-12-27), 3 on what a live update's sums may be (added 2026-12-27), 2 on the rates of a run in Statistical mode (added 2026-12-27), 3 on the Docker tools' ports, mounts and image (added 2026-12-27), 1 on the results file of the README's Docker helper (added 2026-12-28), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law, 1 that every page fault of the LID suite finds its text in the page (added 2026-12-28); the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
+| The page's functions in Node (smoke and regression) | 169 tests in 24 files: 36 laws, 25 on the charts (a choice on a chart kept, linked charts, the small charts, a card's drag, Save PNG, the error labels) and 28 on the keyboard (the sampler list, the Samplers table, the charts), each on the page and most on an exported file too (added 2026-12-28), 12 on the shades of the palettes, 3 on what the page and a saved file say about the run (added 2026-12-27), 19 planted faults, 2 that no test plan opens a port to the network (added 2026-12-24), 2 that the LID suite takes a run's steps from JMeter's calculator (added 2026-12-27), 13 on which sample holds a sub-result (added 2026-12-27), 3 on what a live update's sums may be (added 2026-12-27), 2 on the rates of a run in Statistical mode (added 2026-12-27), 3 on the Docker tools' ports, mounts and image (added 2026-12-27), 1 on the results file of the README's Docker helper (added 2026-12-28), 3 of the harness itself, 4 known differences shown as TODO, 1 that every fault names a law, 1 that every page fault of the LID suite finds its text in the page (added 2026-12-28); the docs truth, LID suite L11: 5 checks and 6 planted faults (added 2026-12-23) | `node --test tests/js-unit/*.test.js` |
 | Java, fast tier (smoke) | 323 | `mvn test -DexcludedGroups=slow` |
 | Java, full (regression) | 335 across 18 classes (`SlaRuleTableTest` counts each of its 65 table rows) | `mvn test` |
 | Playwright `@smoke` | 34 | `npm run test:smoke` |
-| Playwright full | 397 across 32 specs | `npm test` |
+| Playwright full | 410 across 33 specs | `npm test` |
 | Docker E2E | 33 checks, D1–D26 (with D1b, D2a, D2b, D3b, D16a–e) | `bash scripts/run-docker-tests.sh` |
 | The settings, LID suite L8 (release check) | 98 checks over 76 JMeter runs, each judged again on a control run; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l8-settings.mjs` |
 | The life of a run, LID suite L7 (release check) | 53 checks in 12 cases (15 JMeter runs, 14 processes; the page in headless Chromium), each judged again on a control case; 2 data sets (`--data-set 2`); added 2026-12-21 | `node scripts/suite/l7-lifecycle.mjs` |
@@ -221,6 +221,11 @@ If you add tests, update this table and nothing else.
     (F1–F16); the column decoder gives back every name and value it was sent
     (D1–D6). Each law must compare at least a set number of values, so it cannot
     pass on nothing.
+  - **The page with its charts** (`chart-page.js`): the whole page and the file it exports, in a small HTML
+    document of its own (`small-dom.js`) over the ECharts the page ships, which lays a chart out in Node too.
+    For what the page decides about a chart: its zoom and hidden lines, what it hands the linked charts, what
+    a click, a drag and a key do. It draws no hover box and knows no CSS: what a box says, and what fits a
+    window, is Playwright's. Something the small document does not know throws, so no test passes on it.
   - **The shades** (`shades.test.js`): in each theme every palette colour is drawn at 3:1
     or more on the chart card, and so is its dot on the sampler's button in the filter bar;
     only a colour under that is swapped, a shade keeps its colour's hue, and no two
@@ -296,12 +301,15 @@ If you add tests, update this table and nothing else.
   `manySamplersCatchup()` (300 samplers, a dozen names over 100 characters with
   markup and non-ASCII letters), and fails on any serious or critical result that no
   known candidate explains; it also checks that nothing of the header, the tab bar
-  and the footer lies outside the window, and that the long names arrive whole.
+  and the footer lies outside the window, down to 320 px and with a long test name, on the page and in an
+  exported snapshot, and that the long names arrive whole.
   `keyboard.spec.js` walks every tab with Tab and Shift+Tab (no trap, the same stops
   reversed, each focus visible in a screenshot and not covered), checks that what the
   mouse can click or read on hover Tab reaches, and drives the tabs, toggles, column menu and
-  Fullscreen with Enter and Space. The known faults are narrow `test.fail` tests
-  that name their candidate (C-0194, C-0195, C-0197 to C-0206, C-0210, C-0211), so a fix turns them
+  Fullscreen with Enter and Space, and the samplers, their colours, the table and a chart with the keys
+  `docs/Tutorial/07-Dark-Mode-Accessibility.md` names. `chart-hover.spec.js` reads the hover box: the same
+  moment on every linked chart, and after a zoom the moment under the mouse. The known faults are narrow `test.fail` tests
+  that name their candidate (C-0194, C-0195, C-0197 to C-0199, C-0202 to C-0204, C-0206, C-0211), so a fix turns them
   red to be removed; an axe entry of a known fault names its cause's colours, so the
   same control failing for another reason still fails the scan.
 - **Docker E2E** (`scripts/run-docker-tests.sh`) — the only layer with real
