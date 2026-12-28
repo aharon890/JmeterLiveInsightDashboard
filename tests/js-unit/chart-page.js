@@ -81,7 +81,7 @@ async function openSnapshot(page, options) {
     page.saved.length = 0;
     await page.exportSnapshot();
     const html = page.saved[0];
-    const scripts = html.split(/<script>/).slice(1).map((s) => s.slice(0, s.search(/<\/script>/)));
+    const scripts = html.split('<script>').slice(1).map((s) => s.slice(0, s.indexOf('</script>')));
     return run(html, scripts[scripts.length - 1], options);
 }
 
