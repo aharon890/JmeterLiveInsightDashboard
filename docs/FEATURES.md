@@ -94,7 +94,7 @@ All Timeline charts share:
 - **Zoom and pan** -- mouse wheel to zoom, drag inside the chart to pan, via dataZoom
 - **Time range slider** -- draggable slider at the bottom of each chart
 - **Keyboard and screen reader** -- each chart, the Errors tab's and the mini-charts too, is one stop of the Tab key and shows its keys: Left and Right go over the values, + and - zoom, Up and Down go over the legend. What a mouse would see in the box is read out. All keys: [Keyboard](Tutorial/07-Dark-Mode-Accessibility.md#keyboard)
-- **Legend toggle** -- click legend items to show/hide individual series; a hidden one stays hidden through updates and filters, until you click it again or another run starts
+- **Legend toggle** -- click legend items to show/hide individual series; a hidden one stays hidden through updates and filters, until you click it again, another run starts, or the page has to connect again (see [Auto-Reconnect](#auto-reconnect))
 - **Legend truncation** -- sampler names capped at 30 characters with hover tooltip for the full name
 - **Smooth lines** -- all series use smooth interpolation
 - **Fullscreen** -- expand any chart to full viewport; header with Exit button stays visible on top
@@ -661,6 +661,8 @@ When the SSE connection drops (server restart, network interruption), the dashbo
 1. Shows "DISCONNECTED" status in the header badge
 2. Waits 3 seconds
 3. Automatically reconnects
+
+The charts then start over with the whole run: a zoom ends, and a line hidden in a legend is back. Both stay when the page itself replaced a connection that had gone silent and the same run answers (see below).
 
 **Exception:** When a new test starts, the server broadcasts a `serverClosing` event before shutting down. The browser receives this and permanently disables auto-reconnect, showing "CLOSED" status. This prevents the old tab from connecting to the new test's server. The old tab preserves all data from the previous test.
 
