@@ -2,6 +2,7 @@
  * The Samplers table with the keyboard and for a screen reader (F-240): a button in each header sorts, and the table says
  * by which column; a button in each row opens its small charts. All rows are one stop for the Tab key, the arrow keys move
  * between them, and an update, which builds the rows anew every few seconds, leaves the keyboard where it is.
+ * And the Columns menu opens on the side where a narrow window has room for it (F-252).
  */
 'use strict';
 
@@ -84,6 +85,22 @@ test('F-240: 300 rows are one stop for the Tab key, the arrow keys move between 
     page.document.getElementById('samplerSearch').value = '00'; // hides that row: the first one shown is the stop
     page.renderSamplerTable();
     assert.deepStrictEqual(stops().map((b) => b.closest('tr').dataset.sampler), ['GET /000']);
+});
+
+test('F-252: the Columns menu opens to the left of its button, and to the right where a narrow window has no room there', async () => {
+    const page = openPage(runCatchup()), menu = page.document.getElementById('colMenu'), button = menu.parentNode.querySelector('button');
+    await openTab(page, 'samplers');
+    // The menu is 176 px wide. The button: first in the toolbar's second row at 320 px, at the end of one row at 360 px and wider
+    for (const [window, left, inside] of [[320, 25, 'right'], [360, 236, 'left'], [1280, 460, 'left']]) {
+        menu.parentNode.getBoundingClientRect = () => ({ left, right: left + 91, width: 91 });
+        Object.defineProperty(menu, 'offsetWidth', { value: 176, configurable: true });
+        button.click();
+        const from = menu.style.left === '0' ? left : left + 91 - 176;
+        assert.ok(from >= 0 && from + 176 <= window, 'at ' + window + ' px it spans ' + from + ' to ' + (from + 176) + ' px');
+        assert.strictEqual(menu.style.left === '0' ? 'right' : 'left', inside);
+        button.click();
+        assert.strictEqual(menu.style.display, 'none');
+    }
 });
 
 // made with love for performance testing

@@ -253,6 +253,16 @@ test.describe('Reflow: the header, the tab bar and the footer fit the window', (
         // The charts and what is above a table are no tables: they fit too
         expect(await view.evaluate(() => [...document.querySelectorAll('.tab-pane.active :is(.summary-card,.chart-container,.chart-section-header,.table-toolbar), .filter-btn-group, .report-header h1')]
           .filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.left < 0 || r.right > innerWidth + 0.5); }).map((e) => e.id || e.className)), tab).toEqual([]);
+        // What the Columns button opens too: nobody can scroll to what is left of the page
+        if (tab === 'samplers' && view === page) {
+          await page.getByTitle('Toggle columns').click();
+          const menu = await page.locator('#colMenu').boundingBox();
+          expect(menu.x, 'the Columns menu begins at').toBeGreaterThanOrEqual(0);
+          expect(menu.x + menu.width, 'the Columns menu ends at').toBeLessThanOrEqual(size.width);
+          expect(await outsideTheWindow(page), 'with the Columns menu open').toEqual([]);
+          await page.getByTitle('Toggle columns').click();
+          await expect(page.locator('#colMenu')).toBeHidden();
+        }
       }
       const low = size.height < 500;
       const kept = await view.evaluate(() => ['.report-header', '.dashboard-footer'].map((s) => document.querySelector(s)).filter((e) => e && getComputedStyle(e).position !== 'static')
