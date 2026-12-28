@@ -38,6 +38,7 @@ for (const [tab, ids] of [['summary', SUMMARY], ['timeline', TIMELINE]]) {
         for (const [what, redraw] of REDRAWS) {
             await redraw(page);
             await page.settled();
+            if (what === 'Granularity') want[0] -= want[0] % 6000; // from here on points of 6 s, drawn from the start of the one it begins in
             elsewhere(page, ids, want).forEach((x) => lost.push('after ' + what + ': ' + x));
             if (what !== "the run's end") assert.strictEqual(page.document.getElementById('liveLabel').textContent, 'EXPLORING', what);
         }
@@ -107,6 +108,70 @@ test('F-285: a zoom narrower than two points of a longer Granularity still shows
     press('[data-gran="1"]')(page);
     await page.settled();
     assert.deepStrictEqual(elsewhere(page, SUMMARY, [first + 61000, first + 69000]), []);
+});
+
+/** The page with a run that began 40 s into a minute, zoomed to this part of it, in s from its first update. */
+function zoomedRun(from, to) {
+    const page = openPage(runCatchup({ ...LIVE, minutes: 8, now: Math.floor(Date.now() / 60000) * 60000 + 38000 })), first = page.S.timestamps[0];
+    assert.strictEqual(first % 60000, 40000);
+    page.chart('summaryRTChart').dispatchAction({ type: 'dataZoom', startValue: first + from * 1000, endValue: first + to * 1000 });
+    return page;
+}
+const seconds = (page, id) => zoomOf(page.chart(id)).values.map((t) => Math.round((t - page.S.timestamps[0]) / 1000));
+async function granularity(page, updates) { press('[data-gran="' + updates + '"]')(page); await page.settled(); }
+
+test('F-285: at a longer Granularity a zoom begins with the whole period it begins in, and is itself again at 2s', async () => {
+    for (const [from, to, updates, points] of [[0, 180, 30, [-40, 20, 80, 140]], [25, 135, 30, [20, 80]], [0, 60, 15, [-10, 20, 50]], [20, 140, 30, [20, 80, 140]]]) {
+        const page = zoomedRun(from, to), first = page.S.timestamps[0];
+        await granularity(page, updates);
+        const line = page.chart('summaryRTChart').getModel().getSeriesByIndex(0).getData();
+        assert.deepStrictEqual(Array.from({ length: line.count() }, (_, i) => (line.get('x', i) - first) / 1000), points, from + '..' + to + ' s with a point every ' + updates * 2 + ' s');
+        await granularity(page, 1);
+        assert.deepStrictEqual(seconds(page, 'summaryRTChart'), [from, to]);
+    }
+});
+
+test('F-285: turned on the Summary and on the Timeline in turn, at a long Granularity, the part keeps its width', async () => {
+    const page = zoomedRun(130, 310), drag = (id, by) => { const [from, to] = zoomOf(page.chart(id)).values; page.chart(id).dispatchAction({ type: 'dataZoom', startValue: from + by, endValue: to + by }); };
+    const wheel = (id, by) => { const [from, to] = zoomOf(page.chart(id)).share, more = (to - from) * (by - 1) / 2; page.chart(id).dispatchAction({ type: 'dataZoom', start: from - more, end: to + more }); };
+    await granularity(page, 30);
+    for (let i = 0; i < 8; i++) {
+        const [tab, id] = i % 2 ? ['timeline', 'throughputChart'] : ['summary', 'summaryRTChart'];
+        await openTab(page, tab);
+        drag(id, i % 4 < 2 ? 10_000 : -10_000);
+        assert.deepStrictEqual(elsewhere(page, i % 2 ? TIMELINE : SUMMARY, zoomOf(page.chart(id)).values), []);
+    }
+    await granularity(page, 1);
+    assert.deepStrictEqual(seconds(page, 'throughputChart'), [130, 310]);
+    await granularity(page, 30);
+    for (let i = 0; i < 8; i++) { await openTab(page, i % 2 ? 'timeline' : 'summary'); wheel(i % 2 ? 'throughputChart' : 'summaryRTChart', i % 2 ? .8 : 1.25); }
+    await granularity(page, 1);
+    const [from, to] = seconds(page, 'throughputChart');
+    assert.ok(Math.abs(to - from - 180) <= 1 && Math.abs(from - 130) < 30, 'zoomed out and in four times: ' + from + '..' + to + ' s');
+});
+
+test('F-285: with one end of the zoom moved the other stays, and zoomed out to the first update it begins there', async () => {
+    const page = zoomedRun(130, 310), chart = page.chart('summaryRTChart'), first = page.S.timestamps[0];
+    await granularity(page, 30);
+    chart.dispatchAction({ type: 'dataZoom', startValue: zoomOf(chart).values[0], endValue: first + 400_000 });
+    await granularity(page, 1);
+    assert.deepStrictEqual(seconds(page, 'summaryRTChart'), [130, 400]);
+    await granularity(page, 30);
+    chart.dispatchAction({ type: 'dataZoom', start: 0, end: 90 });
+    await granularity(page, 1);
+    assert.strictEqual(zoomOf(chart).share[0], 0);
+});
+
+test('F-285: a Window that begins inside the zoomed part shows the rest of it, and Full the whole part', async () => {
+    const page = zoomedRun(300, 470);
+    page.handleEvent({ event: 'testEnded', data: { endTime: page.S.timestamps[0] + 480_000 } }); // the Window ends here, and not at the clock's time
+    await granularity(page, 1);
+    press('[data-window="60"]')(page);
+    await page.settled();
+    assert.deepStrictEqual(seconds(page, 'summaryRTChart'), [420, 470]);
+    press('[data-window="0"]')(page);
+    await page.settled();
+    assert.deepStrictEqual(seconds(page, 'summaryRTChart'), [300, 470]);
 });
 
 test('F-285: a Window that begins after the zoomed part is drawn whole, and Full shows the part again', async () => {

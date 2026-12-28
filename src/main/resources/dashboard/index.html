@@ -1001,7 +1001,7 @@ function getWindowStart(){
 var chosen={zoom:{},off:{},legendAt:{}};
 function newChart(el,zoom){
     var chart=echarts.init(el),id=el.id;chart.zoomName=zoom;
-    chart.on('datazoom',e=>{if(e.handedOn)return;var z=zoomOf(chart);if(z)chosen.zoom[zoom]=z;else delete chosen.zoom[zoom]});
+    chart.on('datazoom',e=>{if(e.handedOn)return;var z=turnedTo(chart);if(z)chosen.zoom[zoom]=z;else delete chosen.zoom[zoom]});
     ['legendselectchanged','legendselected','legendunselected'].forEach(t=>chart.on(t,e=>{Object.assign(chosen.off[id]||(chosen.off[id]={}),e.selected)}));
     chart.on('legendscroll',e=>{chosen.legendAt[id]=e.scrollDataIndex});
     linkByTime(chart);askAgainAfterZoom(chart);chartKeys(el);
@@ -1012,6 +1012,7 @@ function drawChart(chart,option){
     var id=chart.getDom().id,zoom=option.dataZoom&&chosen.zoom[chart.zoomName];
     zoom=zoom&&drawnZoom(zoom,option.series.length?option.series[0].data:[],option.xAxis);
     if(zoom)option.dataZoom.forEach(z=>{z.startValue=zoom.start;z.endValue=zoom.end});
+    chart.drawnZoom=zoom;
     option.tooltip.className='chart-tip';
     if(option.legend){option.legend.selected=chosen.off[id]||{};option.legend.scrollDataIndex=chosen.legendAt[id]||0}
     chart.setOption(option,true);
@@ -1022,14 +1023,30 @@ function zoomOf(chart){
     var zoom=chart.getModel().getComponent('dataZoom',0),share=zoom.getPercentRange(),time=zoom.getValueRange();
     return share[0]<=0&&share[1]>=100||!isFinite(time[0])?null:{start:time[0],end:time[1]};
 }
-/* A zoom as these points can show it. A line needs two of them: where a longer Granularity leaves fewer inside, it takes in
-   the next one on each side. None of it is in a Window that begins later: that is drawn whole, and the zoom waits. */
+/* A zoom as these points can show it, `part` being what is chosen of it. A point stands at its period's start: from a
+   Granularity longer than an update on, the zoom begins at the start of the period it begins in, or that period would be
+   gone. A line needs two points: where fewer are inside, the zoom takes in the next one. A Window that begins inside the
+   zoom cuts it; one that begins after it is drawn whole. The zoom chosen stays as it is through all of this. */
 function drawnZoom(zoom,points,axis){
     var last=points.length-1,from=last<0?axis.min:points[0][0],to=last<0?axis.max:points[last][0];
     if(!(zoom.end>from&&zoom.start<to))return null;
-    if(last<1)return zoom;
-    var a=points.findIndex(p=>p[0]>=zoom.start),b=last;while(points[b][0]>zoom.end)b--;
-    return b>a?zoom:{start:points[Math.max(0,a-1)][0],end:points[Math.min(last,b+1)][0]};
+    var part={start:Math.max(from,zoom.start),end:Math.min(to,zoom.end)},shown={start:part.start,end:part.end,part:part},a=0,b=last;
+    if(last<1)return shown;
+    while(a<last-1&&points[a+1][0]<=part.start)a++;
+    while(points[b][0]>part.end)b--;
+    if(b-a<2||points[a+1][0]-points[a][0]>bucketSpan(1))shown.start=points[a][0];
+    if(b<=a)shown.end=points[a+1][0];
+    return shown;
+}
+/* The part a chart was turned to by hand, to be kept. The chart may show more than the part chosen (drawnZoom). Taken as it
+   is shown, the part would grow by a period with every chart turned in its turn, the Summary's and then a Timeline's. So an
+   end that did not move stays where it was chosen, and one that did keeps its distance, which grows and shrinks with the
+   zoom; only one zoomed out to the end of the axis is that end. */
+function turnedTo(chart){
+    var now=zoomOf(chart),was=chart.drawnZoom;if(!now||!was)return now;
+    var by=(now.end-now.start)/(was.end-was.start),share=chart.getModel().getComponent('dataZoom',0).getPercentRange();
+    var end=(k,atEdge)=>Math.abs(now[k]-was[k])<1?was.part[k]:atEdge&&Math.abs(by-1)>.001?now[k]:now[k]+(was.part[k]-was[k])*Math.min(2,by);
+    return{start:end('start',share[0]<=0),end:end('end',share[1]>=100)};
 }
 /* What linked charts hand each other is a time, never a place. echarts.connect hands a hover on as "the 40th point of the
    first line": in another chart that is a line with no value there when the first request did not run then, and its box
@@ -2021,6 +2038,7 @@ ${document.getElementById('chartHelp').outerHTML}
 <div style="overflow-x:auto"><table class="stats-table"><thead><tr><th>Time</th><th>Sampler</th><th>Response Code</th><th>Response Message</th><th>Failure Message</th><th>URL</th></tr></thead><tbody id="errorTableBody"></tbody></table></div></div></div></div>
 <script>
 var D=${jsonForScript(snap)};
+function bucketSpan(g){return g*${S.updateIntervalMs||2000}}
 var PALETTES=${JSON.stringify(PALETTES)},PICKER_COLORS=${JSON.stringify(PICKER_COLORS)};
 var COLORS=PALETTES[D.palette]||PALETTES['default'];
 var TOTAL_COLOR='${TOTAL_COLOR}',THREADS_COLOR='${THREADS_COLOR}';
@@ -2053,6 +2071,7 @@ ${newChart}
 ${drawChart}
 ${zoomOf}
 ${drawnZoom}
+${turnedTo}
 ${linkByTime}
 ${actionFromLinkedChart}
 ${askAgainAfterZoom}
