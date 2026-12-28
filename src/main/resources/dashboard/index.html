@@ -1015,7 +1015,7 @@ function drawChart(chart,option){
     option.tooltip.className='chart-tip';
     if(option.legend){option.legend.selected=chosen.off[id]||{};option.legend.scrollDataIndex=chosen.legendAt[id]||0}
     chart.setOption(option,true);
-    if(underKeys===chart.getDom())setTimeout(()=>{if(underKeys===chart.getDom())pointAtValue(chart)},0); // after ECharts' own, which goes by the place on screen
+    if(underKeys===chart.getDom())setTimeout(()=>{if(!chart.isDisposed()&&underKeys===chart.getDom())pointAtValue(chart)},0); // after ECharts' own, which goes by the place on screen
 }
 /* The time a chart is zoomed to; null for the whole of it. Read from its model: getOption() copies every point. */
 function zoomOf(chart){

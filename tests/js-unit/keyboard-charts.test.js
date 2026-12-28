@@ -181,6 +181,18 @@ test('F-261: an update leaves the box at its value, and a chart the keyboard is 
     assert.deepStrictEqual(asked, []);
 });
 
+test('F-261: a chart made anew in the moment after it was drawn leaves no error, and the keyboard goes on', async () => {
+    const page = openPage(runCatchup()), el = page.document.getElementById('summaryRTChart'), late = [], setTimeout = page.setTimeout;
+    page.setTimeout = (fn, ms) => setTimeout(() => { try { fn(); } catch (e) { late.push(e.message); } }, ms);
+    el.focus();
+    el.press('ArrowRight');
+    page.refreshChartsForce();
+    page.toggleDarkMode();
+    await page.settled();
+    assert.deepStrictEqual(late, []);
+    assert.strictEqual(el.press('ArrowRight'), false);
+});
+
 test('F-261: the small charts of a row are named after their sampler, zoom together, and keep the keyboard through an update', async () => {
     const page = openPage(runCatchup({ running: true, endedAgoMs: 0 }));
     await openTab(page, 'samplers');
