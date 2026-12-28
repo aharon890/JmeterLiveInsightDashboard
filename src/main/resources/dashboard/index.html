@@ -1385,7 +1385,7 @@ function buildFilterBar(){
     c.appendChild(buildSamplerLabel(TOTAL_NAME,-1,true));
     var sep=document.createElement('span');sep.className='sampler-total-separator';c.appendChild(sep);
     S.knownSamplers.forEach((name,idx)=>c.appendChild(buildSamplerLabel(name,idx,false)));
-    var stop=c.querySelectorAll(PILL_CONTROLS)[Math.max(0,at)];stop.tabIndex=0;if(held)stop.focus({preventScroll:true});
+    var stop=c.querySelectorAll(PILL_CONTROLS)[at]||c.querySelector(PILL_CONTROLS);stop.tabIndex=0;if(held)stop.focus({preventScroll:true});
     fitSamplerList();
 }
 /* A list that can hold hundreds is one stop for the Tab key; the arrow keys, Home and End move inside it. `controls`: the
@@ -1402,8 +1402,8 @@ function oneTabStop(list,controls,perRow){
         e.preventDefault();all[Math.max(0,Math.min(all.length-1,all.indexOf(e.target)+step))].focus();
     });
 }
-/* The link under the list, only while the samplers need more than the closed list shows. Its height is measured and not its rows counted: where the browser has a larger minimum font size, two or three
-   rows are already too high for it. An open list is held against the height it had while closed, and not folded for a
+/* The link under the list, only while the samplers need more than the closed list shows. Its height is measured and not
+   its rows counted: where the browser has a larger minimum font size, two or three rows are already too high for it. An open list is held against the height it had while closed, and not folded for a
    moment: the page got shorter then, and Safari moved the reader up. (Both heights are rounded: 1 px is no row.) The
    snapshot runs this function and the next two as they are. */
 function fitSamplerList(){

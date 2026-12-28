@@ -106,6 +106,16 @@ test('F-236: a sampler that arrives builds the list anew under the keyboard, whi
     assert.deepStrictEqual(list.querySelectorAll('[tabindex="0"]'), [page.document.activeElement]);
 });
 
+test('F-236: another run with fewer samplers: the first of them is the stop where the old one is gone', async () => {
+    const page = openPage(runCatchup({ names: NAMES })), list = page.document.querySelector('.filter-sampler-list');
+    list.querySelectorAll('button').pop().focus();
+    page.catchUp({ ...runCatchup({ names: ['one'] }), serverInstanceId: 'another' });
+    await page.settled();
+    assert.strictEqual(list.querySelectorAll('.sampler-pill').length, 2);
+    assert.deepStrictEqual(list.querySelectorAll('[tabindex="0"]'), [list.querySelector('input')]);
+    assert.strictEqual(page.document.activeElement, list.querySelector('input'));
+});
+
 test('F-236: a snapshot of a page without a sampler opens', async () => {
     const snap = await openSnapshot(openPage());
     await openTab(snap, 'samplers');
