@@ -83,6 +83,11 @@ Tab goes from control to control, in the dashboard and in an exported snapshot. 
 | **Color picker** | Arrow keys: the swatches. Enter: pick. Escape: close |
 | **Samplers table, a column header** | Enter: sort by it, again: the other way |
 | **Samplers table, the rows** | Arrow keys, Home and End: the samplers. Enter: open or close its mini-charts |
+| **A chart, its values** | Left and Right, Home and End: the values, with the hover box. Escape: close it |
+| **A chart, its zoom** | + and -: zoom in and out around that value. Shift with Left or Right: move the part shown. 0: the whole run |
+| **A chart, its legend** | Up and Down: the lines. Enter or Space: hide or show that line |
+
+A chart shows its keys when Tab reaches it. A screen reader reads the chart's name and its keys, then each value as the hover box shows it, the time a zoom shows, and whether a line is shown or hidden. After a click on a chart its keys are off, so that the arrow keys go on scrolling the page.
 
 ## Color Palettes
 

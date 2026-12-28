@@ -57,6 +57,7 @@ All charts support these interactions via ECharts:
 | **Time range slider** | Drag handles at bottom | Adjusts visible time range |
 | **Legend toggle** | Click legend item | Shows/hides that series, through updates and filters too |
 | **Cross-chart sync** | Hover/zoom any chart | All 5 Timeline charts follow via `echarts.connect()` |
+| **Keyboard** | Tab to the chart; it shows its keys | The same, without a mouse: see [Keyboard](07-Dark-Mode-Accessibility.md#keyboard) |
 
 ### Zoom and Explore Mode
 

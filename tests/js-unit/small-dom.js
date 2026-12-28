@@ -194,7 +194,7 @@ function makeDocument(options) {
                 for (const a of m[3].matchAll(/([^\s=>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) e.setAttribute(a[1], decode(a[2] ?? a[3] ?? a[4] ?? ''));
                 top.appendChild(e);
                 if (/^(script|style)$/.test(e.localName)) {   // its text is no HTML
-                    const end = html.toLowerCase().indexOf('</' + e.localName, token.lastIndex);
+                    const end = token.lastIndex + html.slice(token.lastIndex).search(new RegExp('</' + e.localName + '[\\s/>]', 'i'));
                     e.appendChild(new Text(html.slice(token.lastIndex, end)));
                     token.lastIndex = html.indexOf('>', end) + 1;
                 } else if (!VOID.test(e.localName)) open.push(e);

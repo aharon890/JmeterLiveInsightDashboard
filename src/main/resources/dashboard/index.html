@@ -158,7 +158,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica N
 .chart-header-actions{display:flex;gap:6px}
 .chart-header-btn{padding:3px 10px;border:1px solid var(--color-border);border-radius:4px;background:var(--color-bg-input);color:var(--color-text-secondary);font-size:.7rem;cursor:pointer}
 .chart-header-btn:hover{background:var(--color-bg-hover)}
-.chart-container{width:100%;height:350px;padding:0 8px 8px}
+.chart-container{width:100%;height:350px;padding:0 8px 8px;position:relative}
+/* the chart the keyboard is on: its keys, or the line it is at (data-keys); neither lies over a value being read */
+.chart-container:focus,.detail-chart:focus{outline:none}
+.chart-container:focus-visible,.detail-chart:focus-visible{outline:2px solid var(--color-primary);outline-offset:-2px}
+.chart-container[data-keys]:focus-visible::after{content:attr(data-keys);position:absolute;left:65px;right:30px;top:6px;z-index:5;padding:2px 10px;border-radius:4px;background:var(--color-bg-deep);color:#e2e8f0;font-size:.75rem;line-height:1.5;text-align:center;pointer-events:none}
+.for-readers{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .chart-section.chart-fullscreen{position:fixed!important;top:0;left:0;width:100vw!important;height:100vh!important;z-index:9999;background:var(--color-surface);padding:0!important;border-radius:0!important;display:flex;flex-direction:column}
 .chart-section.chart-fullscreen .chart-section-header{z-index:10000;background:var(--color-surface);border-bottom:1px solid var(--color-border)}
 .chart-section.chart-fullscreen .chart-container{flex:1;height:auto!important}
@@ -425,6 +430,9 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
     </div>
 </div>
 </div>
+
+<!-- What a screen reader is told of a chart: its keys, and what the keyboard is at (chartKeys). The snapshot takes this too. -->
+<div id="chartHelp"><p id="keysOfLines" hidden>Left and right: the values. Up and down: a line, Enter hides or shows it. + and -: zoom, Shift+left and right move it, 0: the whole run. Escape: close.</p><p id="keysOfErrors" hidden>Left and right: the values. Up and down: an entry of the legend, Enter hides or shows it. Escape: close.</p><p id="keysOfSmall" hidden>Left and right: the values. + and -: zoom, Shift+left and right move it, 0: the whole run. Escape: close.</p><div id="chartSays" class="for-readers" aria-live="polite"></div></div>
 
 <!-- Return to Live floating button -->
 <button class="return-live-btn" id="returnLiveBtn" onclick="returnToLive()">&#8635; Return to Live</button>
@@ -969,14 +977,14 @@ function getWindowStart(){
    switched off in a legend, and how far a long legend is scrolled. Kept here and not in the chart: a redraw hands a chart
    its whole option anew and a theme makes the chart itself anew, so a zoom was over at the next tab, filter or at the run's
    end, and a line switched off was back at the next update (F-285, F-264). The charts made with one `zoom` name share one
-   zoom. The snapshot runs these functions, and those of the hover below, as they are. */
+   zoom. The snapshot runs these functions, and those of the hover and the keyboard below, as they are. */
 var chosen={zoom:{},off:{},legendAt:{}};
 function newChart(el,zoom){
     var chart=echarts.init(el),id=el.id;chart.zoomName=zoom;
     chart.on('datazoom',()=>{var z=zoomOf(chart);if(z)chosen.zoom[zoom]=z;else delete chosen.zoom[zoom]});
     ['legendselectchanged','legendselected','legendunselected'].forEach(t=>chart.on(t,e=>{Object.assign(chosen.off[id]||(chosen.off[id]={}),e.selected)}));
     chart.on('legendscroll',e=>{chosen.legendAt[id]=e.scrollDataIndex});
-    linkByTime(chart);askAgainAfterZoom(chart);
+    linkByTime(chart);askAgainAfterZoom(chart);chartKeys(el);
     return chart;
 }
 /* The one way a chart is drawn: its option, with what the tester chose on it. */
@@ -984,8 +992,10 @@ function drawChart(chart,option){
     var id=chart.getDom().id,zoom=option.dataZoom&&chosen.zoom[chart.zoomName];
     zoom=zoom&&option.series.length&&drawnZoom(zoom,option.series[0].data);
     if(zoom)option.dataZoom.forEach(z=>{z.startValue=zoom.start;z.endValue=zoom.end});
+    option.tooltip.className='chart-tip';
     if(option.legend){option.legend.selected=chosen.off[id]||{};option.legend.scrollDataIndex=chosen.legendAt[id]||0}
     chart.setOption(option,true);
+    if(underKeys===chart.getDom())setTimeout(()=>{if(underKeys===chart.getDom())pointAtValue(chart)},0); // after ECharts' own, which goes by the place on screen
 }
 /* The time a chart is zoomed to; null for the whole of it. Read from its model: getOption() copies every point. */
 function zoomOf(chart){
@@ -1031,14 +1041,93 @@ function actionFromLinkedChart(action,chart){
    the places its points had before (apache/echarts #20991): the zoom had cut points off at the left, so with the mouse at
    rest the box named a later time and that time's values (F-723). So a zoom closes the box on every chart it reaches, and
    when all have followed the chart under the mouse is asked again, by the mouse's place; the linked ones follow it. */
-var underMouse=null,askTimer=null; // {chart,x,y}; null when the mouse is on no chart
+var underMouse=null,askTimer=null; // {chart,x,y}; null when the mouse is on no chart, or keys were used since it moved
 function askAgainAfterZoom(chart){
-    chart.getZr().on('mousemove',e=>{underMouse={chart:chart,x:e.offsetX,y:e.offsetY}});
+    chart.getZr().on('mousemove',e=>{underMouse={chart:chart,x:e.offsetX,y:e.offsetY};underKeys=null});
     chart.getZr().on('globalout',()=>{underMouse=null});
     chart.on('datazoom',()=>{
         chart.dispatchAction({type:'hideTip',escapeConnect:true});clearTimeout(askTimer);
         askTimer=setTimeout(()=>{if(underMouse&&!underMouse.chart.isDisposed())underMouse.chart.dispatchAction({type:'showTip',x:underMouse.x,y:underMouse.y})},0);
     });
+}
+/* The keyboard on a chart. ECharts draws its values, its zoom and its legend into a picture that only a mouse can use
+   (F-261). So the chart's element takes the focus, has the card's heading as its name, and the keys do what the mouse does,
+   through the same actions: the linked charts, Explore mode and `chosen` follow as they do then. What the hover box shows
+   is read out. Set up once an element, which outlives its charts. A click gives it the focus too, and must not turn the
+   keys on: Up and Down would then stop scrolling the page for the mouse's user. */
+var underKeys=null; // the chart's element whose box the keyboard opened, at the value el.at
+function chartKeys(el){
+    if(el.hasAttribute('role'))return;
+    var row=el.closest('.detail-row'),byMouse=false,keys=document.getElementById(row?'keysOfSmall':/^error(Pie|Bar)/.test(el.id)?'keysOfErrors':'keysOfLines');
+    el.tabIndex=0;el.setAttribute('role','application');el.setAttribute('aria-roledescription','chart');
+    el.setAttribute('aria-label',(row?row.dataset.detailFor+', ':'')+el.closest('.chart-section,.detail-chart-box').querySelector('h2,h4').textContent);
+    el.setAttribute('aria-describedby',keys.id);el.dataset.keys=keys.textContent;
+    el.addEventListener('pointerdown',()=>{byMouse=byMouse||document.activeElement!==el});
+    // An update builds the Samplers table anew and takes the focus from its small charts for a moment: that is no leaving
+    el.addEventListener('blur',()=>{setTimeout(()=>{if(document.activeElement!==el){byMouse=false;leaveChart(el);el.dataset.keys=keys.textContent}},0)});
+    el.addEventListener('keydown',e=>{
+        var chart=echarts.getInstanceByDom(el);
+        if(byMouse||e.ctrlKey||e.altKey||e.metaKey||!chart||!chart.getModel())return;
+        var said=chartKey(chart,e.key,e.shiftKey);if(said==null)return;
+        e.preventDefault();underMouse=null;
+        if(e.key==='Escape')el.dataset.keys=keys.textContent;else if(/^(Arrow(Up|Down)|Enter| )$/.test(e.key))el.dataset.keys=said;else el.removeAttribute('data-keys');
+        document.getElementById('chartSays').textContent=said.slice(0,1000);
+    });
+}
+/* What a key does to a chart: the text to read out, or null when the key means nothing here. */
+function chartKey(chart,key,shift){
+    var el=chart.getDom(),model=chart.getModel(),zoom=model.getComponent('dataZoom',0),legend=model.getComponent('legend',0),line=firstLine(chart);
+    var step={ArrowLeft:-1,ArrowRight:1,Home:-Infinity,End:Infinity}[key],by={'+':.7,'=':.7,'-':1/.7,'_':1/.7}[key],entry={ArrowUp:-1,ArrowDown:1}[key];
+    if(key==='Escape'){leaveChart(el);return''}
+    if(zoom&&line&&(by||key==='0'||step&&shift)){
+        var share=zoom.getPercentRange(),time=zoom.getValueRange(),width=share[1]-share[0],to=key==='0'?100:by?Math.min(100,width*by):width,from=share[0]+(step||0)*width/4;
+        // Around the value the keyboard is at, or the middle; never to less than two points
+        if(by)from=share[0]+(width-to)*(el.at>=time[0]&&el.at<=time[1]&&time[1]>time[0]?(el.at-time[0])/(time[1]-time[0]):.5);
+        from=Math.max(0,Math.min(100-to,from));
+        if((from!==share[0]||to!==width)&&!(by<1&&line.getData().count()<4))chart.dispatchAction({type:'dataZoom',start:from,end:from+to});
+        time=zoomOf(chart)||{start:zoom.getValueRange()[0],end:zoom.getValueRange()[1]};
+        if(underKeys===el&&el.at>=time.start&&el.at<=time.end)pointAtValue(chart);else leaveChart(el);
+        var label=model.getComponent('xAxis',0).get(['axisLabel','formatter']);
+        return label(time.start)+' to '+label(time.end);
+    }
+    if(step&&line){
+        var n=line.getData().count(),i=0;if(!n)return'';
+        while(i<n&&el.at!=null&&valueAt(line,i)<el.at)i++; // where it was, or the next one there is now
+        i=el.at==null?(step===-1||step>1?n-1:0):step>0&&valueAt(line,i)!==el.at?i+step-1:i+step;
+        el.at=valueAt(line,Math.max(0,Math.min(n-1,i)));underKeys=el;
+        return pointAtValue(chart);
+    }
+    var names=legend?legend.getData().map(e=>e.get('name')).filter(Boolean):[];
+    if(names.length&&(entry||(key==='Enter'||key===' ')&&el.entry!=null)){
+        leaveChart(el);
+        if(entry)el.entry=el.entry==null?(entry>0?0:names.length-1):el.entry+entry;
+        el.entry=Math.max(0,Math.min(names.length-1,el.entry));
+        var name=names[el.entry];
+        chart.dispatchAction(entry?{type:'legendScroll',scrollDataIndex:el.entry}:{type:'legendToggleSelect',name:name});
+        if(legend.isSelected(name))chart.dispatchAction(line&&line.subType==='pie'?{type:'highlight',seriesIndex:0,name:name}:{type:'highlight',seriesName:name});
+        return name+': '+(legend.isSelected(name)?'shown, Enter hides it':'hidden, Enter shows it');
+    }
+    return null;
+}
+function firstLine(chart){var model=chart.getModel();return model.getSeries().find(s=>!model.isSeriesFiltered(s))}
+/* Where the i-th value of a line in view is: its time, a bar's or a slice's place. */
+function valueAt(line,i){var data=line.getData();return line.subType==='pie'?i:data.get(data.mapDimension('x'),i)}
+/* Opens the hover box at the value the keyboard is at (el.at) and returns what is in it. */
+function pointAtValue(chart){
+    var el=chart.getDom(),line=firstLine(chart);if(!line)return'';
+    if(line.subType==='pie'){
+        chart.dispatchAction({type:'downplay',seriesIndex:0});chart.dispatchAction({type:'highlight',seriesIndex:0,dataIndex:el.at});
+        chart.dispatchAction({type:'showTip',seriesIndex:0,dataIndex:el.at});
+    }else{
+        var plot=chart.getModel().getComponent('grid',0).coordinateSystem.getRect();
+        chart.dispatchAction({type:'showTip',x:chart.convertToPixel({xAxisIndex:0},el.at),y:plot.y+plot.height/2});
+    }
+    var box=el.querySelector('.chart-tip');
+    return box?box.innerText.replace(/\s*\n\s*/g,', ').trim():'';
+}
+function leaveChart(el){
+    var chart=echarts.getInstanceByDom(el);if(underKeys===el)underKeys=null;
+    if(chart&&chart.getModel())['hideTip','updateAxisPointer','downplay'].forEach(type=>chart.dispatchAction({type:type,currTrigger:'leave'}));
 }
 var TAB_CHARTS={summary:['summaryRTChart'],timeline:['responseTimeChart','throughputChart','errorRateChart','bytesChart','connectLatencyChart'],errors:['errorPieChart','errorBarChart']};
 function initCharts(){
@@ -1871,6 +1960,7 @@ ${slaBadge}${apdexBadge}
 <button class="filter-link-btn" id="samplerListMore" onclick="toggleSamplerList()" style="display:none"></button>
 </div>
 </div>
+${document.getElementById('chartHelp').outerHTML}
 <div class="tab-pane active" id="tab-summary"><div class="content">
 <div id="summaryCards"></div>
 <div class="chart-section"><div class="chart-section-header"><h2>Response Time Over Time</h2><div class="chart-header-actions"><button class="chart-header-btn" onclick="savePng('summaryRTChart')">Save PNG</button><button class="chart-header-btn" onclick="toggleFs('summaryRTChart',this)">Fullscreen</button></div></div><div class="chart-container" id="summaryRTChart"></div></div>
@@ -1904,7 +1994,7 @@ var COLORS=PALETTES[D.palette]||PALETTES['default'];
 var TOTAL_COLOR='${TOTAL_COLOR}',THREADS_COLOR='${THREADS_COLOR}';
 var LIGHT_SHADES=${JSON.stringify(LIGHT_SHADES)},DARK_SHADES=${JSON.stringify(DARK_SHADES)};
 var sortCol='name',sortAsc=true;
-var chosen={zoom:{},off:{},legendAt:{}},underMouse=null,askTimer=null;
+var chosen={zoom:{},off:{},legendAt:{}},underMouse=null,askTimer=null,underKeys=null;
 
 /* ===== Utilities ===== */
 function gc(n,i){return D.customColors[n]||themeColor(COLORS[Math.max(0,i)%COLORS.length],darkMode())}
@@ -1934,6 +2024,12 @@ ${drawnZoom}
 ${linkByTime}
 ${actionFromLinkedChart}
 ${askAgainAfterZoom}
+${chartKeys}
+${chartKey}
+${firstLine}
+${valueAt}
+${pointAtValue}
+${leaveChart}
 ${savePng}
 ${fmtRate}
 ${fmtRateCSV}

@@ -93,6 +93,7 @@ All Timeline charts share:
 - **Hover tooltips** -- exact values at any data point with sampler name truncation and color dots; the other Timeline charts show theirs of the same moment, and after a zoom the box names the moment under the mouse
 - **Zoom and pan** -- mouse wheel to zoom, drag inside the chart to pan, via dataZoom
 - **Time range slider** -- draggable slider at the bottom of each chart
+- **Keyboard and screen reader** -- each chart, the Errors tab's and the mini-charts too, is one stop of the Tab key and shows its keys: Left and Right go over the values, + and - zoom, Up and Down go over the legend. What a mouse would see in the box is read out. All keys: [Keyboard](Tutorial/07-Dark-Mode-Accessibility.md#keyboard)
 - **Legend toggle** -- click legend items to show/hide individual series; a hidden one stays hidden through updates and filters, until you click it again or another run starts
 - **Legend truncation** -- sampler names capped at 30 characters with hover tooltip for the full name
 - **Smooth lines** -- all series use smooth interpolation

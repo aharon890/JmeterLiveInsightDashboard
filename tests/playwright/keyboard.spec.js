@@ -9,8 +9,7 @@
  *   the window and not covered by anything (the sticky header, the fixed footer, a fullscreen chart).
  * - What the mouse can click, the keyboard must reach: every visible element the page gives a pointer, grab or help
  *   cursor (the outermost of each such region) must be a Tab stop, hold one, or sit inside one. A chart's own
- *   controls are drawn in its canvas, where no cursor can be read: a test of its own (C-0210) reads them from the
- *   chart's options.
+ *   controls are drawn in its canvas, where no cursor can be read: a test of its own (F-261) uses them by key.
  * - The controls the docs name (docs/FEATURES.md) each work from the keyboard: Enter and Space on a tab and a
  *   toggle, the column menu, Fullscreen, a pill, its colour dot, a column header, a row, a card's drag grip.
  *
@@ -463,6 +462,55 @@ for (const where of ['the page', 'an exported snapshot']) {
     await pressTab(v);
     expect(await v.evaluate(() => !!document.activeElement.closest('.filter-sampler-list')), 'Tab leaves the list').toBe(false);
   });
+
+  // The canvas takes no key: the chart's element does. What it asks ECharts for is tests/js-unit/keyboard-charts.test.js;
+  // here is what only a browser shows: the focus, the hover box and its text, which is read out, and the file.
+  test(`F-261, ${where}: Tab reaches the Summary chart; its values, zoom and legend work by key, what it shows is read out, and so does its Save PNG`, async ({ page, context }, testInfo) => {
+    const v = await view(page, testInfo), decoder = await context.newPage();
+    const chart = v.getByRole('application', { name: 'Response Time Over Time', exact: true }), box = chart.locator('.chart-tip'), says = v.locator('#chartSays');
+    const model = (what) => chart.evaluate((el, w) => {
+      const m = echarts.getInstanceByDom(el).getModel(), share = m.getComponent('dataZoom', 0).getPercentRange(), legend = m.getComponent('legend', 0);
+      return w === 'zoom' ? share[1] - share[0] : legend.getData().map((e) => e.get('name')).filter((n) => !legend.isSelected(n));
+    }, what);
+    const f = await tabTo(v, /^#summaryRTChart$/);
+    expect(f, 'Tab reaches the chart').not.toBeNull();
+    await expect(chart).toBeFocused();
+    expect(await focusPixels(v, decoder, f), 'the focus on the chart is seen').toBeGreaterThanOrEqual(visibleEnough(f.rect));
+    await expect(chart).toHaveAccessibleDescription(/^Left and right: the values\..*Escape: close\.$/);
+    // Every value: the box opens, and what it says is said.
+    const read = [];
+    for (const key of ['ArrowRight', 'ArrowRight', 'End']) {
+      await v.keyboard.press(key);
+      await expect(box).toBeVisible();
+      await expect(box).toContainText('POST /api/cart');
+      const text = (await box.innerText()).split(/\s*\n\s*/).join(', ').trim();
+      await expect(says).toHaveText(text);
+      read.push(text);
+    }
+    expect(new Set(read).size, 'three moments: ' + read.join(' | ')).toBe(3);
+    const before = (await box.textContent()) || '';
+    for (let i = 0; i < 2; i++) await v.keyboard.press('+');
+    expect(await model('zoom')).toBeCloseTo(49, 0);
+    await expect(box, 'the box stays at its moment').toHaveText(before);
+    await expect(says).toHaveText(/^\S+.* to \S+/);
+    await v.keyboard.press('0');
+    expect(await model('zoom')).toBe(100);
+    await v.keyboard.press('ArrowDown');
+    await expect(box).toBeHidden();
+    const [name] = /^(.*): shown, Enter hides it$/.exec((await says.textContent()) || '').slice(1);
+    await v.keyboard.press('Enter');
+    expect(await model('hidden')).toEqual([name]);
+    await v.keyboard.press('Enter');
+    expect(await model('hidden')).toEqual([]);
+    await v.keyboard.press('ArrowRight');
+    await expect(box).toBeVisible();
+    await v.keyboard.press('Escape');
+    await expect(box).toBeHidden();
+    // Its Save PNG is a button of the card, before the chart.
+    expect(await tabTo(v, /^button\[onclick=savePng\('summaryRTChart'\)\]$/), 'Tab reaches Save PNG').not.toBeNull();
+    const [download] = await Promise.all([v.waitForEvent('download'), v.keyboard.press('Enter')]);
+    expect(download.suggestedFilename()).toBe('echarts.png');
+  });
 }
 
 test('F-240: Tab reaches a column header, which sorts with Enter, and a row, which opens its charts with Enter; an update leaves the focus there', async ({ page, context }) => {
@@ -551,31 +599,6 @@ test.describe('The known keyboard faults, one test a candidate (each fails until
     expect(hidden, 'stops behind the fullscreen chart').toEqual([]);
     await page.keyboard.press('Escape');
     await expect(page.locator('.chart-fullscreen')).toHaveCount(0);
-  });
-
-  test('C-0210: the Summary chart\'s own controls (Save PNG, zoom, legend) can be reached from the keyboard', async ({ page }) => {
-    test.fail(true, 'C-0210 records it (M-LID-USABILITY-01): ECharts draws them in its canvas, and the canvas takes no focus');
-    await open(page, DATA[0]);
-    // the chart draws these itself: what a mouse user is offered (the pointer sweep cannot see inside a canvas)
-    const offered = await page.evaluate(() => {
-      const o = echarts.getInstanceByDom(document.getElementById('summaryRTChart')).getOption();
-      return { savePng: !!(o.toolbox && o.toolbox[0] && o.toolbox[0].show && o.toolbox[0].feature.saveAsImage),
-        zoomSlider: (o.dataZoom || []).some((z) => z.type === 'slider'), legend: !!(o.legend && o.legend[0]) };
-    });
-    expect(offered).toEqual({ savePng: true, zoomSlider: true, legend: true });
-    await toTop(page);
-    const reached = [];
-    for (let i = 0; i < 80; i++) {
-      await pressTab(page);
-      const f = await page.evaluate(() => {
-        const e = document.activeElement;
-        return { body: e === document.body, inChart: !!e.closest('#summaryRTChart'),
-          label: [e.textContent, e.title, e.getAttribute('aria-label')].join(' ') };
-      });
-      if (f.body) break;
-      if (f.inChart || /png/i.test(f.label)) reached.push(f.label.trim().slice(0, 60));
-    }
-    expect(reached, 'Tab stops in the chart or for its Save PNG').not.toEqual([]);
   });
 
   test('C-0211: after the run, the info icon\'s text (when the dashboard closes) can be reached from the keyboard', async ({ page }) => {
