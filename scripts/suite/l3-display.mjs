@@ -8,7 +8,7 @@
 //   - the Samplers table: its columns, the Σ Total row and every row's cells, the red Error % cells,
 //     each row's SLA badge, colour square, indent and "(child of ...)" title; sort by every column both
 //     ways, search, the Columns menu (after a redraw and a reload too), Hide/Show Children, Export CSV;
-//   - the Recent Errors table: its heading, every row's five cells, each row against the results file.
+//   - the Recent Errors table: its heading, every row's six cells, each row against the results file.
 // On a real run (the run folder's dashboard-final.json, the catch-up a tab opened after the run gets)
 // the expected values are JMeter's calculator over results.jtl (jmeter-aggregate.json, its plan view):
 // the cards, the Σ Total row and the rows. The results file gives what JMeter's
@@ -427,12 +427,12 @@ export async function runL3(ctx) {
     const clock = (ts) => { const d = new Date(ts); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`; };
     let bad = [];
     recs.slice(0, 50).forEach((r, i) => {
-      const want = [clock(r.timestamp), r.sampler || '', r.responseCode || '', (r.responseMessage || '').substring(0, 60), (r.requestUrl || '').substring(0, 60)];
+      const want = [clock(r.timestamp), r.sampler || '', r.responseCode || '', (r.responseMessage || '').substring(0, 60), (r.failureMessage || '').substring(0, 60), (r.requestUrl || '').substring(0, 60)];
       const got = p.errRows[i]?.cells || [];
       if (want.some((w, k) => w !== got[k]) || p.errRows[i]?.title !== (r.sampler || '')) bad.push(`row ${i + 1}: expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`);
     });
     chk(57, `${where}: Recent Errors rows (${shownN})`, `${shownN} rows, the records in order, cut at 60`, bad.length ? bad.slice(0, 3).join('; ') : `the same ${shownN}`,
-      !bad.length, 'the records the catch-up carries, by the documented cuts (Time as the clock in UTC, Message and URL 60 characters)', { evidence });
+      !bad.length, 'the records the catch-up carries, by the documented cuts (Time as the clock in UTC, the messages and URL 60 characters)', { evidence });
     if (o.failed) {
       const pool = new Map();
       for (const f of o.failed) { const k = `${f.label}|${f.code}|${f.message}`; pool.set(k, (pool.get(k) || 0) + 1); }

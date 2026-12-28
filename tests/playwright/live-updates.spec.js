@@ -65,6 +65,8 @@ test.describe('Live Data Updates', () => {
     const ts = Date.now();
     const sent = [
       { timestamp: ts, sampler: 'GET /api/checkout', responseCode: '429', responseMessage: 'Too Many Requests', requestUrl: 'http://example.com/api/checkout?step=2' },
+      // A failed check on a good answer: the code and message are the answer's, so the reason has a cell of its own (F-253)
+      { timestamp: ts - 500, sampler: 'POST /api/order', responseCode: '200', responseMessage: 'OK', failureMessage: 'Test failed: text expected to contain /ORDER-CONFIRMED <b>7</b>/', requestUrl: 'http://example.com/api/order' },
       { timestamp: ts - 1500, sampler: 'POST /api/cart', responseCode: '502', responseMessage: 'Bad Gateway', requestUrl: 'http://example.com/api/cart' },
       { timestamp: ts - 3000, sampler: 'GET /api/products', responseCode: 'Non HTTP response code: java.net.SocketTimeoutException', responseMessage: 'Read timed out', requestUrl: 'http://example.com/api/products' },
     ];
@@ -77,7 +79,10 @@ test.describe('Live Data Updates', () => {
       await expect(cells.nth(1)).toHaveText(sent[i].sampler);
       await expect(cells.nth(2)).toHaveText(sent[i].responseCode);
       await expect(cells.nth(3)).toHaveText(sent[i].responseMessage);
-      await expect(cells.nth(4)).toHaveText(sent[i].requestUrl);
+      const why = sent[i].failureMessage || '';
+      await expect(cells.nth(4)).toHaveText(why.substring(0, 60));
+      await expect(cells.nth(4), 'the whole text on hover').toHaveAttribute('title', why);
+      await expect(cells.nth(5)).toHaveText(sent[i].requestUrl);
     }
     await expect(page.locator('#errorTableBody'), 'the opening data\'s rows are gone').not.toContainText('Internal Server Error');
   });

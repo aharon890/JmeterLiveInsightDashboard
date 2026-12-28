@@ -409,8 +409,8 @@ body.dark-mode .footer-btn.paused-active{background:#fbbf24;color:#000;border-co
         <div class="help-line" style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2>Recent Errors <span id="errorCount" style="font-size:.75rem;color:var(--color-text-secondary);font-weight:400"></span></h2><span class="help-tip"><button type="button" aria-label="About this table" aria-describedby="recentErrorsHelp" onclick="this.focus()" onkeydown="if(event.key==='Escape')this.blur()">&#9432;</button><span role="tooltip" id="recentErrorsHelp">The table shows up to 50 results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors.</span></span><button class="footer-btn" onclick="exportTableCSV('error')" style="font-size:.75rem;padding:4px 12px">Export CSV</button></div>
         <div style="overflow-x:auto">
             <table class="stats-table" id="errorTable">
-                <thead><tr><th>Time</th><th>Sampler</th><th>Response Code</th><th>Response Message</th><th>URL</th></tr></thead>
-                <tbody id="errorTableBody"><tr><td colspan="5" class="no-data">No errors</td></tr></tbody>
+                <thead><tr><th>Time</th><th>Sampler</th><th>Response Code</th><th>Response Message</th><th>Failure Message</th><th>URL</th></tr></thead>
+                <tbody id="errorTableBody"><tr><td colspan="6" class="no-data">No errors</td></tr></tbody>
             </table>
         </div>
     </div>
@@ -1389,7 +1389,7 @@ function renderErrorTable(){
     // Show the true total error count (unbounded), not the capped detail list
     // length — the recentErrors deque is trimmed to maxErrorSamples.
     var total=(S.cumulative&&S.cumulative.totalErrors!=null)?S.cumulative.totalErrors:errs.length;
-    if(!errs.length&&!total){tbody.innerHTML='<tr><td colspan="5" class="no-data">No errors</td></tr>';cE.textContent='';tC.textContent='';return}
+    if(!errs.length&&!total){tbody.innerHTML='<tr><td colspan="6" class="no-data">No errors</td></tr>';cE.textContent='';tC.textContent='';return}
     var shown=Math.min(errs.length,50); // the table body renders at most 50 rows
     var badge='('+fmtN(total)+(total>shown?', showing '+shown:'')+')';
     cE.textContent=badge;tC.textContent='('+fmtN(total)+')';
@@ -1397,6 +1397,7 @@ function renderErrorTable(){
         html+='<tr><td>'+fmtTime(e.timestamp)+'</td><td><span class="sampler-name-text" style="max-width:250px;display:inline-block;overflow:hidden;text-overflow:ellipsis" title="'+escH(e.sampler||'')+'">'+escH(e.sampler||'')+'</span></td>'+
             '<td><span class="error-code-badge">'+escH(e.responseCode||'')+'</span></td>'+
             '<td>'+escH((e.responseMessage||'').substring(0,60))+'</td>'+
+            '<td title="'+escH(e.failureMessage||'')+'">'+escH((e.failureMessage||'').substring(0,60))+'</td>'+
             '<td style="max-width:200px;overflow:hidden;text-overflow:ellipsis">'+escH((e.requestUrl||'').substring(0,60))+'</td></tr>';
     });tbody.innerHTML=html;
 }
@@ -1597,8 +1598,8 @@ function exportTableCSV(type){
         rows.push(['Sampler','# Samples','Errors','Error %','Average (ms)','Median (ms)','90% Line (ms)','95% Line (ms)','99% Line (ms)','Min (ms)','Max (ms)','Throughput','Received KB/sec','Sent KB/sec']);
         Object.keys(S.samplerStats).sort().forEach(n=>{var s=S.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0),Math.round(s.p50||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),fmtRateCSV(s.throughput),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])});
     }else{
-        rows.push(['Time','Sampler','Response Code','Response Message','URL']);
-        S.recentErrors.forEach(e=>{rows.push([new Date(e.timestamp).toISOString(),e.sampler||'',e.responseCode||'',e.responseMessage||'',e.requestUrl||''])});
+        rows.push(['Time','Sampler','Response Code','Response Message','Failure Message','URL']);
+        S.recentErrors.forEach(e=>{rows.push([new Date(e.timestamp).toISOString(),e.sampler||'',e.responseCode||'',e.responseMessage||'',e.failureMessage||'',e.requestUrl||''])});
     }
     var csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
     var blob=new Blob([csv],{type:'text/csv'});var url=URL.createObjectURL(blob);
@@ -1759,7 +1760,7 @@ ${slaBadge}${apdexBadge}
 </div>
 <div class="table-section"><div class="help-line" style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2>Recent Errors</h2><span class="help-tip"><button type="button" aria-label="About this table" aria-describedby="recentErrorsHelp" onclick="this.focus()" onkeydown="if(event.key==='Escape')this.blur()">&#9432;</button><span role="tooltip" id="recentErrorsHelp">The table shows up to 100 results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors.</span></span>
 <button class="footer-btn" onclick="exportCSV('error')" style="font-size:.75rem;padding:4px 12px">Export CSV</button></div>
-<div style="overflow-x:auto"><table class="stats-table"><thead><tr><th>Time</th><th>Sampler</th><th>Response Code</th><th>Response Message</th><th>URL</th></tr></thead><tbody id="errorTableBody"></tbody></table></div></div></div></div>
+<div style="overflow-x:auto"><table class="stats-table"><thead><tr><th>Time</th><th>Sampler</th><th>Response Code</th><th>Response Message</th><th>Failure Message</th><th>URL</th></tr></thead><tbody id="errorTableBody"></tbody></table></div></div></div></div>
 <script>
 var D=${jsonForScript(snap)};
 var PALETTES=${JSON.stringify(PALETTES)};
@@ -1955,9 +1956,10 @@ function doSort(col){if(sortCol===col)sortAsc=!sortAsc;else{sortCol=col;sortAsc=
 
 /* ===== Error Table ===== */
 function renderErrors(){
-var errs=D.recentErrors;if(!errs.length){document.getElementById('errorTableBody').innerHTML='<tr><td colspan="5" class="no-data">No errors</td></tr>';return}
+var errs=D.recentErrors;if(!errs.length){document.getElementById('errorTableBody').innerHTML='<tr><td colspan="6" class="no-data">No errors</td></tr>';return}
 var h='';errs.forEach(function(e){h+='<tr><td>'+fT(e.timestamp)+'</td><td style="max-width:250px;overflow:hidden;text-overflow:ellipsis" title="'+eH(e.sampler||'')+'">'+eH(e.sampler||'')+'</td>'+
 '<td><span class="error-code-badge">'+eH(e.responseCode||'')+'</span></td><td>'+eH((e.responseMessage||'').substring(0,60))+'</td>'+
+'<td title="'+eH(e.failureMessage||'')+'">'+eH((e.failureMessage||'').substring(0,60))+'</td>'+
 '<td style="max-width:200px;overflow:hidden;text-overflow:ellipsis">'+eH((e.requestUrl||'').substring(0,60))+'</td></tr>'});
 document.getElementById('errorTableBody').innerHTML=h}
 
@@ -1967,8 +1969,8 @@ var rows=[],ts=new Date().toISOString().replace(/[:.]/g,'-').substring(0,19);
 if(type==='sampler'){
 rows.push(['Sampler','# Samples','Errors','Error %','Average (ms)','Median (ms)','90% Line (ms)','95% Line (ms)','99% Line (ms)','Min (ms)','Max (ms)','Throughput','Received KB/sec','Sent KB/sec']);
 Object.keys(D.samplerStats).sort().forEach(function(n){var s=D.samplerStats[n];rows.push([n,s.samples||0,s.errors||0,(s.errorRate||0).toFixed(2),Math.trunc(s.avgResponseTime||0),Math.round(s.p50||0),Math.round(s.p90||0),Math.round(s.p95||0),Math.round(s.p99||0),Math.round(s.minResponseTime||0),Math.round(s.maxResponseTime||0),fmtRateCSV(s.throughput),(s.receivedKBs||0).toFixed(2),(s.sentKBs||0).toFixed(2)])})}
-else{rows.push(['Time','Sampler','Response Code','Response Message','URL']);
-D.recentErrors.forEach(function(e){rows.push([new Date(e.timestamp).toISOString(),e.sampler||'',e.responseCode||'',e.responseMessage||'',e.requestUrl||''])})}
+else{rows.push(['Time','Sampler','Response Code','Response Message','Failure Message','URL']);
+D.recentErrors.forEach(function(e){rows.push([new Date(e.timestamp).toISOString(),e.sampler||'',e.responseCode||'',e.responseMessage||'',e.failureMessage||'',e.requestUrl||''])})}
 var csv=rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(',')}).join('\\n');
 var blob=new Blob([csv],{type:'text/csv'});var url=URL.createObjectURL(blob);
 var a=document.createElement('a');a.href=url;a.download='snapshot-'+type+'s_'+ts+'.csv';a.click();URL.revokeObjectURL(url)}

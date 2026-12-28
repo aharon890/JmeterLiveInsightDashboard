@@ -85,7 +85,7 @@ Two CSV export buttons are available:
 
 - **Location:** Errors tab toolbar
 - **Filename:** `live-errors_<timestamp>.csv` (`snapshot-errors_<timestamp>.csv` from a snapshot)
-- **Columns:** 5 columns (Time, Sampler, Response Code, Response Message, URL). Time is the start of the failed sample, in UTC
+- **Columns:** 6 columns (Time, Sampler, Response Code, Response Message, Failure Message, URL). Time is the start of the failed sample, in UTC
 - **Scope:** The error records the server keeps: the latest `live.dashboard.error.samples.max` (default 100), including those past the 50 the table shows
 
 ### CSV Format

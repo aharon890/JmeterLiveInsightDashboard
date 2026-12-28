@@ -265,7 +265,7 @@ function readErrorsIn() {
 }
 // The page's own records past its 50 rows, in the page's own format: what its table would print for them.
 function pageRecordsIn() {
-  return S.recentErrors.slice(0, 100).map((e) => [fmtTime(e.timestamp), e.sampler || '', e.responseCode || '', (e.responseMessage || '').substring(0, 60), (e.requestUrl || '').substring(0, 60)]);
+  return S.recentErrors.slice(0, 100).map((e) => [fmtTime(e.timestamp), e.sampler || '', e.responseCode || '', (e.responseMessage || '').substring(0, 60), (e.failureMessage || '').substring(0, 60), (e.requestUrl || '').substring(0, 60)]);
 }
 // One chart, as drawn: its lines, styles, SLA lines, axes, legend and three tooltips.
 function readChartIn({ cid, tips }) {

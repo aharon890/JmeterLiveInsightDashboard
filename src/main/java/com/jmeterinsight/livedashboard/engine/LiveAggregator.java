@@ -395,6 +395,9 @@ public class LiveAggregator {
             errorRecord.put("sampler", label);
             errorRecord.put("responseCode", result.getResponseCode());
             errorRecord.put("responseMessage", result.getResponseMessage());
+            // A failed check leaves the answer's own code and message as they were: without this the
+            // row read "200 OK" and nothing said why it is an error (F-253)
+            errorRecord.put("failureMessage", errorTypes.failureMessageOf(result));
             String url = result.getUrlAsString();
             errorRecord.put("requestUrl", url != null ? url : "");
             recentErrors.addFirst(errorRecord);

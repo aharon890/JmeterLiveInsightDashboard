@@ -17,7 +17,7 @@ const WORDS = ['# Samples', 'Errors', 'Error %', 'Average', 'Median', '90% Line'
   'Throughput', 'Received KB/sec', 'Sent KB/sec'];
 const TIMES = new Set(['Average', 'Median', '90% Line', '95% Line', '99% Line', 'Min', 'Max']);
 const HEADS = ['Sampler', ...WORDS.map((w) => (TIMES.has(w) ? `${w} (ms)` : w))];
-const ERROR_HEADS = ['Time', 'Sampler', 'Response Code', 'Response Message', 'URL'];
+const ERROR_HEADS = ['Time', 'Sampler', 'Response Code', 'Response Message', 'Failure Message', 'URL'];
 const METRICS = ['Average', 'P50', 'P90', 'P95', 'P99', 'Max']; // the chart's choice keeps the short percentile names
 const CARDS = ['Total Samples', 'Error Rate', 'Duration', 'Max Threads', 'Average Response Time', 'P95', 'Throughput', 'Total Errors'];
 

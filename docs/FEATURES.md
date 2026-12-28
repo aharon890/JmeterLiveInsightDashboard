@@ -195,12 +195,13 @@ Two charts displayed side by side:
 - Charts refresh automatically on tab switch
 
 ### Error Details Table
-A table of individual error records with columns: Time, Sampler, Response Code, Response Message, URL.
+A table of individual error records with columns: Time, Sampler, Response Code, Response Message, Failure Message, URL.
 - **Time** -- the failed sample's own start, as in JMeter's results file (a transaction's failed step has its own); newest first
 - **Error count** displayed in both the section header and the Errors tab label (e.g., "Errors (42)")
 - **Error code badges** -- colored badges for response codes
 - **Sampler name truncation** -- names capped at 250px with hover tooltip
-- **Response Message and URL truncation** -- capped at 60 characters
+- **Failure Message** -- the text of the check that failed (an assertion), as in the `failureMessage` column of JMeter's results file; `Assertion failed` for a failure on a good answer (code 200 to 399) without a text; empty when the code and message already say why. Cut at 200 characters; the whole of that shows on hover
+- **Response Message, Failure Message and URL truncation** -- capped at 60 characters
 - **CSV export** -- "Export CSV" button downloads every error record the server keeps (up to 100 by default), not only the 50 shown
 
 The server retains up to 100 recent error samples (configurable). The table shows up to 50 results. Failed steps inside a transaction are listed too, so it can have more rows than Total Errors; the ⓘ beside the heading says both.
@@ -484,7 +485,7 @@ Downloads a self-contained HTML file with all current dashboard data embedded as
 ### CSV Export
 Two CSV export buttons:
 - **Sampler Statistics CSV** -- exports all samplers with 14 columns (header row + data rows); the Σ Total row is not included. Throughput is per second with five decimals, as the Aggregate Report saves its table
-- **Error Details CSV** -- exports the error records the server keeps (up to `live.dashboard.error.samples.max`, default 100) with 5 columns (Time, Sampler, Response Code, Response Message, URL)
+- **Error Details CSV** -- exports the error records the server keeps (up to `live.dashboard.error.samples.max`, default 100) with 6 columns (Time, Sampler, Response Code, Response Message, Failure Message, URL)
 
 CSV files use UTF-8 encoding with quoted fields and escaped double quotes.
 
