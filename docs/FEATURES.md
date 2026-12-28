@@ -58,7 +58,7 @@ Eight cards arranged in a 4x2 grid, each updating in real-time from cumulative s
 | Throughput | Overall request rate, in the units and format of JMeter's Aggregate Report: "49.8/sec", "46.3/min", ".5/hour" |
 | Total Errors | Running error count |
 
-**Duration and Throughput calculation:** Throughput divides by the time from the first sample's start to the last sample's end, as JMeter's Aggregate Report does. Duration counts from the first sample: up to now while the test runs, and to the last sample's end once it has ended.
+**Duration and Throughput calculation:** Throughput divides by the time from the first sample's start to the last sample's end, as JMeter's Aggregate Report does. A transaction ends after its pauses, also when they are left out of its time (JMeter's default). JMeter's HTML report, and an Aggregate Report that loads the results file afterwards, leave those pauses out and show a higher rate, most of all on a short run. Duration counts from the first sample: up to now while the test runs, and to the last sample's end once it has ended.
 
 **Trend arrows:** Six cards (Total Samples, Error Rate, Average Response Time, P95, Throughput, Total Errors) show directional trend arrows comparing the current cumulative value to the previous update. Arrows are color-coded: green for favorable change, red for unfavorable change. The "good direction" varies by metric -- increasing throughput is good, increasing error rate is bad.
 

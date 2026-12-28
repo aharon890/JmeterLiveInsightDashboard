@@ -10,8 +10,8 @@
 //     ways, search, the Columns menu (after a redraw and a reload too), Hide/Show Children, Export CSV;
 //   - the Recent Errors table: its heading, every row's five cells, each row against the results file.
 // On a real run (the run folder's dashboard-final.json, the catch-up a tab opened after the run gets)
-// the expected values are JMeter's calculator over results.jtl (jmeter-aggregate.json): the live view
-// for the cards and the Σ Total row, the file view for the rows. The results file gives what JMeter's
+// the expected values are JMeter's calculator over results.jtl (jmeter-aggregate.json, its plan view):
+// the cards, the Σ Total row and the rows. The results file gives what JMeter's
 // calculator has no field for: the highest thread count, the transaction steps' parents, the failed
 // samples, and the Apdex by the documented formula. The table is read twice: opened after the
 // catch-up (a new tab), and open when the catch-up arrives (a reconnect). The trend arrows are read
@@ -183,7 +183,7 @@ const fromWire = (c) => ({ samples: c.totalSamples ?? c.samples, errors: c.total
   receivedKBs: c.receivedKBs, sentKBs: c.sentKBs });
 
 function runOracle({ agg, catchup, jtl }) {
-  const T = agg.live.total;
+  const T = agg.plan.total;
   // A label that is a step of two transactions: LID shows the one it met first, and with two threads the file cannot
   // say which that was, so either one it names is right (LID-L1-033 holds the hierarchy itself).
   const children = {};
@@ -200,7 +200,7 @@ function runOracle({ agg, catchup, jtl }) {
   const tol = scored.filter((r) => r.success && r.elapsed > at && r.elapsed <= af).length;
   return {
     source: "JMeter's calculator over results.jtl (jmeter-aggregate.json), in LID's documented formats",
-    total: T, rows: agg.file.samplers,
+    total: T, rows: agg.plan.samplers,
     durationMs: T.throughput > 0 ? (T.samples / T.throughput) * 1000 : 0,
     maxThreads: Math.max(0, ...jtl.map((r) => r.threads || 0)),
     activeThreads: catchup.testRunning === false ? 0 : (c.activeThreads ?? 0),
@@ -706,7 +706,7 @@ export async function runL3(ctx) {
       let catchup = null; let agg = null;
       try { catchup = JSON.parse(fs.readFileSync(finalFile, 'utf8')); } catch { catchup = null; }
       try { agg = JSON.parse(fs.readFileSync(aggFile, 'utf8')); } catch { agg = null; }
-      if (!catchup || catchup.testRunning !== false || !agg?.live?.total || !agg?.file?.samplers || !jtl) {
+      if (!catchup || catchup.testRunning !== false || !agg?.plan?.total || !agg?.plan?.samplers || !jtl) {
         add({ checkId: id(16), where: `${scope}: the real run`, expected: 'dashboard-final.json taken after the end, jmeter-aggregate.json, results.jtl', actual: !catchup ? 'no readable catch-up' : catchup.testRunning !== false ? 'the catch-up was taken while the run went on' : 'no JMeter calculator output',
           status: 'skip', oracle: '', evidence: null, note: 'L3 reads the real run only from a finished run\'s folder' });
       } else {

@@ -28,8 +28,8 @@
 // jmeter-aggregate.json made with another pattern, or with none, is refused: the two would not mean the same steps.
 //
 // L1, final numbers: the final update (testRunning false) and the catch-up a tab opened after the
-// run gets, TOTAL and every sampler row, against JMeter's calculator: TOTAL against its live view,
-// rows against its file view, exactly as the Docker gate's D13 holds them. What JMeter's calculator
+// run gets, TOTAL and every sampler row, against JMeter's calculator (its plan view, where a transaction
+// ends after its pauses), exactly as the Docker gate's D13 holds them. What JMeter's calculator
 // does not give is held to the JTL itself: the byte totals to the top-level rows' bytes and
 // sentBytes (a parent holds its sub-results' bytes), every row's connect time and latency to the
 // means of its rows' Connect and Latency, and the final catch-up's hierarchy to the row that holds
@@ -570,8 +570,8 @@ if (recordingFaultArg) {
 }
 
 // --- L2-048: the suite's own arithmetic against JMeter's calculator --------------------------
-if (agg?.live?.total) {
-  const mine = stats(top, 1, false); const t = agg.live.total;
+if (agg?.plan?.total) {
+  const mine = stats(top, 1, false); const t = agg.plan.total;
   const pairs = [['samples', 'samples'], ['errors', 'errors'], ['minResponseTime', 'min'], ['maxResponseTime', 'max'],
     ['p50', 'median'], ['p90', 'p90'], ['p95', 'p95'], ['p99', 'p99'], ['avgResponseTime', 'mean']];
   const off = pairs.filter(([m, j]) => !same(mine[m], t[j], m !== 'avgResponseTime', m)).map(([m, j]) => `${m} ${mine[m]} against ${t[j]}`);
@@ -590,23 +590,23 @@ add({ checkId: 'LID-L1-028', where: 'the live stream', expected: 'an update with
 const l1Sources = [];
 if (finalUpdate?.cumulative && finalUpdate.samplerStats) l1Sources.push(['final update', finalUpdate.cumulative, finalUpdate.samplerStats]);
 if (lateCatchup?.cumulative && lateCatchup.samplerStats) l1Sources.push(['catch-up after the end', lateCatchup.cumulative, lateCatchup.samplerStats]);
-if (!agg?.live?.total || !agg?.file?.samplers) {
+if (!agg?.plan?.total || !agg?.plan?.samplers) {
   for (const [n] of TOTAL_FIELDS.entries()) add({ checkId: id('L1', 1 + n), where: 'final TOTAL', expected: "JMeter's calculator", actual: null, status: 'skip', oracle: ORACLE.L1, note: 'no jmeter-aggregate.json' });
 } else {
   for (const [src, cum, rowsGot] of l1Sources) {
     TOTAL_FIELDS.forEach(([f, j, exact], i) => {
-      const want = agg.live.total[j]; const got = cum[f];
+      const want = agg.plan.total[j]; const got = cum[f];
       add({ checkId: id('L1', 1 + i), where: `${src}: TOTAL ${f}`, expected: want, actual: got, status: same(got, want, exact, f) ? 'pass' : 'fail', oracle: ORACLE.L1, evidence: evSse });
     });
-    const names = [...new Set([...Object.keys(rowsGot), ...Object.keys(agg.file.samplers)])].sort();
-    const missing = names.filter((x) => !rowsGot[x]); const extra = names.filter((x) => !agg.file.samplers[x]);
-    add({ checkId: 'LID-L1-027', where: `${src}: sampler rows`, expected: `${Object.keys(agg.file.samplers).length} labels of the JTL`,
+    const names = [...new Set([...Object.keys(rowsGot), ...Object.keys(agg.plan.samplers)])].sort();
+    const missing = names.filter((x) => !rowsGot[x]); const extra = names.filter((x) => !agg.plan.samplers[x]);
+    add({ checkId: 'LID-L1-027', where: `${src}: sampler rows`, expected: `${Object.keys(agg.plan.samplers).length} labels of the JTL`,
       actual: missing.length || extra.length ? `missing: ${missing.join(', ') || 'none'}; extra: ${extra.join(', ') || 'none'}` : `the same ${Object.keys(rowsGot).length}`,
       status: missing.length || extra.length ? 'fail' : 'pass', oracle: ORACLE.L1, evidence: evSse });
     for (const name of names) {
-      if (!rowsGot[name] || !agg.file.samplers[name]) continue;
+      if (!rowsGot[name] || !agg.plan.samplers[name]) continue;
       ROW_FIELDS.forEach(([f, j, exact], i) => {
-        const want = agg.file.samplers[name][j]; const got = rowsGot[name][f];
+        const want = agg.plan.samplers[name][j]; const got = rowsGot[name][f];
         add({ checkId: id('L1', 14 + i), where: `${src}: row '${name}' ${f}`, expected: want, actual: got, status: same(got, want, exact, f) ? 'pass' : 'fail', oracle: ORACLE.L1, evidence: evSse });
       });
     }

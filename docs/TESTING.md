@@ -345,14 +345,12 @@ If you add tests, update this table and nothing else.
     `scripts/perf/jmeter-aggregate.groovy`) runs over the same `results.jtl`
     inside the image, and `scripts/lib/dashboard-vs-jmeter.groovy` compares
     them field by field: 208 values in 16 rows.
-    - TOTAL is compared with JMeter's live view: top-level samples, so each
-      transaction counts once.
-    - Every row is compared with JMeter's figures for that label in the JTL,
-      the transaction's steps included.
-    - The calculator has a third view, `plan`, that no LID check uses: the live view
-      with a transaction's pauses counted, as JMeter's Aggregate Report inside the plan
-      has them. A number another tool's listener makes in the plan is held to that one.
-      The script's header says which view fits which number;
+    - Both halves are compared with the calculator's `plan` view, JMeter's Aggregate
+      Report inside the plan: a transaction ends after its pauses, which a report given
+      the results file afterwards leaves out of the throughput and KB/s.
+    - TOTAL counts top-level samples, so each transaction once.
+    - Every label in the JTL has a row, the transaction's steps included.
+    - The script's header says which of its three views fits which number;
       `JMeterCalculatorScriptTest` holds all three to numbers worked out by hand.
 
     Samples, errors, min, max and p50/p90/p95/p99 must be equal; mean, error %,

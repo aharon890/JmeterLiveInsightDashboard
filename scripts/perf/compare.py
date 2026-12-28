@@ -73,7 +73,7 @@ class Acc:
         self.hist = Counter()
         self.first, self.last = math.inf, -math.inf
 
-    def add(self, ts, el, ok, b, sb, lat, conn):
+    def add(self, ts, el, end, ok, b, sb, lat, conn):
         self.n += 1
         self.err += 0 if ok else 1
         self.sum += el
@@ -81,7 +81,7 @@ class Acc:
         self.max = max(self.max, el)
         self.hist[el] += 1
         self.first = min(self.first, ts)
-        self.last = max(self.last, ts + el)
+        self.last = max(self.last, end)
         self.bytes += b
         self.sent += sb
         self.lat += lat
@@ -155,10 +155,10 @@ ends = []                              # (arrival, label) for throughput steps; 
 pending = None   # a transaction parent waits for its children: it reaches listeners at their end
 
 
-def place(arrival, label, ts, el, ok, b, sb, lat, conn):
+def place(arrival, label, ts, el, end, ok, b, sb, lat, conn):
     top = not CHILD.search(label)
     k = bisect.bisect_right(cp_times, arrival)
-    cp_delta[k][label].add(ts, el, ok, b, sb, lat, conn)
+    cp_delta[k][label].add(ts, el, end, ok, b, sb, lat, conn)
     if top:
         for t in cp_times[max(0, k - 1):k + 1]:
             if abs(arrival - t) <= 1000:
@@ -178,20 +178,22 @@ with open(p('results.jtl'), newline='', encoding='utf-8', errors='replace') as f
             ts = int(r['timeStamp']); el = int(r['elapsed']); label = r['label']
             ok = r['success'] == 'true'; b = int(r['bytes'] or 0); sb = int(r['sentBytes'] or 0)
             lat = int(r['Latency'] or 0); conn = int(r['Connect'] or 0)
+            # The end as the plan has it: a transaction's pauses are in no response time, but it ends after them
+            end = ts + el + int(r.get('IdleTime') or 0)
         except (KeyError, ValueError):
             continue
         n_rows += 1
-        per_label[label].add(ts, el, ok, b, sb, lat, conn)
+        per_label[label].add(ts, el, end, ok, b, sb, lat, conn)
         if TX_PARENT.search(label):
             if pending:
                 place(*pending)
-            pending = [ts + el, label, ts, el, ok, b, sb, lat, conn]
+            pending = [end, label, ts, el, end, ok, b, sb, lat, conn]
             continue
         if CHILD.search(label) and pending:
-            pending[0] = max(pending[0], ts + el)
+            pending[0] = max(pending[0], end)
         elif pending:
             place(*pending); pending = None
-        place(ts + el, label, ts, el, ok, b, sb, lat, conn)
+        place(end, label, ts, el, end, ok, b, sb, lat, conn)
 if pending:
     place(*pending)
 
@@ -303,14 +305,12 @@ def compare_table(ref, ref_name):
     return {'reference': ref_name, 'diffs': diffs, 'rows': rows, 'percentileErr': summary}
 
 
-# JMeter live Aggregate Report view: transaction children never reach it.
+# JMeter's Aggregate Report in the plan: its total counts a transaction once, and its rows hold the children too,
+# which JMeter itself only shows from the file.
 agg_live = {}
 if agg:
-    agg_live = {k: v for k, v in agg['live']['samplers'].items()}
-    agg_live[TOTAL] = agg['live']['total']
-    for k, v in agg['file']['samplers'].items():   # children: JMeter only shows them from the file
-        if CHILD.search(k):
-            agg_live[k] = v
+    agg_live = dict(agg['plan']['samplers'])
+    agg_live[TOTAL] = agg['plan']['total']
     for v in agg_live.values():
         v['p50'] = v.get('median')
 

@@ -64,13 +64,15 @@ class JMeterCalculatorScriptTest {
     }
 
     @Test
-    void testTheStepsAreInTheFileViewAloneAndNamed() {
+    void testTheStepsCountInTheFilesTotalAloneAndAreNamed() {
         assertEquals(4, numbers.at("/file/total/samples").asInt());
-        assertEquals(2, numbers.at("/file/samplers/TX step card/samples").asInt());
+        for (String view : List.of("file", "plan")) {
+            assertEquals(2, numbers.at("/" + view + "/samplers/TX step card/samples").asInt(), view);
+        }
         for (String view : List.of("live", "plan")) {
             assertEquals(2, numbers.at("/" + view + "/total/samples").asInt(), view);
-            assertTrue(numbers.at("/" + view + "/samplers/TX step card").isMissingNode(), view);
         }
+        assertTrue(numbers.at("/live/samplers/TX step card").isMissingNode());
         assertEquals("{\"pattern\":\"^TX step \",\"labels\":[\"TX step card\"]}", numbers.get("steps").toString());
     }
 

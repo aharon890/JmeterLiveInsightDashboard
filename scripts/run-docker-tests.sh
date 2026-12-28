@@ -335,7 +335,7 @@ fi
 # Summary Reports) runs over this run's results.jtl inside the image, so the
 # host needs nothing new; scripts/lib/dashboard-vs-jmeter.groovy then compares
 # TOTAL and every sampler, field by field (exact where JMeter's value is exact).
-# SMOKE_CHILDREN lets it rebuild JMeter's live view, which TOTAL is held to.
+# SMOKE_CHILDREN lets it leave the transaction's steps out of the total, as JMeter's report does.
 JM_HOME=/opt/apache-jmeter-5.6.3
 in_image() {
     docker_run run --rm --entrypoint java \

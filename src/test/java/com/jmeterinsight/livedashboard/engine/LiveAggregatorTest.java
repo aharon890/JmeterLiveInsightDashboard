@@ -1,6 +1,7 @@
 package com.jmeterinsight.livedashboard.engine;
 
 import org.apache.jmeter.samplers.SampleResult;
+import org.apache.jmeter.visualizers.SamplingStatCalculator;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -774,6 +775,54 @@ class LiveAggregatorTest {
         assertEquals(2 / 5.0, (Double) ((Map<String, Object>) rows.get("GET /api")).get("throughput"), 1e-9);
         agg.testEnded();
         assertEquals(5000L, catchupCumulative(agg).get("elapsedTime"), "the Duration card");
+    }
+
+    /**
+     * A transaction that leaves its pauses out of its time (JMeter's default) has them as idle
+     * time and ends after them. The windows ended at start + elapsed, so the last pass's pause was
+     * missing and the rates read too high: 3 / 3.6 s = 0.83/s here, and 3 / 4.6 s = 0.65/s in the
+     * Aggregate Report (F-759). The expected values are JMeter's own calculator's, fed the same results.
+     */
+    @Test
+    void testATransactionsPausesAreInTheRateWindows() {
+        LiveAggregator agg = new LiveAggregator(2000, 60000, 100, -1, -1, 500, NO_HIDE, clockMs::get);
+        SamplingStatCalculator jmeterTotal = new SamplingStatCalculator("TOTAL");
+        SamplingStatCalculator jmeterStep = new SamplingStatCalculator("Pay");
+        long base = clockMs.get() - 60_000;
+        for (int pass = 0; pass < 3; pass++) {
+            SampleResult tx = withPause("Checkout", base + pass * 1500L, 600, 1000);
+            SampleResult step = withPause("Pay", tx.getStartTime(), 300, 400);   // a transaction of its own inside it
+            tx.addSubResult(step, false);
+            agg.addSample(tx);
+            jmeterTotal.addSample(tx);
+            jmeterStep.addSample(step);
+        }
+        assertEquals(3 / 4.6, jmeterTotal.getRate(), 1e-9, "the run as planned above");
+
+        agg.testEnded();
+        Map<String, Object> total = catchupCumulative(agg);
+        assertEquals(jmeterTotal.getRate(), num(total, "overallThroughput"), 1e-9);
+        assertEquals(jmeterTotal.getKBPerSecond(), num(total, "receivedKBs"), 1e-9);
+        assertEquals(jmeterTotal.getSentKBPerSecond(), num(total, "sentKBs"), 1e-9);
+        assertEquals(4600, num(total, "elapsedTime"), 0.0, "the Duration card");
+        assertEquals(600, num(total, "avgResponseTime"), 0.0, "the pause is in no response time");
+        assertEquals(jmeterTotal.getRate(), num(samplerRow(agg, "Checkout"), "throughput"), 1e-9);
+        assertEquals(jmeterTotal.getKBPerSecond(), num(samplerRow(agg, "Checkout"), "receivedKBs"), 1e-9);
+        assertEquals(jmeterStep.getRate(), num(samplerRow(agg, "Pay"), "throughput"), 1e-9);
+    }
+
+    /** A real result as a Transaction Controller makes it: {@code pause} ms of timers that are not in its time. */
+    private static SampleResult withPause(String label, long start, long elapsed, long pause) {
+        SampleResult r = new SampleResult();
+        r.setSampleLabel(label);
+        r.setStampAndTime(start, 0);
+        r.setIdleTime(pause);
+        r.setEndTime(start + elapsed + pause);
+        r.setSuccessful(true);
+        r.setBytes(2048L);
+        r.setSentBytes(512);
+        assertEquals(elapsed, r.getTime(), "JMeter works the time out without the pause");
+        return r;
     }
 
     /**

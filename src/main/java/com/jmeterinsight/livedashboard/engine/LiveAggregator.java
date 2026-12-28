@@ -270,20 +270,19 @@ public class LiveAggregator {
         int allThreads = result.getAllThreads();
         int threads = allThreads > 0 ? allThreads : result.getGroupThreads();
         int concurrency = 0;
+
+        // The rate windows run from the first sample's start to the last one's end, both
+        // as the Aggregate Report in the plan takes them (SamplingStatCalculator). The end
+        // is not start + elapsed: a transaction that leaves its pauses out of its time has
+        // them as idle time, and the last pass's pause was missing from the window, 38 % too
+        // high a rate after 3 passes (F-759). JMeter's HTML report and an Aggregate Report
+        // given the results file afterwards do end at start + elapsed. A summary's elapsed is
+        // the sum of its samples' times, often of many threads at once, and no length of time.
+        long sampleStart = startTimeOf(result);
+        long sampleEnd = endTimeOf(result, elapsed, now);
         // Sub-results go into their parent's slots, so a transaction and its
         // children are always charted in the same interval
-        long end = topLevel ? endTimeOf(result, elapsed, now) : parentEnd;
-
-        // The rate windows run from the first sample's start to the last one's start
-        // + elapsed: its end as the JTL records it. That is the window of the HTML
-        // report and of an Aggregate Report loaded from the JTL. A live Aggregate
-        // Report ends at getEndTime(), which also holds a transaction's excluded
-        // timer time; it can't be had from the JTL, so the post-run references
-        // agree with this one, not with that. A summary's elapsed is the sum of its
-        // samples' times, often of many threads at once, and no length of time: it ends
-        // when the last of them did.
-        long sampleStart = startTimeOf(result);
-        long sampleEnd = samples > 1 ? result.getEndTime() : sampleStart + elapsed;
+        long end = topLevel ? sampleEnd : parentEnd;
 
         if (topLevel) {
             // A result that never started has no time to give the window: its 0
@@ -455,7 +454,7 @@ public class LiveAggregator {
     }
 
     /**
-     * A sample's end time, which decides its slots. Deliberately not clamped
+     * A sample's end time, which decides its slots and ends the rate windows. Deliberately not clamped
      * to "now": when the wall clock steps back while sample times keep
      * advancing, clamping piled two slots' samples into one — the very spike
      * this timing model removes. A slot ahead of the clock just closes when

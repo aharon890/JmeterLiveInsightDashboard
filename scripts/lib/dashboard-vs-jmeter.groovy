@@ -7,12 +7,12 @@
 // number it shows. jmeter-aggregate.json is that reference: JMeter's own
 // SamplingStatCalculator (the class behind the Aggregate and Summary Reports) run over
 // the same run's results.jtl by scripts/perf/jmeter-aggregate.groovy, which gives three
-// views (its head describes them). Each half of the dashboard matches one of these two:
-//   TOTAL  the "live" view: top-level samples only, as JMeter's live Aggregate Report
-//          counts them. A transaction that generates a parent sample counts once.
-//   rows   the "file" view: one row per label in the JTL, the transaction's steps
-//          included. The dashboard shows those steps as rows of their own, and every
-//          other row is the same in both views.
+// views (its head describes them). The dashboard gets its samples in the plan, so it is
+// held to the "plan" view, where a transaction ends after its pauses:
+//   TOTAL  top-level samples only, as JMeter's live Aggregate Report counts them. A
+//          transaction that generates a parent sample counts once.
+//   rows   one row per label in the JTL, the transaction's steps included. The dashboard
+//          shows those steps as rows of their own.
 //
 // Before this check, the only layer with real JMeter compared one number with JMeter
 // (a distributed run's total count), and every wrong-number bug in this repo's history
@@ -31,7 +31,7 @@ def dash = null, ref = null
 try { dash = new JsonSlurper().parse(new File(args[0])) } catch (e) { die("unreadable dashboard catch-up: ${e.message}") }
 try {
     def agg = new JsonSlurper().parse(new File(args[1]))
-    ref = [total: agg?.live?.total, samplers: agg?.file?.samplers]
+    ref = [total: agg?.plan?.total, samplers: agg?.plan?.samplers]
 } catch (e) { die("unreadable JMeter aggregate: ${e.message}") }
 if (!(dash instanceof Map) || !ref.total || !ref.samplers) die('an input is empty')
 if (dash.testRunning != false) die('the catch-up was taken while the test was still running')

@@ -21,7 +21,7 @@ public class SamplerAggregator {
     private final AtomicLong minResponseTime = new AtomicLong(Long.MAX_VALUE);
     private final AtomicLong maxResponseTime = new AtomicLong(0);
 
-    // First sample start / last sample end (start + elapsed) for this sampler,
+    // First sample start / last sample end (its pauses included) for this sampler,
     // so throughput divides by the sampler's own active window (a login that ran
     // only in the first minute of an hour-long test must not be divided by the
     // full hour). The caller passes the start time, not the raw timestamp.

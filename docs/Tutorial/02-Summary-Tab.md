@@ -28,7 +28,7 @@ Eight cards arranged in a 4x2 grid. All update in real-time from cumulative serv
 
 ### Duration and Throughput Calculation
 
-Throughput divides by the time from the first sample's start to the last sample's end, as JMeter's Aggregate Report does. Duration counts from the first sample: up to now while the test runs, and to the last sample's end once it has ended.
+Throughput divides by the time from the first sample's start to the last sample's end, as JMeter's Aggregate Report does; a transaction ends after its pauses, also when they are left out of its time. Duration counts from the first sample: up to now while the test runs, and to the last sample's end once it has ended.
 
 ### Trend Arrows
 
