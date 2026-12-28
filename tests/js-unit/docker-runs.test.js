@@ -76,6 +76,24 @@ test("JMeter's image checks what it downloads and does not run as root", () => {
   assert.deepStrictEqual(imageFaults(read('docker/Dockerfile.jmeter')), []);
 });
 
+/**
+ * What keeps a script's results file to one run: the old file goes before JMeter starts, because JMeter adds to a file that is
+ * there, and each row is written when it is made, because Ctrl-C removes the container and with it what JMeter still holds
+ * (F-620). One sentence a fault.
+ */
+function resultsFileFaults(text) {
+  const c = code(text); const run = c.indexOf('docker_run run '); const removed = c.search(/^\s*rm -f [^\n]*\/results\.jtl"/m);
+  return [...(removed < 0 || removed > run ? ['the runs before are in the file too'] : []),
+    ...(/\s-Jjmeter\.save\.saveservice\.autoflush=true\s/.test(c.slice(run)) ? [] : ['Ctrl-C cuts the file within a row'])];
+}
+
+test("the README's Docker helper leaves a results file of one run, whole up to its last row", () => {
+  assert.deepStrictEqual(resultsFileFaults(read('scripts/run-docker-dashboard.sh')), []);
+  const run = 'docker_run run -d img \\\n    -l /results/results.jtl \\\n';
+  assert.deepStrictEqual(resultsFileFaults(run), ['the runs before are in the file too', 'Ctrl-C cuts the file within a row']);
+  assert.deepStrictEqual(resultsFileFaults(`${run}    -Jjmeter.save.saveservice.autoflush=true \\\n    -n\nrm -f "$R/results.jtl"\n`), ['the runs before are in the file too']);
+});
+
 test('the wrong forms are found', () => {
   assert.deepStrictEqual(openPorts('docker_run run -d \\\n    -p "${DASHBOARD_PORT}:7566" \\\n'), ['${DASHBOARD_PORT}:7566']);
   assert.deepStrictEqual(openPorts('docker_run run -p 0.0.0.0:7599:7566 -p "127.0.0.1:$PERF_PORT:7566" img'), ['0.0.0.0:7599:7566']);
